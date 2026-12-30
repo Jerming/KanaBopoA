@@ -1,0 +1,274 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		FB121A040000000000000001 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000001 /* App.swift */; };
+		FB121A040000000000000002 /* Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000002 /* Model.swift */; };
+		FB121A040000000000000003 /* HUD.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000003 /* HUD.swift */; };
+		FB121A040000000000000004 /* Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000004 /* Settings.swift */; };
+		FB121A040000000000000005 /* InputEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000005 /* InputEngine.swift */; };
+		FB121A040000000000000006 /* GlobalShortcut.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000006 /* GlobalShortcut.swift */; };
+		FB121A040000000000000007 /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000007 /* AppIcon.icns */; };
+        FB121A040000000000000008 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = FB121A03000000000000000B /* PrivacyInfo.xcprivacy */; };
+        FB121A040000000000000009 /* docs in Resources */ = {isa = PBXBuildFile; fileRef = FB121A03000000000000000D /* docs */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		FB121A030000000000000001 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
+		FB121A030000000000000002 /* Model.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Model.swift; sourceTree = "<group>"; };
+		FB121A030000000000000003 /* HUD.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HUD.swift; sourceTree = "<group>"; };
+		FB121A030000000000000004 /* Settings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Settings.swift; sourceTree = "<group>"; };
+		FB121A030000000000000005 /* InputEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputEngine.swift; sourceTree = "<group>"; };
+		FB121A030000000000000006 /* GlobalShortcut.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalShortcut.swift; sourceTree = "<group>"; };
+		FB121A030000000000000007 /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = AppIcon.icns; sourceTree = "<group>"; };
+		FB121A030000000000000008 /* make-icon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "make-icon.swift"; sourceTree = "<group>"; };
+		FB121A030000000000000009 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		FB121A03000000000000000A /* あㄅA 輸入切換.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "あㄅA 輸入切換.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+        FB121A03000000000000000B /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+        FB121A03000000000000000C /* Store.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Store.entitlements; sourceTree = "<group>"; };
+        FB121A03000000000000000D /* docs */ = {isa = PBXFileReference; lastKnownFileType = folder; path = docs; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		FB121A050000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		FB121A020000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				FB121A020000000000000002 /* Sources */,
+				FB121A020000000000000003 /* Artwork */,
+				FB121A030000000000000009 /* Info.plist */,
+                FB121A03000000000000000B /* PrivacyInfo.xcprivacy */,
+                FB121A03000000000000000C /* Store.entitlements */,
+                FB121A03000000000000000D /* docs */,
+				FB121A020000000000000004 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		FB121A020000000000000002 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				FB121A030000000000000001 /* App.swift */,
+				FB121A030000000000000002 /* Model.swift */,
+				FB121A030000000000000003 /* HUD.swift */,
+				FB121A030000000000000004 /* Settings.swift */,
+				FB121A030000000000000005 /* InputEngine.swift */,
+				FB121A030000000000000006 /* GlobalShortcut.swift */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		FB121A020000000000000003 /* Artwork */ = {
+			isa = PBXGroup;
+			children = (
+				FB121A030000000000000007 /* AppIcon.icns */,
+				FB121A030000000000000008 /* make-icon.swift */,
+			);
+			path = Artwork;
+			sourceTree = "<group>";
+		};
+		FB121A020000000000000004 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				FB121A03000000000000000A /* あㄅA 輸入切換.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		FB121A010000000000000002 /* KanaBopoA */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FB121A070000000000000002 /* Build configuration list for PBXNativeTarget "KanaBopoA" */;
+			buildPhases = (
+				FB121A050000000000000001 /* Sources */,
+				FB121A050000000000000002 /* Frameworks */,
+				FB121A050000000000000003 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "KanaBopoA";
+			productName = "KanaBopoA";
+			productReference = FB121A03000000000000000A /* あㄅA 輸入切換.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		FB121A010000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					FB121A010000000000000002 = {
+						CreatedOnToolsVersion = 16.0;
+						ProvisioningStyle = Manual;
+					};
+				};
+			};
+			buildConfigurationList = FB121A070000000000000001 /* Build configuration list for PBXProject "KanaBopoA" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = "zh-Hant";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				"zh-Hant",
+				en,
+				Base,
+			);
+			mainGroup = FB121A020000000000000001;
+			productRefGroup = FB121A020000000000000004 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				FB121A010000000000000002 /* KanaBopoA */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		FB121A050000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FB121A040000000000000007 /* AppIcon.icns in Resources */,
+                FB121A040000000000000008 /* PrivacyInfo.xcprivacy in Resources */,
+                FB121A040000000000000009 /* docs in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		FB121A050000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FB121A040000000000000001 /* App.swift in Sources */,
+				FB121A040000000000000002 /* Model.swift in Sources */,
+				FB121A040000000000000003 /* HUD.swift in Sources */,
+				FB121A040000000000000004 /* Settings.swift in Sources */,
+				FB121A040000000000000005 /* InputEngine.swift in Sources */,
+				FB121A040000000000000006 /* GlobalShortcut.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		FB121A060000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		FB121A060000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		FB121A060000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				ENABLE_APP_SANDBOX = YES;
+                ENABLE_HARDENED_RUNTIME = YES;
+                CODE_SIGN_ENTITLEMENTS = Store.entitlements;
+                DEVELOPMENT_TEAM = "";
+                PRODUCT_MODULE_NAME = KanaBopoA;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.jerming.KanaBopoA;
+				PRODUCT_NAME = "あㄅA 輸入切換";
+				SUPPORTED_PLATFORMS = macosx;
+			};
+			name = Debug;
+		};
+		FB121A060000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				ENABLE_APP_SANDBOX = YES;
+                ENABLE_HARDENED_RUNTIME = YES;
+                CODE_SIGN_ENTITLEMENTS = Store.entitlements;
+                DEVELOPMENT_TEAM = "";
+                PRODUCT_MODULE_NAME = KanaBopoA;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.jerming.KanaBopoA;
+				PRODUCT_NAME = "あㄅA 輸入切換";
+				SUPPORTED_PLATFORMS = macosx;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		FB121A070000000000000001 /* Build configuration list for PBXProject "KanaBopoA" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FB121A060000000000000001 /* Debug */,
+				FB121A060000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FB121A070000000000000002 /* Build configuration list for PBXNativeTarget "KanaBopoA" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FB121A060000000000000003 /* Debug */,
+				FB121A060000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = FB121A010000000000000001 /* Project object */;
+}

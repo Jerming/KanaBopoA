@@ -1,0 +1,23 @@
+name: 功能建議
+description: 分享使用情境，提出新功能或操作上的改善建議。
+title: "[建議] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        歡迎先搜尋[現有建議](https://github.com/Jerming/KanaBopoA/issues)。
+        **這份建議會公開。** 請使用虛構範例，避免貼出個人資料、私人文字或其他敏感內容。
+  - type: textarea
+    id: context
+    attributes:
+      label: 你在什麼情況下需要這項功能？
+      description: 請簡述想完成的事，以及現在遇到的不便。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 你希望如何操作？
+      description: 可以描述一個例子，說明你會怎麼用，以及希望看到的結果。
+    validations:
+      required: true

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>あㄅA 輸入切換 · 使用說明與支援</title>
+  <meta name="description" content="查看「あㄅA 輸入切換」的浮窗操作、Fn 快捷鍵與小麥注音繁簡切換說明。">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --page: #faf9f6; --paper: #fff; --text: #252335; --muted: #5b596b;
+      --rule: #e0dee5; --purple: #6345b1; --wash: #efebfc; --edge: #ccc8d7;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --page: #17171f; --paper: #20202c; --text: #f6f5ff; --muted: #c1bfd0;
+        --rule: #373745; --purple: #c3b0ff; --wash: #312949; --edge: #504c60;
+      }
+    }
+    * { box-sizing: border-box }
+    body {
+      margin: 0 auto; max-width: 54rem; padding: 0 clamp(20px,5vw,48px);
+      font: 1rem/1.8 -apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC",sans-serif;
+      background: var(--page); color: var(--text); text-wrap: pretty;
+    }
+    a { color: var(--purple); text-underline-offset: .28em; text-decoration-thickness: 1px }
+    a:hover { text-decoration-thickness: 2px }
+    a:focus-visible { outline: 3px solid var(--purple); outline-offset: 4px; border-radius: 4px }
+    header, nav, .brand, footer { display: flex; align-items: center; gap: 1.2rem; flex-wrap: wrap }
+    header, footer { justify-content: space-between; font-size: .9rem; padding-block: 1.3rem }
+    header { border-bottom: 1px solid var(--rule) }
+    .brand { gap: .6rem; color: var(--text); font-size: 1.1rem; font-weight: 700; text-decoration: none }
+    .brand span {
+      display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: .62rem;
+      background: #27243c; color: #d1c4ff; font-size: 1.2rem; line-height: 1;
+    }
+    nav a { color: var(--muted); text-decoration: none }
+    nav a:hover, nav a[aria-current] { color: var(--purple); text-decoration: underline }
+    nav a[aria-current] { font-weight: 650; text-decoration-thickness: 2px }
+    h1, h2, p { margin: 0 }
+    h1 { font-size: clamp(2rem,5vw,2.8rem); letter-spacing: -.025em; line-height: 1.25 }
+    h2 { font-size: 1.25rem; line-height: 1.45; margin-bottom: .55rem }
+    p { color: var(--muted) }
+    p + p { margin-top: .65rem }
+    strong { color: var(--text); font-weight: 650 }
+    .intro { padding-block: clamp(2rem,6vw,3.4rem) }
+    .intro p { margin-top: .9rem; font-size: 1.06rem }
+    section + section { border-top: 1px solid var(--rule); margin-top: 1.7rem; padding-top: 1.7rem }
+    .contact { margin-block: 2.3rem; padding: 1.3rem 1.5rem; border-radius: 18px; background: var(--wash) }
+    .contact a { overflow-wrap: anywhere; font-weight: 600 }
+    .contact p + p { margin-top: .65rem }
+    .contact a.action { display: inline-block; margin-top: .95rem; border-radius: .7rem; padding: .6rem 1rem; background: var(--purple); color: var(--paper); text-decoration: none }
+    .contact a.action:hover { text-decoration: underline }
+    footer { border-top: 1px solid var(--rule); color: var(--muted); margin-bottom: 1rem }
+    @media (max-width: 400px) {
+      header, footer { gap: .7rem }
+      nav { gap: .9rem }
+      .contact { padding: 1rem }
+    }
+    .intro { display: grid; grid-template-columns: 1fr auto; gap: 1.5rem; align-items: center }
+    .badge {
+      display: flex; align-items: center; justify-content: space-between; padding: 7px;
+      width: 144px; height: 64px; border-radius: 20px; background: linear-gradient(#303650,#191e32);
+      box-shadow: 0 10px 20px -8px #120e394d; font-size: 1.8rem; font-weight: 650;
+    }
+    .badge span { display: grid; place-items: center; width: 54px; height: 50px; color: #f8f7ff; line-height: 1 }
+    .badge span:first-child { border-radius: 14px; background: linear-gradient(#cec7ff,#a899ff); color: #24223b }
+    .badge i { width: 12px; height: 18px; background: radial-gradient(circle,#8b8fa5 1.4px,transparent 1.6px) 0 0 / 6px 6px }
+    dl { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin: 1rem 0 }
+    .key { display: flex; gap: 1rem; align-items: center; padding: 1rem; border-radius: 14px; background: var(--paper); border: 1px solid var(--rule) }
+    dt { white-space: nowrap; font-size: .9rem; color: var(--muted) }
+    kbd { display: inline-block; padding: .2rem .5rem; border-radius: 7px; background: var(--page); color: var(--text);
+          border: 1px solid var(--edge); border-bottom-width: 3px; font: 600 .9rem/1.4 ui-monospace,monospace }
+    dd { margin: 0; font-weight: 600 }
+    @media (max-width: 660px) {
+      dl { grid-template-columns: 1fr; gap: .5rem }
+      .key { padding: .75rem 1rem }
+      .intro { grid-template-columns: 1fr; gap: 1rem }
+      .badge { grid-row: 1 }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="brand" href="index.html"><span aria-hidden="true">ㄅ</span>あㄅA 輸入切換</a>
+    <nav aria-label="網站導覽">
+      <a href="index.html" aria-current="page">使用說明</a>
+      <a href="privacy.html">隱私政策</a>
+    </nav>
+  </header>
+  <main>
+    <div class="intro">
+      <div>
+        <h1>浮窗使用說明</h1>
+        <p>點左側依序切換輸入來源。拖曳中間的六個小點移動浮窗，按滑鼠右鍵開啟選單。</p>
+      </div>
+      <div class="badge" role="img" aria-label="浮窗示例，左側為小麥注音，右側為繁體">
+        <span>ㄅ</span><i></i><span>繁</span>
+      </div>
+    </div>
+    <section>
+      <h2>直接切到指定的輸入法</h2>
+      <p>按住 <strong>Fn</strong>，再按鍵盤上排的數字鍵。請先在 macOS「系統設定」的「鍵盤」中加入對應的輸入來源。</p>
+      <dl>
+        <div class="key"><dt><kbd>Fn</kbd> + <kbd>1</kbd></dt><dd>英文</dd></div>
+        <div class="key"><dt><kbd>Fn</kbd> + <kbd>2</kbd></dt><dd>日文</dd></div>
+        <div class="key"><dt><kbd>Fn</kbd> + <kbd>3</kbd></dt><dd>小麥注音・繁體</dd></div>
+        <div class="key"><dt><kbd>Fn</kbd> + <kbd>4</kbd></dt><dd>小麥注音・簡體</dd></div>
+      </dl>
+      <p>若快捷鍵沒有反應，請到「設定」的「切換與啟動」確認已開啟「Fn 數字快捷鍵」，並檢查是否有其他 App 使用同一組按鍵。</p>
+    </section>
+    <section>
+      <h2>如何用浮窗切換繁簡？</h2>
+      <p>安裝並啟用小麥注音後，在「あㄅA 輸入切換」的「設定」中選擇「小麥與隱私」，再開啟<strong>「小麥繁簡」</strong>。用滑鼠左鍵點浮窗右側的「繁」或「简」，就能切到小麥注音並切換繁簡。Fn + 3、Fn + 4 也需要開啟這項整合。</p>
+      <p>這項功能依小麥注音 3.1.1 設計。關閉整合會保留小麥注音原有的設定。沒有安裝小麥注音，也可以使用浮窗和其他輸入來源。</p>
+    </section>
+    <aside class="contact" aria-label="問題回報與功能建議">
+      <h2>還需要協助嗎？</h2>
+      <p>先<a href="https://github.com/Jerming/KanaBopoA/issues">查看已回報的問題</a>。若沒有找到答案，請登入 GitHub，附上 macOS 版本、App 版本與操作步驟。</p>
+      <p><strong>所有回報都會公開。</strong>請用虛構內容舉例，別貼信箱、個人資料、帳號畫面或私人文字。</p>
+      <a class="action" href="https://github.com/Jerming/KanaBopoA/issues/new/choose">回報問題或提出建議</a>
+    </aside>
+  </main>
+  <footer>
+    <span>あㄅA 輸入切換 · macOS 14 以上</span>
+    <a href="privacy.html">隱私政策</a>
+  </footer>
+</body>
+</html>

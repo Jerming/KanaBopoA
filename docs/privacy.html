@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>あㄅA 輸入切換 · 隱私政策</title>
+  <meta name="description" content="「あㄅA 輸入切換」在 Mac 本機處理輸入來源與偏好設定，無須登入。瞭解選用的小麥注音整合讀寫哪些設定。">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --page: #faf9f6; --paper: #fff; --text: #252335; --muted: #5b596b;
+      --rule: #e0dee5; --purple: #6345b1; --wash: #efebfc; --edge: #ccc8d7;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --page: #17171f; --paper: #20202c; --text: #f6f5ff; --muted: #c1bfd0;
+        --rule: #373745; --purple: #c3b0ff; --wash: #312949; --edge: #504c60;
+      }
+    }
+    * { box-sizing: border-box }
+    body {
+      margin: 0 auto; max-width: 54rem; padding: 0 clamp(20px,5vw,48px);
+      font: 1rem/1.8 -apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC",sans-serif;
+      background: var(--page); color: var(--text); text-wrap: pretty;
+    }
+    a { color: var(--purple); text-underline-offset: .28em; text-decoration-thickness: 1px }
+    a:hover { text-decoration-thickness: 2px }
+    a:focus-visible { outline: 3px solid var(--purple); outline-offset: 4px; border-radius: 4px }
+    header, nav, .brand, footer { display: flex; align-items: center; gap: 1.2rem; flex-wrap: wrap }
+    header, footer { justify-content: space-between; font-size: .9rem; padding-block: 1.3rem }
+    header { border-bottom: 1px solid var(--rule) }
+    .brand { gap: .6rem; color: var(--text); font-size: 1.1rem; font-weight: 700; text-decoration: none }
+    .brand span {
+      display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: .62rem;
+      background: #27243c; color: #d1c4ff; font-size: 1.2rem; line-height: 1;
+    }
+    nav a { color: var(--muted); text-decoration: none }
+    nav a:hover, nav a[aria-current] { color: var(--purple); text-decoration: underline }
+    nav a[aria-current] { font-weight: 650; text-decoration-thickness: 2px }
+    h1, h2, p { margin: 0 }
+    h1 { font-size: clamp(2rem,5vw,2.8rem); letter-spacing: -.025em; line-height: 1.25 }
+    h2 { font-size: 1.25rem; line-height: 1.45; margin-bottom: .55rem }
+    p { color: var(--muted) }
+    p + p { margin-top: .65rem }
+    strong { color: var(--text); font-weight: 650 }
+    .intro { padding-block: clamp(2rem,6vw,3.4rem) }
+    .intro p { margin-top: .9rem; font-size: 1.06rem }
+    section + section { border-top: 1px solid var(--rule); margin-top: 1.7rem; padding-top: 1.7rem }
+    .contact { margin-block: 2.3rem; padding: 1.3rem 1.5rem; border-radius: 18px; background: var(--wash) }
+    .contact a { overflow-wrap: anywhere; font-weight: 600 }
+    .contact p + p { margin-top: .65rem }
+    .contact a.action { display: inline-block; margin-top: .95rem; border-radius: .7rem; padding: .6rem 1rem; background: var(--purple); color: var(--paper); text-decoration: none }
+    .contact a.action:hover { text-decoration: underline }
+    footer { border-top: 1px solid var(--rule); color: var(--muted); margin-bottom: 1rem }
+    @media (max-width: 400px) {
+      header, footer { gap: .7rem }
+      nav { gap: .9rem }
+      .contact { padding: 1rem }
+    }
+    code { font: .9em/1.5 ui-monospace,monospace; color: var(--text); overflow-wrap: anywhere }
+    .scope { font-size: .92rem }
+    .intro p { max-width: 38em }
+    .intro { border-bottom: 1px solid var(--rule); margin-bottom: 1.7rem }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="brand" href="index.html"><span aria-hidden="true">ㄅ</span>あㄅA 輸入切換</a>
+    <nav aria-label="網站導覽">
+      <a href="index.html">使用說明</a>
+      <a href="privacy.html" aria-current="page">隱私政策</a>
+    </nav>
+  </header>
+  <main>
+    <div class="intro">
+      <h1>隱私政策</h1>
+      <p>「あㄅA 輸入切換」不需要登入。App 在你的 Mac 上運作，不收集或上傳個人資料，也沒有廣告、追蹤程式或第三方分析 SDK。</p>
+    </div>
+    <section>
+      <h2>浮窗如何知道目前的輸入法？</h2>
+      <p>App 會讀取已啟用的輸入來源，接收 macOS 的輸入來源切換通知，並定期重新確認狀態，讓浮窗顯示正確的輸入法。App 不記錄你打的字。浮窗位置、外觀與快捷鍵等偏好只保存在這台 Mac 上。</p>
+    </section>
+    <section>
+      <h2>開啟「小麥繁簡」後，會讀寫什麼？</h2>
+      <p>只有你在設定中開啟整合後，App 才會持續讀取小麥注音的繁簡設定。只有你主動點擊浮窗右側的繁簡按鈕，或按下 <strong>Fn + 3</strong>、<strong>Fn + 4</strong>，App 才會寫入這項設定。</p>
+      <p>關閉整合後，App 會停止讀寫這項設定，並保留小麥注音當時的繁簡狀態。</p>
+      <p class="scope">整合依小麥注音 3.1.1 設計，使用 macOS 的 CFPreferences 與共用偏好設定讀寫例外權限，存取 <code>org.openvanilla.inputmethod.McBopomofo</code> 中的 <code>ChineseConversionEnabled</code>。</p>
+    </section>
+    <aside class="contact" aria-label="隱私問題">
+      <h2>透過 GitHub 提問</h2>
+      <p>你的設定只保存在 Mac 上。開發者無法從遠端查看或刪除它們。你可以在 App 裡關閉小麥繁簡整合，停止讀寫這項偏好。</p>
+      <p>你可以在 <a href="https://github.com/Jerming/KanaBopoA/issues">GitHub Issues</a> 詢問隱私政策。<strong>帳號名稱、留言和附件會公開。</strong>請勿提供信箱、私人文字或敏感資訊。</p>
+      <p>線上說明網站由 GitHub Pages 託管。造訪網站或提交回報時，GitHub 會依其<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">隱私權聲明</a>處理相關資料。</p>
+    </aside>
+  </main>
+  <footer>
+    <span>あㄅA 輸入切換 · macOS 14 以上</span>
+    <a href="index.html">使用說明與支援</a>
+  </footer>
+</body>
+</html>

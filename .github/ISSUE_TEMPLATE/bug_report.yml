@@ -1,0 +1,41 @@
+name: 回報問題
+description: 回報浮窗、快捷鍵、輸入來源或繁簡切換的異常。
+title: "[問題] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        請先查看[使用說明](https://jerming.github.io/KanaBopoA/)和[已回報的問題](https://github.com/Jerming/KanaBopoA/issues)。
+        **這份回報會公開。** 請使用虛構範例，避免貼出個人資料、私人文字、檔案路徑或其他敏感內容。
+  - type: input
+    id: versions
+    attributes:
+      label: 使用環境
+      description: 請填寫 macOS 與「あㄅA 輸入切換」的版本。若問題涉及小麥注音，也請填寫小麥注音版本。
+      placeholder: 例如 macOS 14.7、あㄅA 1.1、小麥注音 3.1.1
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 如何重現問題？
+      description: 請說明操作前的輸入來源、用滑鼠點了哪裡或按了哪些鍵。
+      placeholder: |
+        1. 目前使用英文輸入來源。
+        2. 開啟「小麥繁簡」。
+        3. 用滑鼠左鍵點浮窗右側的「繁」。
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 實際發生了什麼？
+      description: 可以描述浮窗上的符號、提示文字，以及問題是每次發生還是偶爾發生。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 原本預期會發生什麼？
+    validations:
+      required: true

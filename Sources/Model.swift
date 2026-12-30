@@ -1,0 +1,271 @@
+import AppKit
+import Carbon
+import Combine
+import ServiceManagement
+
+enum Theme: Int, CaseIterable {
+    case night, paper, system
+    var label: String { ["深色", "淺色", "跟隨系統"][rawValue] }
+    func dark(in appearance: NSAppearance) -> Bool {
+        self == .night || (self == .system && appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
+    }
+}
+struct BadgeInfo: Equatable {
+    var letter: String
+    var name: String
+    var simplified: Bool?
+    var isBopomofo: Bool
+    var conversion: String { simplified.map { $0 ? "简" : "繁" } ?? "⋯" }
+    var modeName: String { simplified.map { $0 ? "簡體" : "繁體" } ?? "狀態未知" }
+    var accessibility: String { simplified == nil ? "\(name)，小麥繁簡設定" : "\(name)，小麥注音\(modeName)" }
+    init(_ choice: InputChoice?, _ simplified: Bool?) {
+        let glyph = choice?.symbol ?? "–"
+        isBopomofo = choice?.isMcBopomofo ?? false
+        self.simplified = simplified
+        letter = isBopomofo ? "ㄅ" : glyph == "英" ? "A" : (glyph == "日" ? "あ" : glyph)
+        name = choice?.name ?? "尚無輸入來源"
+        if isBopomofo {
+            name = choice?.id.contains("PlainBopomofo") == true ? "傳統注音" : "小麥注音"
+        } else if letter == "A" {
+            name = "英文"
+        } else if letter == "あ" {
+            name = "日文"
+        }
+    }
+}
+
+struct Preferences {
+    var theme: Theme
+    var sizeIndex: Int
+    var opacity: Double
+    var locked: Bool
+    var tray: Bool
+    var mcIntegration: Bool
+    var directKeys: Bool
+    var clickSwitch: Bool
+    var shortcut: Shortcut?
+    var scale: CGFloat { [0.84, 1.0, 1.24][sizeIndex] }
+    init(_ storage: UserDefaults) {
+        theme = Theme(rawValue: storage.integer(forKey: "theme")) ?? .night
+        sizeIndex = min(2, max(0, storage.object(forKey: "size") as? Int ?? 1))
+        opacity = min(1, max(0.45, storage.object(forKey: "opacity") as? Double ?? 0.97))
+        locked = storage.bool(forKey: "locked")
+        mcIntegration = storage.bool(forKey: "mcIntegration")
+        directKeys = storage.object(forKey: "directKeys") as? Bool ?? true
+        tray = storage.object(forKey: "tray") as? Bool ?? true
+        clickSwitch = storage.object(forKey: "clickSwitch") as? Bool ?? true
+        if let data = storage.data(forKey: "shortcut") {
+            shortcut = try? JSONDecoder().decode(Shortcut.self, from: data)
+        }
+    }
+    func save(to storage: UserDefaults) {
+        storage.set(theme.rawValue, forKey: "theme")
+        storage.set(sizeIndex, forKey: "size")
+        storage.set(opacity, forKey: "opacity")
+        storage.set(locked, forKey: "locked")
+        storage.set(mcIntegration, forKey: "mcIntegration")
+        storage.set(directKeys, forKey: "directKeys")
+        storage.set(tray, forKey: "tray")
+        storage.set(clickSwitch, forKey: "clickSwitch")
+        if let shortcut, let data = try? JSONEncoder().encode(shortcut) {
+            storage.set(data, forKey: "shortcut")
+        } else {
+            storage.removeObject(forKey: "shortcut")
+        }
+    }
+}
+
+final class AppModel: ObservableObject {
+    let storage: UserDefaults
+    let engine: InputEngine
+    private let hotKey = GlobalShortcut()
+    @Published var prefs: Preferences {
+        didSet {
+            prefs.save(to: storage)
+            onAppearance?()
+        }
+    }
+    @Published private(set) var info = BadgeInfo(nil, nil)
+    @Published private(set) var login = false
+    @Published var settingsPage = 0
+    @Published private(set) var hasMc = false
+    @Published var shortcutNotice: String?
+    @Published var loginNotice: String?
+    @Published var keyNotice: String?
+    private var bindings: [GlobalShortcut] = []
+    var onAppearance: (() -> Void)?
+    var onInfo: (() -> Void)?
+    var onIntegrationSettings: (() -> Void)?
+    var onCenter: (() -> Void)?
+    var onFlash: ((String) -> Void)?
+    private var testing = false
+    init(storage: UserDefaults = .standard, engine: InputEngine = InputEngine()) {
+        self.storage = storage
+        self.engine = engine
+        prefs = Preferences(storage)
+    }
+    func start(test: Bool = false) {
+        testing = test
+        engine.onChange = { [weak self] in self?.updateInfo() }
+        engine.enableConversion(prefs.mcIntegration)
+        engine.start()
+        updateInfo()
+        if test { return }
+        hotKey.onTrigger = { [weak self] in
+            // Let Carbon finish dispatching the hot key before asking TIS to select.
+            DispatchQueue.main.async { self?.next() }
+        }
+        if prefs.directKeys { installBindings() }
+        if let shortcut = prefs.shortcut, !hotKey.set(shortcut) {
+            shortcutNotice = "快捷鍵已被占用，請重新設定。"
+        }
+        inspectServices()
+    }
+    func stop() {
+        releaseBindings()
+        engine.stop()
+        hotKey.set(nil)
+    }
+    func updateInfo() {
+        let present = engine.sources.contains { $0.isMcBopomofo }
+        if hasMc != present { hasMc = present }
+        let state = BadgeInfo(engine.current, engine.simplified)
+        let newKeys = availableKeys()
+        if newKeys != enabledKeys {
+            enabledKeys = newKeys
+            if !testing && prefs.directKeys {
+                releaseBindings()
+                keyNotice = nil
+                installBindings()
+            }
+        }
+        if info != state {
+            info = state
+            onInfo?()
+        }
+    }
+    func inspectServices() {
+        guard !testing else { return }
+        let status = SMAppService.mainApp.status
+        login = status == .enabled || status == .requiresApproval
+        loginNotice = status == .requiresApproval ? "請在系統設定的「登入項目」中允許。" : nil
+    }
+    func setLogin(_ value: Bool) {
+        guard !testing else { return }
+        do {
+            if value { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            inspectServices()
+            if SMAppService.mainApp.status == .requiresApproval {
+                SMAppService.openSystemSettingsLoginItems()
+            }
+        } catch {
+            inspectServices()
+            loginNotice = "無法更新登入項目，請確認 App 在「應用程式」中。"
+        }
+    }
+    func configureShortcut(_ shortcut: Shortcut?) -> Bool {
+        if shortcut == prefs.shortcut && shortcutNotice == nil { return true }
+        if !testing && !hotKey.set(shortcut) {
+            shortcutNotice = "這組快捷鍵無法使用，請換一組。"
+            return false
+        }
+        shortcutNotice = nil
+        prefs.shortcut = shortcut
+        return true
+    }
+    func next() {
+        guard engine.sources.count > 1 else {
+            onFlash?("只有一個輸入來源")
+            return
+        }
+        if !engine.next() { onFlash?("目前無法切換輸入法") }
+    }
+    func select(_ id: String) {
+        if !engine.select(id) { onFlash?("無法切換，請再試一次") }
+    }
+    private var enabledKeys = Set<Int>()
+    private func availableKeys() -> Set<Int> {
+        var keys = Set<Int>()
+        if engine.sources.contains(where: { $0.symbol == "英" }) { keys.insert(1) }
+        if engine.sources.contains(where: { $0.symbol == "日" }) { keys.insert(2) }
+        if engine.canUseConversion && engine.simplified != nil { keys.formUnion([3, 4]) }
+        return keys
+    }
+
+    var integrationStatus: String {
+        if !hasMc { return "尚未啟用小麥注音" }
+        if !prefs.mcIntegration { return "小麥繁簡未開啟" }
+        if info.simplified == nil { return "尚未讀到小麥設定" }
+        return "小麥注音輸出  ·  " + info.modeName
+    }
+
+    var shortcutSummary: String {
+        let labels = ["英文", "日文", "繁", "簡"]
+        let list = enabledKeys.sorted().map { String($0) + " " + labels[$0 - 1] }
+        return list.isEmpty ? "尚無可用的 Fn 快捷鍵" : "Fn " + list.joined(separator: "　")
+    }
+
+    func keyAvailable(_ key: Int) -> Bool { enabledKeys.contains(key) }
+
+    func setIntegration(_ enabled: Bool) {
+        prefs.mcIntegration = enabled
+        engine.enableConversion(enabled)
+        updateInfo()
+    }
+
+    private func releaseBindings() {
+        for binding in bindings { binding.set(nil) }
+        bindings.removeAll()
+    }
+
+    func setDirect(_ enabled: Bool) {
+        prefs.directKeys = enabled
+        keyNotice = nil
+        if enabled { installBindings() } else { releaseBindings() }
+    }
+
+    private func installBindings() {
+        guard !testing, bindings.isEmpty else { return }
+        var failed: [String] = []
+        for (index, shortcut) in Shortcut.direct.enumerated() {
+            guard enabledKeys.contains(index + 1) else { continue }
+            let hot = GlobalShortcut()
+            hot.onTrigger = { [weak self] in
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.prefs.directKeys else { return }
+                    self.performDirect(index + 1)
+                }
+            }
+            if hot.set(shortcut) { bindings.append(hot) } else { failed.append(shortcut.display) }
+        }
+        if !failed.isEmpty {
+            keyNotice = failed.joined(separator: "、") + " 註冊失敗，請確認快捷鍵是否衝突。"
+            onFlash?("部分 Fn 快捷鍵未啟用，請查看設定")
+        }
+    }
+
+    func performDirect(_ number: Int) {
+        performInputAction { engine.direct(number) }
+    }
+
+    func toggleConversion() {
+        guard engine.canUseConversion, info.simplified != nil else {
+            onIntegrationSettings?()
+            return
+        }
+        performInputAction { engine.toggleConversion() }
+    }
+
+    private func performInputAction(_ action: () -> InputEngine.DirectResult) {
+        guard testing || !IsSecureEventInputEnabled() else {
+            onFlash?("安全輸入中，暫停切換")
+            return
+        }
+        switch action() {
+        case .ok: break
+        case .unavailable: onFlash?("找不到對應的輸入法")
+        case .refused: onFlash?("目前無法切換輸入法")
+        case .modeUnavailable: onFlash?("無法設定小麥注音的繁簡")
+        }
+    }
+}

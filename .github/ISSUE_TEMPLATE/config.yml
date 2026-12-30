@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 使用說明
+    url: https://jerming.github.io/KanaBopoA/
+    about: 查看浮窗操作、Fn 快捷鍵與小麥注音整合設定。
+  - name: 隱私政策
+    url: https://jerming.github.io/KanaBopoA/privacy.html
+    about: 瞭解 App 如何處理輸入來源和本機偏好設定。
