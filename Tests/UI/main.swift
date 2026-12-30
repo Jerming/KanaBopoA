@@ -269,6 +269,75 @@ precondition(
 precondition(CaretReader.singleLineAnchor(omnibox, role: "AXTextArea", subrole: nil, offset: 0) == nil)
 precondition(CaretReader.singleLineAnchor(.zero, role: "AXTextField", subrole: nil, offset: 0) == nil)
 print("PASS • Chrome blank omnibox geometry and password exclusions")
+
+// Editable, non-secure controls can expose different subsets of AX geometry.
+// These fixtures need neither a running browser nor access to the editor's text.
+func checkCaretGeometry() {
+    let field = CGRect(x: 1054, y: 1340, width: 713, height: 40)
+    let line = CGRect(x: 1054, y: 1340, width: 713, height: 20)
+    let invalid = CGRect(x: 0, y: 1440, width: 0, height: 0)
+    let markedRun = CGRect(x: 1054, y: 1341, width: 73, height: 17)
+    let insertion = CGRect(x: 1082, y: 1341, width: 0, height: 17)
+    let marker = CGRect(x: 1089, y: 1341, width: 1, height: 17)
+    let neighbor = CGRect(x: 1094, y: 1341, width: 7, height: 17)
+    let middle = CaretGeometry(field: field, offset: 7, count: 11)
+    let end = CaretGeometry(field: field, offset: 11, count: 11)
+    let estimatedX = markedRun.minX + markedRun.width * 7 / 11
+
+    func check(_ result: CGRect?, x: CGFloat, tolerance: CGFloat = 1, _ context: String) {
+        guard let rect = result else { fatalError("No caret for " + context) }
+        precondition(rect.height > 0 && rect.width <= 2 && abs(rect.minX - x) <= tolerance,
+                     "\(context) expected x near \(x), got \(rect)")
+        precondition(field.contains(CGPoint(x: rect.minX, y: rect.midY)), context)
+    }
+
+    check(middle.resolve(insertion: insertion, neighbor: neighbor, marker: marker, run: markedRun),
+          x: insertion.minX, "Direct insertion")
+    check(middle.resolve(insertion: invalid, neighbor: neighbor, marker: marker, run: markedRun),
+          x: marker.minX, "Narrow marker beats a neighboring glyph")
+    check(middle.resolve(insertion: invalid, neighbor: neighbor, marker: line, run: markedRun),
+          x: neighbor.minX, "Neighbor beats a proportional estimate")
+    check(end.resolve(neighbor: neighbor, marker: line, run: markedRun),
+          x: neighbor.maxX, "Trailing edge of the last glyph")
+    let blank = CaretGeometry(field: field, offset: 0, count: 1).resolve(insertion: invalid, marker: line)
+    check(blank, x: line.minX, "Blank first line with a full-width marker")
+    precondition(blank?.height == line.height, "A wide marker should retain the measured line height")
+
+    check(CaretGeometry(field: field, offset: 0, count: 11).resolve(run: markedRun),
+          x: markedRun.minX, "Start of run")
+    check(middle.resolve(insertion: invalid, marker: line, run: markedRun),
+          x: estimatedX, "Middle of run")
+    check(end.resolve(insertion: invalid, marker: line, run: markedRun),
+          x: markedRun.maxX, "End of run")
+    let document = CaretGeometry(field: field, offset: 42, count: 68)
+    check(document.resolve(marker: line, run: markedRun, localOffset: 7, localCount: 11),
+          x: estimatedX, "Local range beats document range")
+    check(document.resolve(marker: line, run: markedRun, localOffset: 11, localCount: 11),
+          x: markedRun.maxX, "End of local run inside a larger document")
+
+    check(CaretGeometry(field: field, offset: 0, count: 0).resolve(),
+          x: field.minX, "Empty compact editor")
+    check(end.resolve(singleLine: true), x: field.maxX - 1, tolerance: 4, "Single-line field fallback")
+    check(end.resolve(), x: field.maxX - 1, tolerance: 4, "Compact multiline editor fallback")
+    let tallField = CGRect(x: field.minX, y: field.minY, width: field.width, height: 140)
+    let tallRun = CGRect(x: markedRun.minX, y: markedRun.minY, width: markedRun.width, height: 60)
+    if let rect = CaretGeometry(field: tallField, offset: 7, count: 11).resolve(run: tallRun) {
+        precondition(abs(rect.minX - estimatedX) > 1, "Do not interpolate across multiple lines")
+    }
+    let outside = marker.offsetBy(dx: field.width + 100, dy: 160)
+    for result in [middle.resolve(insertion: outside), middle.resolve(marker: outside),
+                   middle.resolve(neighbor: outside), middle.resolve(run: outside)] {
+        if let rect = result {
+            precondition(field.contains(CGPoint(x: rect.minX, y: rect.midY)), "Caret escaped the editor")
+        }
+    }
+    let noFrame = CaretGeometry(field: nil, offset: nil, count: nil)
+    precondition(noFrame.resolve() == nil)
+    precondition(noFrame.resolve(insertion: invalid, neighbor: invalid, marker: invalid, run: invalid) == nil)
+    print("PASS • direct, marker, neighbor, local run, field-edge and missing caret geometry")
+}
+checkCaretGeometry()
+
 // Same locating logic for every app, input source and display arrangement.
 var placements = 0
 for frame in [

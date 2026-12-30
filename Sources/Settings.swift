@@ -126,7 +126,7 @@ struct SettingsView: View {
             Spacer()
             Button(model.updateStatus ?? "檢查更新…") {model.onUpdate?()}
                 .controlSize(.small).disabled(model.updateStatus != nil)
-            Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3").font(
+            Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3.1").font(
                 .system(size: 11, weight: .semibold, design: .rounded)
             ).padding(.vertical, 4).padding(
                 .horizontal, 9
@@ -187,17 +187,17 @@ struct SettingsView: View {
                 rule
                 row(
                     "character.cursor.ibeam", "文字游標提示",
-                    caption: "只要在文字欄位裡，就會跟著游標常駐顯示。"
+                    caption: "跟隨文字游標。無法精確定位時會靠近文字或欄位邊緣。"
                 ) {
                     Toggle("文字游標提示", isOn: $model.prefs.smartCaret).labelsHidden()
                 }
-                if model.prefs.smartCaret && !model.caretTrusted {
+                if model.prefs.smartCaret {
                     HStack(spacing: 12) {
                         Image(systemName: "lock.shield").symbolRenderingMode(.monochrome)
                             .font(.system(size: 16, weight: .medium)).foregroundColor(tint).frame(width: 20)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("需要「輔助使用」權限才能定位游標").font(.system(size: 12, weight: .semibold))
-                            Text("請在「輔助使用」中開啟 あㄅA 輸入切換。")
+                            Text(model.caretTrusted ? "只有部分 App 沒有提示？" : "定位游標需要「輔助使用」權限").font(.system(size: 12, weight: .semibold))
+                            Text(model.caretTrusted ? "到「輔助使用」查看本程式的詳細資訊，確認是否允許存取該 App。" : "請在「輔助使用」中開啟 あㄅA 輸入切換。")
                                 .font(.system(size: 11.5)).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }

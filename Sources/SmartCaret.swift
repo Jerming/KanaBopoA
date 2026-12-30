@@ -64,17 +64,84 @@ struct CaretAnchor {
             // Some editors expose range bounds but no enclosing field bounds.
             guard caret.insetBy(dx: -36, dy: -8).contains(click) else { return nil }
         }
-        // The first line in TextEdit is directly under the traffic lights.
-        // Prefer the body of the editor. Leave room for macOS's blue input badge.
+        // Leave small composers and the system's input indicator unobstructed.
+        // In large documents avoid covering the window controls above line one.
         let above = caret.maxY + 5
         let below = caret.minY - size.height - 5
         let fieldTop = field.flatMap { $0.isEmpty ? nil : top - $0.minY } ?? screen.maxY
-        let fitsAbove = above + size.height <= min(fieldTop, screen.maxY - 4)
+        let compact = field.map { $0.height <= 72 } ?? false
+        let fitsAbove = above + size.height <= min(compact ? screen.maxY : fieldTop, screen.maxY - 4)
         let useAbove = fitsAbove || below < screen.minY + 4
         let gap: CGFloat = useAbove ? 8 : 24
         let x = point.x + size.width + gap + 4 <= screen.maxX ? point.x + gap : point.x - size.width - gap
         let y = useAbove ? above : below
         return Placement.clamp(CGPoint(x: x, y: y), size: size, to: screen)
+    }
+}
+
+/// Geometry from a single, already validated editor, in AX screen coordinates.
+/// The ordering is shared by native controls and web editors.
+struct CaretGeometry {
+    let field: CGRect?
+    let offset: Int?
+    let count: Int?
+
+    private func usable(_ box: CGRect, maxWidth: CGFloat) -> Bool {
+        guard box.origin.x.isFinite, box.origin.y.isFinite, (0...maxWidth).contains(box.size.width),
+            (1...240).contains(box.size.height) else { return false }
+        guard let field, !field.isEmpty else { return true }
+        return field.insetBy(dx: -4, dy: -4).contains(CGPoint(x: box.minX, y: box.midY))
+            && box.maxX <= field.maxX + 4
+    }
+
+    /// Native text views can return the empty range one line above the
+    /// first glyph. Use geometry from a neighbor, never its text.
+    func native(_ insertion: CGRect?, _ neighbor: CGRect?) -> CGRect? {
+        guard var caret = insertion else { return nil }
+        if let neighbor, usable(neighbor, maxWidth: 120) {
+            let edge = offset == count ? neighbor.maxX : neighbor.minX
+            if abs(caret.minX - edge) < 2 && abs(caret.maxY - neighbor.minY) < 2 {
+                caret = CGRect(x: edge, y: neighbor.minY, width: 0, height: neighbor.height)
+            }
+        }
+        if let field, !field.isEmpty, caret.midY < field.minY, caret.maxY >= field.minY - 2,
+            caret.maxY + caret.height * 0.5 <= field.maxY {
+            caret.origin.y += caret.height
+        }
+        return usable(caret, maxWidth: 8) ? caret : nil
+    }
+
+    func resolve(
+        insertion: CGRect? = nil, neighbor: CGRect? = nil, marker: CGRect? = nil,
+        run: CGRect? = nil, localOffset: Int? = nil, localCount: Int? = nil, singleLine: Bool = false
+    ) -> CGRect? {
+        func at(_ x: CGFloat, in box: CGRect) -> CGRect {
+            CGRect(x: x, y: box.minY, width: 0, height: box.height)
+        }
+        if let caret = native(insertion, neighbor) { return caret }
+        if let marker, usable(marker, maxWidth: 8) { return marker }
+        if let neighbor, usable(neighbor, maxWidth: 120), let offset, let count, count > 0,
+            (0...count).contains(offset) {
+            return at(offset == count ? neighbor.maxX : neighbor.minX, in: neighbor)
+        }
+        // Some editors expose only a text run and two opaque markers. Their
+        // relative offsets give an estimate between the measured end points.
+        if let run, run.height <= 45, usable(run, maxWidth: 16000),
+            let length = localCount ?? count, length > 0, length < NSNotFound,
+            let index = localOffset ?? offset, (0...length).contains(index) {
+            return at(run.minX + run.width * CGFloat(index) / CGFloat(length), in: run)
+        }
+        if let marker, offset == 0, usable(marker, maxWidth: 16000), marker.height <= 60 {
+            return at(marker.minX, in: marker)
+        }
+        // A compact, focused editor with only a selection range can still
+        // show its mode at an edge. Never guess a line in a large document.
+        guard let field, let offset, offset >= 0, offset != NSNotFound,
+            field.width >= 24, usable(field, maxWidth: 16000), (10...72).contains(field.height)
+        else { return nil }
+        let edge = offset == 0 ? field.minX : field.maxX - 1
+        if singleLine { return at(edge, in: field) }
+        return CGRect(x: edge, y: field.minY, width: 0, height: min(field.height, 22))
     }
 }
 
@@ -97,7 +164,7 @@ enum CaretReader {
             field.minX.isFinite, field.minY.isFinite, field.width >= 24, field.width <= 16000,
             (10...72).contains(field.height), offset >= 0, offset != NSNotFound
         else { return nil }
-        return CGRect(x: offset == 0 ? field.minX : field.maxX - 1, y: field.minY, width: 0, height: field.height)
+        return CaretGeometry(field: field, offset: offset, count: nil).resolve(singleLine: true)
     }
 
     private static func unpack<T>(_ raw: Any?, _ type: AXValueType, into value: inout T) -> Bool {
@@ -133,6 +200,65 @@ enum CaretReader {
         return anchor(of: object as! AXUIElement)
     }
 
+    private static func parameter(_ element: AXUIElement, _ key: String, _ value: CFTypeRef) -> CFTypeRef? {
+        var result: CFTypeRef?
+        guard AXUIElementCopyParameterizedAttributeValue(element, key as CFString, value, &result) == .success
+        else { return nil }
+        return result
+    }
+
+    private static func rect(_ raw: CFTypeRef?) -> CGRect? {
+        var box = CGRect.zero
+        return unpack(raw, .cgRect, into: &box) && box.size.height > 0 ? box : nil
+    }
+
+    private static func bounds(_ element: AXUIElement, _ index: Int, _ length: Int) -> CGRect? {
+        var span = CFRange(location: index, length: length)
+        guard let param = AXValueCreate(.cfRange, &span) else { return nil }
+        return rect(parameter(element, kAXBoundsForRangeParameterizedAttribute as String, param))
+    }
+
+    /// Use only the node owning the selected marker, not the document tree.
+    /// Treat markers as opaque objects. Never decode their bytes or fetch strings.
+    private static func markerPosition(_ field: AXUIElement, geometry: CaretGeometry,
+                                       neighbor: CGRect?, singleLine: Bool) -> CGRect? {
+        var raw: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(field, "AXSelectedTextMarkerRange" as CFString, &raw) == .success,
+            let raw, CFGetTypeID(raw) == AXTextMarkerRangeGetTypeID()
+        else { return geometry.resolve(neighbor: neighbor, singleLine: singleLine) }
+        let start = AXTextMarkerRangeCopyStartMarker(raw as! AXTextMarkerRange)
+        let caret = AXTextMarkerRangeCreate(nil, start, start)
+        let marker = rect(parameter(field, "AXBoundsForTextMarkerRange", caret))
+        if let marker, let point = geometry.native(marker, nil) { return point }
+        if let target = parameter(field, "AXUIElementForTextMarker", start),
+            CFGetTypeID(target) == AXUIElementGetTypeID(), let frame = geometry.field, !frame.isEmpty {
+            let node = target as! AXUIElement
+            var data: CFArray?
+            var origin = CGPoint.zero, size = CGSize.zero
+            let keys = [kAXRoleAttribute, kAXPositionAttribute, kAXSizeAttribute]
+            if AXUIElementSetMessagingTimeout(node, 0.065) == .success,
+                AXUIElementCopyMultipleAttributeValues(node, keys as CFArray, [], &data) == .success,
+                let values = data as? [Any], values.count == 3,
+                let role = values[0] as? String, role == kAXStaticTextRole || role == kAXGroupRole,
+                unpack(values[1], .cgPoint, into: &origin), unpack(values[2], .cgSize, into: &size),
+                let span = parameter(field, "AXTextMarkerRangeForUIElement", node),
+                CFGetTypeID(span) == AXTextMarkerRangeGetTypeID() {
+                let from = AXTextMarkerRangeCopyStartMarker(span as! AXTextMarkerRange)
+                let leading = AXTextMarkerRangeCreate(nil, from, start)
+                if let length = parameter(field, "AXLengthForTextMarkerRange", span) as? Int,
+                    let index = parameter(field, "AXLengthForTextMarkerRange", leading) as? Int {
+                    let run = CGRect(origin: origin, size: size)
+                    if role == kAXStaticTextRole || (length <= 1 && index == 0) {
+                        return geometry.resolve(neighbor: neighbor, marker: marker,
+                            run: run, localOffset: index, localCount: length,
+                            singleLine: singleLine)
+                    }
+                }
+            }
+        }
+        return geometry.resolve(neighbor: neighbor, marker: marker, singleLine: singleLine)
+    }
+
     static func anchor(of element: AXUIElement) -> CaretAnchor? {
         guard AXUIElementSetMessagingTimeout(element, 0.065) == .success else { return nil }
         let keys = [
@@ -142,58 +268,31 @@ enum CaretReader {
         var results: CFArray?
         guard AXUIElementCopyMultipleAttributeValues(element, keys as CFArray, [], &results) == .success,
             let values = results as? [Any], values.count == keys.count,
-            let role = values[0] as? String,
-            allowed(role: role, subrole: values[1] as? String, editable: values[2] as? Bool == true)
+            let role = values[0] as? String, allowed(role: role, subrole: values[1] as? String,
+                                                    editable: values[2] as? Bool == true)
         else { return nil }
-
-        var range = CFRange()
-        guard unpack(values[3], .cfRange, into: &range), range.location >= 0, range.location != NSNotFound,
-            range.length >= 0
-        else { return nil }
-        func bounds(_ index: Int, _ length: Int) -> CGRect? {
-            var span = CFRange(location: index, length: length)
-            var raw: CFTypeRef?
-            var r = CGRect.zero
-            guard let param = AXValueCreate(.cfRange, &span),
-                AXUIElementCopyParameterizedAttributeValue(
-                    element, kAXBoundsForRangeParameterizedAttribute as CFString, param, &raw
-                ) == .success, unpack(raw, .cgRect, into: &r), r.size.height > 0,
-                r.origin.x.isFinite, r.origin.y.isFinite, r.height <= 240
-            else { return nil }
-            return r
-        }
-        var point = CGPoint.zero
-        var size = CGSize.zero
+        var origin = CGPoint.zero, size = CGSize.zero
         var frame: CGRect?
-        if unpack(values[4], .cgPoint, into: &point), unpack(values[5], .cgSize, into: &size) {
-            frame = CGRect(origin: point, size: size)
-        }
-        // Some NSTextViews return a zero-length AX rectangle exactly one line
-        // too high. Compare against a neighboring glyph's geometry only.
-        var insertion = bounds(range.location, 0)
-        if let count = (values[6] as? NSNumber)?.intValue, count > 0, range.location <= count {
-            let atEnd = range.location == count
-            if let neighbor = bounds(atEnd ? count - 1 : range.location, 1) {
-                let edge = atEnd ? neighbor.maxX : neighbor.minX
-                if let raw = insertion {
-                    if abs(raw.minX - edge) < 2 && abs(raw.maxY - neighbor.minY) < 2 {
-                        insertion = CGRect(x: raw.minX, y: neighbor.minY, width: 0, height: neighbor.height)
-                    }
-                } else if neighbor.width < 120 {
-                    insertion = CGRect(x: edge, y: neighbor.minY, width: 0, height: neighbor.height)
-                }
+        if unpack(values[4], .cgPoint, into: &origin), unpack(values[5], .cgSize, into: &size),
+            size.width > 0, size.height > 0 { frame = CGRect(origin: origin, size: size) }
+        var range = CFRange()
+        let hasRange = unpack(values[3], .cfRange, into: &range) && range.location >= 0
+            && range.location != NSNotFound && range.length >= 0
+        let count = (values[6] as? NSNumber)?.intValue
+        let geometry = CaretGeometry(field: frame, offset: hasRange ? range.location : nil, count: count)
+        var neighbor: CGRect?
+        if hasRange {
+            let insertion = bounds(element, range.location, 0)
+            if let count, count > 0, range.location <= count {
+                neighbor = bounds(element, min(range.location, count - 1), 1)
+            }
+            if let caret = geometry.native(insertion, neighbor) {
+                return CaretAnchor(rect: caret, field: frame)
             }
         }
-        if insertion == nil, let frame {
-            insertion = singleLineAnchor(frame, role: role, subrole: values[1] as? String, offset: range.location)
-        }
-        guard var caret = insertion else { return nil }
-        if let frame, !frame.isEmpty, caret.midY < frame.minY, caret.maxY >= frame.minY - 2,
-            caret.maxY + caret.height * 0.5 <= frame.maxY
-        {
-            // Empty editor, no neighbor to measure.
-            caret.origin.y += caret.height
-        }
+        let single = [kAXTextFieldRole, kAXComboBoxRole, "AXSearchField"].contains(role)
+        guard let caret = markerPosition(element, geometry: geometry, neighbor: neighbor, singleLine: single)
+        else { return nil }
         return CaretAnchor(rect: caret, field: frame)
     }
 }
@@ -264,6 +363,7 @@ final class SmartCaret {
     private var checking = false
     private var needsRefresh = false
     private var retryOnMiss = false
+    private var waitingForRetry = false
     private var tracking: Timer?
     private var nextCheck = ContinuousClock.now
     private(set) var panel: FloatingPanel?
@@ -353,7 +453,7 @@ final class SmartCaret {
         guard listening else { return }
         if monitor == nil {
             monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp, .scrollWheel]) { [weak self] _ in
-                self?.trigger()
+                self?.trigger(retry: true)
             }
         }
         guard let pid = environment.frontPID(), pid > 0, pid != getpid(), editor?.pid != pid else { return }
@@ -434,11 +534,18 @@ final class SmartCaret {
         guard let pid = target else { hide(); return }
         retryOnMiss = retryOnMiss || retry
         if checking { needsRefresh = true; return }
+        // A user action takes precedence over a slow retry for a missing field.
+        if waitingForRetry && delay < 300 {
+            pending?.cancel()
+            pending = nil
+        }
         guard pending == nil else { return }
+        waitingForRetry = delay >= 300
         let ticket = generation
         let job = DispatchWorkItem { [weak self] in
             guard let self, self.generation == ticket else { return }
             self.pending = nil
+            self.waitingForRetry = false
             guard self.target == pid else { self.hide(); return }
             self.lookup(ticket, pid)
         }
@@ -519,6 +626,7 @@ final class SmartCaret {
         generation &+= 1
         pending?.cancel()
         pending = nil
+        waitingForRetry = false
         needsRefresh = false
         retryOnMiss = false
         dismissPanel()
