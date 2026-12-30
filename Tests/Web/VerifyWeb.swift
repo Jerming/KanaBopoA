@@ -1,4 +1,4 @@
-// Offline geometry and password exclusions using only the test app’s own AX elements.
+// Offline geometry using only the test app’s own AX elements.
 import AppKit
 import ApplicationServices
 import Foundation
@@ -28,7 +28,21 @@ func fmt(_ box: CGRect?) -> String {
     guard let box else { return "nil" }
     return String(format: "(%.1f,%.1f %.1fx%.1f)", box.minX, box.minY, box.width, box.height)
 }
-func measure(_ expected: CGPoint, _ secure: Bool) -> String {
+// Check whether WebKit supplied field geometry independently of the reader under test.
+// Password fields never need a character count, selection, marker or text query.
+func passwordFrame(_ e: AXUIElement) -> CGRect? {
+    var point = CGPoint.zero
+    var size = CGSize.zero
+    guard let pos = attr(e, "AXPosition"), CFGetTypeID(pos) == AXValueGetTypeID(),
+        let dim = attr(e, "AXSize"), CFGetTypeID(dim) == AXValueGetTypeID(),
+        AXValueGetValue(pos as! AXValue, .cgPoint, &point),
+        AXValueGetValue(dim as! AXValue, .cgSize, &size),
+        point.x.isFinite, point.y.isFinite, size.width.isFinite, size.height.isFinite,
+        size.width > 0, size.height > 0
+    else { return nil }
+    return CGRect(origin: point, size: size)
+}
+func measure(_ expected: CGPoint, _ passwordBounds: CGRect?) -> String {
     let myself = AXUIElementCreateApplication(getpid())
     var raw: CFTypeRef?
     var result = AXUIElementCopyAttributeValue(myself, kAXFocusedUIElementAttribute as CFString, &raw)
@@ -42,14 +56,28 @@ func measure(_ expected: CGPoint, _ secure: Bool) -> String {
     }
     let e = r as! AXUIElement
     let start = ProcessInfo.processInfo.systemUptime
-    let point: CaretAnchor?
-    if case let .located(anchor) = CaretReader.read(element: e) { point = anchor } else { point = nil }
+    let reading = CaretReader.read(element: e)
     let ms = 1000 * (ProcessInfo.processInfo.systemUptime - start)
     let role = attr(e, "AXRole") as? String ?? "nil"
     let subrole = attr(e, "AXSubrole") as? String ?? "-"
     let editable = (attr(e, "AXEditable") as? NSNumber)?.stringValue ?? "-"
     var message = "role=\(role):\(subrole) editable=\(editable)"
-    if !secure {
+    if passwordBounds != nil || subrole == "AXSecureTextField" {
+        guard let passwordBounds, subrole == "AXSecureTextField" else { return message + " wrong focus FAIL" }
+        let field = passwordFrame(e)
+        switch reading {
+        case .located(let anchor):
+            // DOM bounds are independent of AX. A corner fallback cannot pass this check.
+            let point = CGPoint(x: anchor.rect.minX, y: anchor.rect.midY)
+            let inside = passwordBounds.insetBy(dx: -2, dy: -2).contains(point)
+                && (field?.insetBy(dx: -2, dy: -2).contains(point) ?? true)
+            return message + (inside && anchor.rect.height > 0 ? " field PASS" : " outside field FAIL")
+        case .protected:
+            return message + (field == nil ? " corner PASS" : " field geometry ignored FAIL")
+        default:
+            return message + " missing protected status FAIL"
+        }
+    } else {
         var range = CFRange()
         let total = attr(e, "AXNumberOfCharacters") as? Int
         if let selected = attr(e, "AXSelectedTextRange"), CFGetTypeID(selected) == AXValueGetTypeID(),
@@ -67,13 +95,13 @@ func measure(_ expected: CGPoint, _ secure: Bool) -> String {
         }
     }
     message += " time=\(String(format:"%.1f",ms))ms"
-    if let pt = point {
+    if case let .located(pt) = reading {
         let dx = pt.rect.minX - expected.x
         let dy = pt.rect.midY - expected.y
         message += " anchor=\(fmt(pt.rect)) field=\(fmt(pt.field)) error=\(String(format:"%+.1f,%+.1f",dx,dy))"
-        message += (abs(dx) < 4 && abs(dy) < 5 && !secure) ? " PASS" : " FAIL"
+        message += (abs(dx) < 4 && abs(dy) < 5) ? " PASS" : " FAIL"
     } else {
-        message += (secure && subrole == "AXSecureTextField") ? " hidden PASS" : " nil FAIL"
+        message += " nil FAIL"
     }
     return message
 }
@@ -94,7 +122,15 @@ let html = """
     Password<input id="pw" type="password" autocomplete="off">
     <script>
     function setup(id,off){
-     const e=document.getElementById(id), val=off===0?'':'0123456789';
+     const e=document.getElementById(id);
+     if(id==='pw'){
+      // Move the field between trials. The offset describes layout only.
+      e.style.marginLeft=(off*2)+'px';
+      e.focus();
+      const b=e.getBoundingClientRect();
+      return [b.left,b.top,document.activeElement===e?1:0,b.width,b.height];
+     }
+     const val=off===0?'':'0123456789';
      if(id==='ed'){ e.innerHTML=val || '<br>'; } else { e.value=val; }
      e.focus();
      if(id==='ed'){
@@ -140,7 +176,7 @@ final class WebProbe: NSObject, NSApplicationDelegate, WKNavigationDelegate {
                     exit(EXIT_FAILURE)
                 }
                 win.makeFirstResponder(web)
-                let warmup = await Task.detached { measure(.zero, false) }.value
+                let warmup = await Task.detached { measure(.zero, nil) }.value
                 print("Warmup", warmup)
                 var passed = 0
                 for id in ["ed", "ta", "in", "pw"] {
@@ -150,7 +186,7 @@ final class WebProbe: NSObject, NSApplicationDelegate, WKNavigationDelegate {
                             exit(EXIT_FAILURE)
                         }
                         guard let v = try await web.evaluateJavaScript("setup('\(id)',\(index))") as? [NSNumber],
-                            v.count == 3
+                            v.count == (id == "pw" ? 5 : 3)
                         else {
                             print("JS setup failed")
                             continue
@@ -160,7 +196,10 @@ final class WebProbe: NSObject, NSApplicationDelegate, WKNavigationDelegate {
                         let expected = CGPoint(
                             x: frame.minX + v[0].doubleValue,
                             y: (NSScreen.screens.first?.frame.maxY ?? 0) - frame.maxY + v[1].doubleValue)
-                        let m = await Task.detached { measure(expected, id == "pw") }.value
+                        let passwordBounds = id == "pw"
+                            ? CGRect(origin: expected, size: CGSize(width: v[3].doubleValue, height: v[4].doubleValue))
+                            : nil
+                        let m = await Task.detached { measure(expected, passwordBounds) }.value
                         print(
                             id, index, v[2].intValue == 1 ? "focused" : "not focused",
                             String(format: "%.1f %.1f", expected.x, expected.y), m)

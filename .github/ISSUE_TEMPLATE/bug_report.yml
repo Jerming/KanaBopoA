@@ -6,13 +6,13 @@ body:
     attributes:
       value: |
         請先查看[使用說明](https://jerming.github.io/KanaBopoA/)和[已回報的問題](https://github.com/Jerming/KanaBopoA/issues)。
-        **這份回報會公開。** 請使用虛構範例，避免貼出個人資料、私人文字、個人詞庫、檔案路徑或其他敏感內容。
+        **這份回報會公開。** 請使用虛構範例，避免貼出密碼、登入畫面、個人資料、私人文字、個人詞庫、檔案路徑或其他敏感內容。
   - type: input
     id: versions
     attributes:
       label: 使用環境
-      description: 請填寫 macOS 與「小古注音」的版本。若問題涉及游標提示，請提供發生問題的 App 名稱。請註明使用內建注音或原版小麥，以及兩者是否同時啟用。
-      placeholder: 例如 macOS 27.0、小古注音 1.4.2（12）、文字編輯、內建注音
+      description: 請填寫 macOS 與「小古注音」的版本。若問題涉及游標提示，請註明 App 名稱及當時的輸入法，例如小古注音、英文、日文或原版小麥。若小古和原版同時啟用，請一併說明。
+      placeholder: 例如 macOS 27.0、小古注音 1.4.2（13）、文字編輯、日文
     validations:
       required: true
   - type: textarea

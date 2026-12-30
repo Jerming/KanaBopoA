@@ -12,7 +12,8 @@ resources="$app/Contents/Resources"
 products="$out/Derived/Build/Intermediates.noindex/ArchiveIntermediates/McBopomofo/BuildProductsPath/Release"
 tests=$(mktemp -d "$out/Tests.XXXXXXXX")
 xcrun swiftc -module-cache-path "$tests/Cache" -target arm64-apple-macosx27.0 \
-    "$out"/Source.*/Source/MenuAction.swift "$engine/Tests/MenuActions.swift" -o "$tests/MenuActions"
+    "$out"/Source.*/Source/MenuAction.swift "$out"/Source.*/Source/InputCaret.swift \
+    "$engine/Tests/MenuActions.swift" -o "$tests/MenuActions"
 "$tests/MenuActions" "$tests"
 cp -R "$resources/SwiftyOpenCC_OpenCC.bundle" "$tests/"
 xcrun swiftc -module-cache-path "$tests/Cache" -target arm64-apple-macosx27.0 \

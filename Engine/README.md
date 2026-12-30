@@ -52,6 +52,10 @@ out=$(mktemp -d /private/tmp/KanaBopoA-IME.XXXXXXXX)
 | 移回右上角 | `reset` | — | — |
 | 檢查更新… | `update` | — | — |
 
+注音元件透過 InputMethodKit 在背景佇列讀取插入點。首次無有效位置時會先交回主程式，並在約 200 毫秒和 550 毫秒後各重試一次。單次查詢超過 180 毫秒時停止等待結果。安全輸入期間隱藏提示。
+
+元件僅以 `com.jerming.KanaBopoA.engine.caret` 回報 `visible` 或 `unavailable`。狀態改變時送一次，持續顯示時約每 900 毫秒送一次 `visible`。這些通知沒有座標、程序識別碼、文字或 `userInfo`。
+
 ## 授權與致謝
 
 [Notices](Notices) 保留小麥注音的 MIT 授權、上游致謝與第三方授權，隨元件一同放入 `Contents/Resources/Notices/`。其中包括 SQLite.swift、SwiftyOpenCC、OpenCC、libmarisa、darts-clone 及上游致謝所列的注音 IVS 字型讀音資料。

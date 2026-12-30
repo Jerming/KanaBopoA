@@ -187,7 +187,7 @@ struct SettingsView: View {
                 rule
                 row(
                     "character.cursor.ibeam", "文字游標提示",
-                    caption: "小古注音直接跟隨文字游標。若編輯器未提供位置，提示會隱藏。"
+                    caption: "先向編輯器取得游標位置，無法取得時才推算。密碼欄也會顯示輸入法。"
                 ) {
                     Toggle("文字游標提示", isOn: $model.prefs.smartCaret).labelsHidden()
                 }
@@ -196,8 +196,8 @@ struct SettingsView: View {
                         Image(systemName: "lock.shield").symbolRenderingMode(.monochrome)
                             .font(.system(size: 16, weight: .medium)).foregroundColor(tint).frame(width: 20)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(model.caretTrusted ? "其他輸入法" : "英日文等其他輸入法需要「輔助使用」").font(.system(size: 12, weight: .semibold))
-                            Text(model.caretTrusted ? "其他輸入法使用「輔助使用」提供的位置。沒有座標時會隱藏提示。" : "小古注音本身不需要此權限。")
+                            Text(model.caretTrusted ? "輔助定位已開啟" : "英日文與備援定位需要「輔助使用」").font(.system(size: 12, weight: .semibold))
+                            Text(model.caretTrusted ? "無精確位置時，會參考文字框、最近點擊或系統的切換提示。" : "小古注音可直接向編輯器取得位置，無須此權限。")
                                 .font(.system(size: 11.5)).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }

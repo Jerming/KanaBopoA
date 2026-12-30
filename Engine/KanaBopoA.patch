@@ -504,7 +504,7 @@
 +	<string>1.4.2</string>
 @@ -22 +24 @@
 -	<string>2510</string>
-+	<string>12</string>
++	<string>13</string>
 @@ -27 +29 @@
 -			<key>org.openvanilla.inputmethod.McBopomofo.Bopomofo</key>
 +			<key>local.jerming.inputmethod.KanaBopoA.Bopomofo</key>

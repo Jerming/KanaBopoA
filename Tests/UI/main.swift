@@ -73,6 +73,7 @@ var location: CaretAnchor? = anchor
 var queries = 0
 var nextGate: DispatchSemaphore?
 var secure = false
+var securePosition: CaretReading = .protected
 let editorPID = getpid() + 1
 var front: pid_t? = editorPID
 let environment = SmartCaret.Environment(
@@ -89,6 +90,11 @@ let environment = SmartCaret.Environment(
         // Hold just one response to simulate an editor that answers after focus has changed.
         if let gate { precondition(gate.wait(timeout: .now() + 3) == .success) }
         return result.map(CaretReading.located) ?? .excluded
+    }, secureLocate: { _ in
+        queryLock.withLock { securePosition }
+    }, windows: { _ in
+        precondition(!secure)
+        return []
     })
 func eventually(_ description: String, within seconds: Double = 0.6, _ condition: () -> Bool) {
     let end = ProcessInfo.processInfo.systemUptime + seconds
@@ -278,8 +284,14 @@ precondition(BadgeInfo(nil, nil).caretGlyph == nil)
 precondition(BadgeInfo(choices[2], nil).caretGlyph == "ㄅ")
 precondition(BadgeInfo(choices[0], true).caretGlyph == "A")
 
-precondition(BadgeInfo(integrated, true).caretGlyph == nil)
-precondition(BadgeInfo(integrated, false).caretGlyph == nil)
+precondition(BadgeInfo(integrated, true).caretGlyph == "简")
+precondition(BadgeInfo(integrated, false).caretGlyph == "繁")
+let omnibox = CGRect(x: 207, y: 52, width: 1878, height: 24)
+let urlAnchor = CaretGeometry(field: omnibox, offset: 0, count: 0).resolve(singleLine: true)
+precondition(urlAnchor == CGRect(x: 207, y: 52, width: 0, height: 24))
+precondition(CaretGeometry(field: .zero, offset: 0, count: 0).resolve(singleLine: true) == nil)
+print("PASS • blank omnibox geometry and password metric isolation")
+
 // Editable, non-secure controls can expose different subsets of AX geometry.
 // These fixtures need neither a running browser nor access to the editor's text.
 func checkCaretGeometry() {
@@ -292,6 +304,7 @@ func checkCaretGeometry() {
     let neighbor = CGRect(x: 1094, y: 1341, width: 7, height: 17)
     let middle = CaretGeometry(field: field, offset: 7, count: 11)
     let end = CaretGeometry(field: field, offset: 11, count: 11)
+    let estimatedX = markedRun.minX + markedRun.width * 7 / 11
 
     func check(_ result: CGRect?, x: CGFloat, tolerance: CGFloat = 1, _ context: String) {
         guard let rect = result else { fatalError("No caret for " + context) }
@@ -300,23 +313,122 @@ func checkCaretGeometry() {
         precondition(field.contains(CGPoint(x: rect.minX, y: rect.midY)), context)
     }
 
-    check(middle.resolve(insertion: insertion, neighbor: neighbor, marker: marker),
+    check(middle.resolve(insertion: insertion, neighbor: neighbor, marker: marker, run: markedRun),
           x: insertion.minX, "Direct insertion")
-    check(middle.resolve(insertion: invalid, neighbor: neighbor, marker: marker),
+    check(middle.resolve(insertion: invalid, neighbor: neighbor, marker: marker, run: markedRun),
           x: marker.minX, "Narrow marker beats a neighboring glyph")
-    check(middle.resolve(insertion: invalid, neighbor: neighbor, marker: line),
+    check(middle.resolve(insertion: invalid, neighbor: neighbor, marker: line, run: markedRun),
           x: neighbor.minX, "Neighbor beats a proportional estimate")
-    check(end.resolve(neighbor: neighbor, marker: line),
+    check(end.resolve(neighbor: neighbor, marker: line, run: markedRun),
           x: neighbor.maxX, "Trailing edge of the last glyph")
-    precondition(middle.resolve(marker: markedRun) == nil)
-    precondition(middle.resolve() == nil && end.resolve() == nil)
-    precondition(CaretGeometry(field: field, offset: 0, count: 0).resolve() == nil)
-    precondition(CaretGeometry(field: nil, offset: 0, count: 0).resolve(insertion: invalid) == nil)
-    let outside = CGRect(x: field.maxX + 50, y: field.minY, width: 1, height: 22)
-    precondition(middle.resolve(insertion: outside, neighbor: outside, marker: outside) == nil)
-    print("PASS • no estimated position when editor geometry is absent")
+    let blank = CaretGeometry(field: field, offset: 0, count: 1).resolve(insertion: invalid, marker: line)
+    check(blank, x: line.minX, "Blank first line with a full-width marker")
+    precondition(blank?.height == line.height, "A wide marker should retain the measured line height")
+
+    check(CaretGeometry(field: field, offset: 0, count: 11).resolve(run: markedRun),
+          x: markedRun.minX, "Start of run")
+    check(middle.resolve(insertion: invalid, marker: line, run: markedRun),
+          x: estimatedX, "Middle of run")
+    check(end.resolve(insertion: invalid, marker: line, run: markedRun),
+          x: markedRun.maxX, "End of run")
+    let document = CaretGeometry(field: field, offset: 42, count: 68)
+    check(document.resolve(marker: line, run: markedRun, localOffset: 7, localCount: 11),
+          x: estimatedX, "Local range beats document range")
+    check(document.resolve(marker: line, run: markedRun, localOffset: 11, localCount: 11),
+          x: markedRun.maxX, "End of local run inside a larger document")
+
+    check(CaretGeometry(field: field, offset: 0, count: 0).resolve(),
+          x: field.minX, "Empty compact editor")
+    check(end.resolve(singleLine: true), x: field.maxX - 1, tolerance: 4, "Single-line field fallback")
+    check(end.resolve(), x: field.maxX - 1, tolerance: 4, "Compact multiline editor fallback")
+    let tallField = CGRect(x: field.minX, y: field.minY, width: field.width, height: 140)
+    let tallRun = CGRect(x: markedRun.minX, y: markedRun.minY, width: markedRun.width, height: 60)
+    if let rect = CaretGeometry(field: tallField, offset: 7, count: 11).resolve(run: tallRun) {
+        precondition(abs(rect.minX - estimatedX) > 1, "Do not interpolate across multiple lines")
+    }
+    let outside = marker.offsetBy(dx: field.width + 100, dy: 160)
+    for result in [middle.resolve(insertion: outside), middle.resolve(marker: outside),
+                   middle.resolve(neighbor: outside), middle.resolve(run: outside)] {
+        if let rect = result {
+            precondition(field.contains(CGPoint(x: rect.minX, y: rect.midY)), "Caret escaped the editor")
+        }
+    }
+    let noFrame = CaretGeometry(field: nil, offset: nil, count: nil)
+    precondition(noFrame.resolve() == nil)
+    precondition(noFrame.resolve(insertion: invalid, neighbor: invalid, marker: invalid, run: invalid) == nil)
+    print("PASS • direct, marker, neighbor, local run, field-edge and missing caret geometry")
 }
 checkCaretGeometry()
+
+// Window metadata has already been restricted to the active process.
+func checkInputHintGeometry() {
+    func window(_ id: UInt32, _ rect: CGRect, level: Int = 3) -> InputHintWindow {
+        InputHintWindow(id: id, rect: rect, level: level)
+    }
+    func expect(_ windows: [InputHintWindow], previous: Set<UInt32>, x: CGFloat, y: CGFloat) {
+        guard let point = InputHint.locate(windows, previous: previous) else {
+            fatalError("Missing input hint near (\(x), \(y))")
+        }
+        precondition(abs(point.x - x) < 0.01 && abs(point.y - y) < 0.01, "Unexpected hint at \(point)")
+    }
+
+    let frame = CGRect(x: 121, y: 497, width: 1269, height: 850)
+    let box = CGRect(x: 177, y: 510, width: 84, height: 77)
+    let surface = window(1, frame, level: 0)
+    let hint = window(2, box)
+    let other = window(3, box.offsetBy(dx: 170, dy: 40))
+    expect([hint, surface], previous: [1], x: 219, y: 522.32)
+    expect([surface, other, hint], previous: [1, 3], x: 219, y: 522.32)
+    // The lower edge extends one point beyond the surface, but the center is inside.
+    let full = window(4, CGRect(x: 0, y: 0, width: 2560, height: 1440), level: 3)
+    let bottom = window(5, CGRect(x: 882, y: 1364, width: 84, height: 77))
+    expect([full, bottom], previous: [4], x: 924, y: 1376.32)
+    for scale: CGFloat in [0.75, 1.25, 1.5] {
+        let scaled = CGRect(x: 177, y: 510, width: 84 * scale, height: 77 * scale)
+        expect([surface, window(2, scaled)], previous: [1], x: 177 + 42 * scale, y: 510 + 12.32 * scale)
+    }
+    // Inclusive size and aspect-ratio limits, then just outside each limit.
+    for (w, h) in [(54, 50), (148, 126), (64, 80), (112, 80)] {
+        let edge = CGRect(x: 177, y: 510, width: w, height: h)
+        expect([surface, window(2, edge)], previous: [1], x: edge.midX, y: 510 + CGFloat(h) * 0.16)
+    }
+    for (w, h) in [(53, 60), (149, 120), (60, 49), (104, 127), (63, 80), (113, 80)] {
+        let invalid = CGRect(x: 177, y: 510, width: w, height: h)
+        precondition(InputHint.locate([surface, window(2, invalid)], previous: [1]) == nil)
+    }
+    precondition(InputHint.locate([surface, hint], previous: [1, 2]) == nil)
+    for windows in [
+        [surface, hint, other], [surface], [hint],
+        [surface, window(2, box, level: 0)], [surface, window(2, box, level: 4)],
+        [window(1, frame, level: 2), hint],
+        [surface, window(2, CGRect(x: frame.maxX - 41, y: box.minY, width: 84, height: 77))],
+    ] {
+        precondition(InputHint.locate(windows, previous: [1]) == nil, "Ambiguous or ineligible input hint")
+    }
+    var state = InputHintState()
+    let first = CGPoint(x: 210, y: 520)
+    state.focus(123)
+    state.clicked(first)
+    precondition(state.resolve([surface])?.rect.midY == first.y)
+    state.switched()
+    precondition(state.resolve([surface, hint])?.rect.minX == 219)
+    precondition(state.resolve([surface])?.rect.minX == 219)
+    precondition(state.resolve([window(1, frame.offsetBy(dx: 2, dy: 5), level: 0)]) == nil)
+    state.clicked(first)
+    precondition(state.resolve([surface, hint]) != nil)
+    state.switched()
+    precondition(state.resolve([surface, hint])?.rect.minX == first.x)
+    state.clicked(nil)
+    precondition(state.resolve([surface, other]) == nil)
+    state.clicked(first)
+    state.focus(321)
+    precondition(state.resolve([surface]) == nil)
+    state.clicked(first)
+    precondition(state.resolve([other]) == nil)
+    precondition(InputHint.textPointer(.iBeam) && !InputHint.textPointer(.arrow))
+    print("PASS • input hint position, scaling, geometry limits, visibility, window levels and stale IDs")
+}
+checkInputHintGeometry()
 
 // Same locating logic for every app, input source and display arrangement.
 var placements = 0
@@ -414,6 +526,43 @@ for (number, glyph) in [(1, "A"), (2, "あ"), (3, "繁"), (4, "简"), (4, "简")
     precondition(caret.displayedGlyph == glyph && panel.isVisible && hud.panel.isVisible)
     capture("caret-\(number)", panel.contentView!)
 }
+// The native IMK panel owns Chinese. Returning to a system source restores
+// existing AX and fallback behavior without waiting for another keystroke.
+choices.append(integrated)
+active = integrated.id
+mock.refresh()
+run(0.12)
+precondition(model.info.usesNativeCaret && !panel.isVisible)
+let chineseCount = queryCount
+func native(_ status: String) {
+    caret.nativeReport(Notification(name: SmartCaret.nativeVisibility, object: status))
+}
+native("visible")
+caret.trigger()
+caret.editorChanged(selection: true)
+run(0.15)
+precondition(queryCount == chineseCount)
+native("unavailable")
+eventually("Missing IMK geometry must use AX even for Chinese") { panel.isVisible && queryCount > chineseCount }
+native("visible")
+precondition(!panel.isVisible)
+eventually("Silent IMK restart must release the fallback", within: 2.6) { panel.isVisible }
+native("visible")
+for (number, glyph) in [(1, "A"), (2, "あ")] {
+    model.performDirect(number)
+    native("visible") // A stale report must not suppress a different input method.
+    eventually("External source must regain the existing caret") { panel.isVisible && caret.displayedGlyph == glyph }
+    active = integrated.id
+    mock.refresh()
+    run(0.10)
+    precondition(!panel.isVisible && model.info.usesNativeCaret)
+    native("visible")
+}
+choices.removeLast()
+active = choices[2].id
+mock.refresh()
+run(0.15)
+print("PASS • IMK handoff, timeout, late reports, English and Japanese caret recovery")
 let beforeBurst = queryCount
 for n in [1, 3, 4, 2, 3, 4] { model.performDirect(n) }
 run(0.22)
@@ -470,7 +619,16 @@ let beforeSecure = queryCount
 secure = true
 caret.trigger()
 run(0.15)
-precondition(!panel.isVisible && queryCount == beforeSecure)
+precondition(panel.isVisible && queryCount == beforeSecure && caret.displayedGlyph == "简")
+let corner = panel.frame.origin
+precondition(abs(corner.x - originalX) > 10)
+queryLock.withLock { securePosition = .located(anchor) }
+caret.trigger()
+eventually("Protected field geometry must take priority over corner") {
+    panel.isVisible && abs(panel.frame.minX - originalX) < 1
+}
+precondition(queryCount == beforeSecure)
+queryLock.withLock { securePosition = .protected }
 secure = false
 
 func delayedResponse(_ description: String, change: () -> Void) {
@@ -481,7 +639,11 @@ func delayedResponse(_ description: String, change: () -> Void) {
     change()
     gate.signal()
     run(0.19)
-    precondition(!panel.isVisible && caret.displayedGlyph == nil, description)
+    if secure {
+        precondition(panel.isVisible && panel.frame.origin == corner && caret.displayedGlyph == "简", description)
+    } else {
+        precondition(!panel.isVisible && caret.displayedGlyph == nil, description)
+    }
 }
 delayedResponse("Old editor replied after app switch") { front = editorPID + 1 }
 delayedResponse("Secure input began during lookup") { secure = true }
@@ -499,6 +661,13 @@ let afterRevoke = queryCount
 caret.trigger()
 run(0.15)
 precondition(queryCount == afterRevoke && caret.displayedGlyph == nil)
+secure = true
+caret.trigger()
+eventually("Secure Input without accessibility still shows input status") {
+    panel.isVisible && panel.frame.origin == corner && caret.displayedGlyph == "简"
+}
+precondition(queryCount == afterRevoke)
+secure = false
 caret.stop()
 print("PASS • focus retry, missing focus, secure entry, stale replies, disabling and access revocation")
 model.stop()
