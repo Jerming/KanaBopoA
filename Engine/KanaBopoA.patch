@@ -327,11 +327,14 @@
 -CFBundleDisplayName = "McBopomofo";
 +CFBundleName = "小古注音";
 +CFBundleDisplayName = "小古注音";
-@@ -4,2 +4,2 @@
+@@ -4,2 +4,5 @@
 -"org.openvanilla.inputmethod.McBopomofo.Bopomofo" = "Bopomofo";
 -"org.openvanilla.inputmethod.McBopomofo.PlainBopomofo" = "Plain Bopomofo";
 +"local.jerming.inputmethod.KanaBopoA.Bopomofo" = "小古注音";
 +"local.jerming.inputmethod.KanaBopoA.PlainBopomofo" = "小古傳統注音";
++"local.jerming.inputmethod.KanaBopoA" = "小古注音";
++"local.jerming.inputmethod.KanaBopoA.KanaBopoA.Bopomofo" = "小古注音";
++"local.jerming.inputmethod.KanaBopoA.KanaBopoA.PlainBopomofo" = "小古傳統注音";
 --- a/Source/Base.lproj/Localizable.strings
 +++ b/Source/Base.lproj/Localizable.strings
 @@ -2,4 +2,4 @@
@@ -521,10 +524,10 @@
 +	<string>小古注音</string>
 @@ -18 +20 @@
 -	<string>3.1.1</string>
-+	<string>1.4.2</string>
++	<string>1.4.3</string>
 @@ -22 +24 @@
 -	<string>2510</string>
-+	<string>15</string>
++	<string>16</string>
 @@ -27 +29 @@
 -			<key>org.openvanilla.inputmethod.McBopomofo.Bopomofo</key>
 +			<key>local.jerming.inputmethod.KanaBopoA.Bopomofo</key>
@@ -631,11 +634,15 @@
 -CFBundleDisplayName = "McBopomofo";
 +CFBundleName = "小古注音";
 +CFBundleDisplayName = "小古注音";
-@@ -4,2 +4,2 @@
+@@ -4,3 +4,5 @@
 -"org.openvanilla.inputmethod.McBopomofo.Bopomofo" = "Bopomofo";
 -"org.openvanilla.inputmethod.McBopomofo.PlainBopomofo" = "Plain Bopomofo";
+-
 +"local.jerming.inputmethod.KanaBopoA.Bopomofo" = "小古注音";
 +"local.jerming.inputmethod.KanaBopoA.PlainBopomofo" = "小古傳統注音";
++"local.jerming.inputmethod.KanaBopoA" = "小古注音";
++"local.jerming.inputmethod.KanaBopoA.KanaBopoA.Bopomofo" = "小古注音";
++"local.jerming.inputmethod.KanaBopoA.KanaBopoA.PlainBopomofo" = "小古傳統注音";
 --- a/Source/en.lproj/Localizable.strings
 +++ b/Source/en.lproj/Localizable.strings
 @@ -2,4 +2,4 @@
@@ -687,11 +694,14 @@
 -CFBundleDisplayName = "小麥注音";
 +CFBundleName = "小古注音";
 +CFBundleDisplayName = "小古注音";
-@@ -4,2 +4,2 @@
+@@ -4,2 +4,5 @@
 -"org.openvanilla.inputmethod.McBopomofo.Bopomofo" = "小麥注音";
 -"org.openvanilla.inputmethod.McBopomofo.PlainBopomofo" = "傳統注音";
 +"local.jerming.inputmethod.KanaBopoA.Bopomofo" = "小古注音";
 +"local.jerming.inputmethod.KanaBopoA.PlainBopomofo" = "小古傳統注音";
++"local.jerming.inputmethod.KanaBopoA" = "小古注音";
++"local.jerming.inputmethod.KanaBopoA.KanaBopoA.Bopomofo" = "小古注音";
++"local.jerming.inputmethod.KanaBopoA.KanaBopoA.PlainBopomofo" = "小古傳統注音";
 --- a/Source/zh-Hant.lproj/Localizable.strings
 +++ b/Source/zh-Hant.lproj/Localizable.strings
 @@ -2,4 +2,4 @@

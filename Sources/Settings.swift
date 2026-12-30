@@ -126,7 +126,7 @@ struct SettingsView: View {
             Spacer()
             Button(model.updateStatus ?? "檢查更新…") {model.onUpdate?()}
                 .controlSize(.small).disabled(model.updateStatus != nil || model.inputBusy)
-            Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.4.2").font(
+            Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.4.3").font(
                 .system(size: 11, weight: .semibold, design: .rounded)
             ).padding(.vertical, 4).padding(
                 .horizontal, 9
@@ -329,9 +329,9 @@ struct SettingsView: View {
         if model.inputBusy { return "正在驗證注音元件…" }
         if model.onboard { return "小麥注音 3.1.1 核心 · 已啟用" }
         if model.storage.string(forKey: BundledInput.installedBuildKey) != nil {
-            return "已安裝。可重新啟用輸入來源。"
+            return "已安裝，等待 macOS 啟用輸入來源。"
         }
-        return "首次啟用會複製小麥的常用設定和預設位置的個人詞庫，保留原檔。"
+        return "啟用小古注音後，即可從 macOS 輸入法選單切換。"
     }
 
     private var integration: some View {

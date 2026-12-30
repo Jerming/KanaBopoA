@@ -1,5 +1,5 @@
 name: 回報問題
-description: 回報小古注音的選字、詞庫、輸入法選單、游標提示、浮窗、快捷鍵、繁簡切換或更新問題。
+description: 回報小古注音的首次啟用、選字、詞庫、輸入法選單、游標提示、浮窗、快捷鍵、繁簡切換或更新問題。
 title: "[問題] "
 body:
   - type: markdown
@@ -12,14 +12,14 @@ body:
     attributes:
       label: 使用環境
       description: 請填寫 macOS 與「小古注音」的版本。若問題涉及游標提示，請註明 App 名稱及當時的輸入法，例如小古注音、英文、日文或原版小麥。若小古和原版同時啟用，請一併說明。
-      placeholder: 例如 macOS 27.0、小古注音 1.4.2（15）、文字編輯、日文
+      placeholder: 例如 macOS 27.0、小古注音 1.4.3（16）、文字編輯、日文
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
       label: 如何重現問題？
-      description: 請說明操作前的輸入來源、點了哪裡或按了哪些鍵。若無法開啟設定，請註明是從 macOS 輸入法選單、浮窗右鍵選單或再次開啟 App 進入。
+      description: 請說明操作前的輸入來源、點了哪裡或按了哪些鍵。若首次啟用遇到問題，請說明是否出現 macOS 的確認提示、是否進入鍵盤設定，以及能否從輸入法選單切到「小古注音」。
       placeholder: |
         1. 目前使用英文輸入來源。
         2. 在「注音與繁簡」開啟「繁簡切換」。

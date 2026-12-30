@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import Darwin
 
 #if !TESTS
@@ -54,13 +55,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         previous = nil
         configure(model)
         if model.includesInput {
-            if let prior = model.storage.string(forKey: BundledInput.installedBuildKey) {
-                if prior != BundledInput.hostBuild, FileManager.default.fileExists(atPath: BundledInput.destination.path) {
-                    installInput(interactive: false)
-                }
-            } else if !model.storage.bool(forKey: "inputSetupOffered") {
+            let prior = model.storage.string(forKey: BundledInput.installedBuildKey)
+            let present = FileManager.default.fileExists(atPath: BundledInput.destination.path)
+            let offered = model.storage.bool(forKey: "inputSetupOffered")
+            switch BundledInput.action(prior: prior, build: BundledInput.hostBuild, present: present, offered: offered) {
+            case .install:
                 model.storage.set(true, forKey: "inputSetupOffered")
-                DispatchQueue.main.async { [weak self] in self?.openIntegration() }
+                installInput(interactive: true)
+            case .update:
+                // Repair the incomplete registration left by earlier builds once.
+                let incomplete = !model.onboard && prior.flatMap(Int.init).map { $0 <= 15 } == true
+                installInput(interactive: incomplete)
+            case .none: break
             }
         }
         DistributedNotificationCenter.default().addObserver(
@@ -243,20 +249,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             defer { model.inputBusy = false }
             do {
                 let result = try await Task.detached(priority: .userInitiated) {
-                    try BundledInput.prepare(host: host, directory: BundledInput.folder, importing: interactive)
+                    try BundledInput.prepare(host: host, directory: BundledInput.folder, importing: false)
                 }.value
                 model.storage.set(BundledInput.hostBuild, forKey: BundledInput.installedBuildKey)
                 if interactive {
-                    BundledInput.enable()
+                    model.storage.set(true, forKey: "awaitingInputActivation")
+                    var issue: String?
+                    do { try BundledInput.enable() } catch { issue = error.localizedDescription }
                     for delay in [0, 150, 350, 800] {
                         if delay > 0 { try await Task.sleep(for: .milliseconds(delay)) }
                         model.engine.refresh()
-                        if model.engine.hasIntegrated { break }
+                        if model.engine.sources.contains(where: { $0.isIntegrated && !$0.isPlain }) { break }
                     }
-                    if model.engine.hasIntegrated {
-                        model.setIntegration(true)
-                    } else {
-                        model.inputNotice = "已安裝。請到「系統設定 → 鍵盤 → 輸入方式」加入「小古注音」。"
+                    guard let standard = model.engine.sources.first(where: { $0.isIntegrated && !$0.isPlain }) else {
+                        showActivationHelp(issue)
+                        return
+                    }
+                    model.setIntegration(true)
+                    model.storage.removeObject(forKey: "awaitingInputActivation")
+                    if !IsSecureEventInputEnabled() && model.engine.current?.id != standard.id {
+                        let accepted = model.engine.select(standard.id)
+                        if accepted { try await Task.sleep(for: .milliseconds(250)) }
+                        model.engine.refresh()
+                        guard model.engine.current?.id == standard.id else {
+                            showActivationHelp("macOS 尚未切換到小古注音。")
+                            return
+                        }
                     }
                 }
                 if result == .updated && !NSRunningApplication.runningApplications(
@@ -265,8 +283,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             } catch {
                 model.inputNotice = error.localizedDescription
-                if !interactive { openIntegration() }
+                openIntegration()
             }
+        }
+    }
+
+    private func showActivationHelp(_ issue: String?) {
+        model.inputNotice = (issue ?? "小古注音尚未啟用。") + "請在「鍵盤 → 輸入方式 → 編輯」按 ＋，選「繁體中文 → 小古注音」，再按「加入」。"
+        openIntegration()
+        // A native confirmation sheet, if present, belongs to System Settings.
+        if let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension") {
+            NSWorkspace.shared.open(url)
         }
     }
 

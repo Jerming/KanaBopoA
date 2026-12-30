@@ -169,6 +169,10 @@ func testIntegratedRouting() {
     let ime = InputChoice(id: domain + ".KanaBopoA.Bopomofo", name: "あㄅA 注音", symbol: "注",
                           bundleID: domain, modeID: domain + ".Bopomofo")
     let plain = InputChoice(id: domain + ".PlainBopomofo", name: "傳統注音", symbol: "注")
+    // The mode may appear on its own before the system approves the parent.
+    precondition(!ime.usable(in: []) && !ime.usable(in: [ime.id, InputChoice.mcDomain]))
+    precondition(!plain.usable(in: [ime.id]) && ime.usable(in: [domain]))
+    precondition(us.usable(in: []) && ja.usable(in: []) && mc.usable(in: []))
     let oldPlain = InputChoice(id: InputChoice.mcDomain + ".PlainBopomofo", name: "傳統注音", symbol: "注")
     let unrelated = InputChoice(id: domain + "Extra.Bopomofo", name: "Other", symbol: "注")
     let foreign = InputChoice(id: ime.id, name: "Other", symbol: "注", bundleID: "example.unrelated")

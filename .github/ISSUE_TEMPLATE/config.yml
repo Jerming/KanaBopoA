@@ -2,7 +2,7 @@ blank_issues_enabled: false
 contact_links:
   - name: 小古注音使用說明
     url: https://jerming.github.io/KanaBopoA/
-    about: 查看安裝與升級步驟、macOS 輸入法選單、浮窗關閉後如何開啟設定，以及 Fn 快捷鍵。
+    about: 查看安裝與升級步驟、首次啟用時的 macOS 確認、浮窗關閉後如何開啟設定，以及 Fn 快捷鍵。
   - name: 小古注音隱私政策
     url: https://jerming.github.io/KanaBopoA/privacy.html
     about: 瞭解詞庫、游標定位與密碼欄位的處理方式，以及何時需要輔助使用權限或網路連線。

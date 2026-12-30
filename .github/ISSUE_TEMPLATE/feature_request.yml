@@ -11,7 +11,7 @@ body:
     id: context
     attributes:
       label: 你在什麼情況下需要這項功能？
-      description: 請簡述想完成的事，以及現在遇到的不便。若涉及游標提示，請註明使用哪一種輸入法。
+      description: 請簡述想完成的事，以及現在遇到的不便。若涉及首次啟用，請說明在哪一步遇到困難。若涉及游標提示，請註明使用哪一種輸入法。
     validations:
       required: true
   - type: textarea

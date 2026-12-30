@@ -163,7 +163,13 @@ final class AppModel: ObservableObject {
     func updateInfo() {
         if onboard != engine.hasIntegrated {
             onboard = engine.hasIntegrated
-            if onboard { inputNotice = nil }
+            if onboard {
+                inputNotice = nil
+                if !testing && storage.bool(forKey: "awaitingInputActivation") {
+                    storage.removeObject(forKey: "awaitingInputActivation")
+                    setIntegration(true)
+                }
+            }
         }
         let present = engine.sources.contains { $0.isMcBopomofo }
         if hasMc != present { hasMc = present }

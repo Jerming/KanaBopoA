@@ -26,8 +26,8 @@ values = {
     "CFBundleDisplayName": "小古注音",
     "CFBundleName": "小古注音",
     "LSMinimumSystemVersion": "27.0",
-    "CFBundleShortVersionString": "1.4.2",
-    "CFBundleVersion": "15",
+    "CFBundleShortVersionString": "1.4.3",
+    "CFBundleVersion": "16",
 }
 for key, expected in values.items():
     require(plist.get(key) == expected, f"Unexpected {key}")
@@ -39,9 +39,12 @@ for mode, properties in modes.items():
 for locale in ("Base", "en", "zh-Hant"):
     metadata = resources / (locale + ".lproj") / "InfoPlist.strings"
     names = plistlib.loads(subprocess.check_output(["/usr/bin/plutil", "-convert", "xml1", "-o", "-", metadata]))
-    for key in ("CFBundleName", "CFBundleDisplayName", domain + ".Bopomofo"):
+    for key in ("CFBundleName", "CFBundleDisplayName", domain):
         require(names.get(key) == "小古注音", f"Unexpected {locale} {key}")
-    require(names.get(domain + ".PlainBopomofo") == "小古傳統注音", locale)
+    # TIS adds the input method's final component when forming its source ID.
+    for prefix in (domain, domain + ".KanaBopoA"):
+        require(names.get(prefix + ".Bopomofo") == "小古注音", locale)
+        require(names.get(prefix + ".PlainBopomofo") == "小古傳統注音", locale)
 for name in ["data.txt", "data-plain-bpmf.txt", "associated-phrases-v2.txt"]:
     require((resources / name).stat().st_size > 0, f"Empty dictionary: {name}")
 require(any((resources / "SwiftyOpenCC_OpenCC.bundle").rglob("*.ocd2")), "Missing OpenCC data")
@@ -60,4 +63,4 @@ for channel in (b"com.jerming.KanaBopoA.engine.action", b"local.jerming.TypeSwit
                 b"com.jerming.KanaBopoA.switcher.action", b"com.jerming.KanaBopoA.engine.caret",
                 b"com.jerming.KanaBopoA.engine.preferences", b"com.jerming.KanaBopoA.engine.conversionChanged"):
     require(channel in binary, f"Missing channel {channel!r}")
-print("Verified 小古注音 1.4.2 (15), macOS 27 arm64, dictionaries, menus and notices")
+print("Verified 小古注音 1.4.3 (16), macOS 27 arm64, dictionaries, menus and notices")

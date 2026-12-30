@@ -26,6 +26,12 @@ struct InputChoice: Equatable {
     }
 
     var isIntegrated: Bool { conversionDomain == Self.integratedDomain }
+
+    // macOS can report an enabled, selectable mode while its parent input
+    // method is still disabled. Selecting such a mode returns paramErr.
+    func usable(in enabledMethods: Set<String>) -> Bool {
+        !isIntegrated || enabledMethods.contains(Self.integratedDomain)
+    }
     var isMcBopomofo: Bool { conversionDomain != nil }
     var isPlain: Bool { isMcBopomofo && (modeID ?? id).hasSuffix(".PlainBopomofo") }
 
@@ -452,25 +458,31 @@ private final class SystemInputSources {
 
     func enabledSources() -> [InputChoice] {
         guard let list = TISCreateInputSourceList(nil, false)?.takeRetainedValue() else { return [] }
+        let sources = list as! [TISInputSource]
+        let enabledMethods = Set(sources.compactMap { source -> String? in
+            guard property(source, kTISPropertyInputSourceIsEnabled) as? Bool == true,
+                  property(source, kTISPropertyInputModeID) == nil
+            else { return nil }
+            return property(source, kTISPropertyInputSourceID) as? String
+        })
         var choices: [InputChoice] = []
         handles.removeAll(keepingCapacity: true)
-        for index in 0..<CFArrayGetCount(list) {
-            guard let ptr = CFArrayGetValueAtIndex(list, index) else { continue }
-            let source = Unmanaged<TISInputSource>.fromOpaque(ptr).takeUnretainedValue()
+        for source in sources {
             guard
                 property(source, kTISPropertyInputSourceCategory) as? String == kTISCategoryKeyboardInputSource
                     as String,
                 property(source, kTISPropertyInputSourceIsSelectCapable) as? Bool == true,
                 let id = property(source, kTISPropertyInputSourceID) as? String, handles[id] == nil
             else { continue }
-            handles[id] = source
             let name = property(source, kTISPropertyLocalizedName) as? String ?? id
             let language = (property(source, kTISPropertyInputSourceLanguages) as? [String])?.first
             let bundle = property(source, kTISPropertyBundleID) as? String
             let mode = property(source, kTISPropertyInputModeID) as? String
-            choices.append(
-                InputChoice(id: id, name: name, symbol: InputChoice.symbol(for: id, language: language),
-                            bundleID: bundle, modeID: mode))
+            let choice = InputChoice(id: id, name: name, symbol: InputChoice.symbol(for: id, language: language),
+                                     bundleID: bundle, modeID: mode)
+            guard choice.usable(in: enabledMethods) else { continue }
+            handles[id] = source
+            choices.append(choice)
         }
         return choices
     }

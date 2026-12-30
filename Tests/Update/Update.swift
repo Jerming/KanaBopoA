@@ -9,6 +9,12 @@ struct TestUpdate {
         let location = root.appendingPathComponent("Fixture.app", isDirectory: true)
         try manager.createDirectory(at: location, withIntermediateDirectories: true)
         defer { try? manager.removeItem(at: root) }
+        precondition(BundledInput.action(prior: nil, build: "16", present: false, offered: false) == .install)
+        precondition(BundledInput.action(prior: nil, build: "16", present: false, offered: true) == .none)
+        precondition(BundledInput.action(prior: "15", build: "16", present: true, offered: true) == .update)
+        precondition(BundledInput.action(prior: "16", build: "16", present: true, offered: true) == .none)
+        precondition(BundledInput.action(prior: "15", build: "16", present: false, offered: true) == .none)
+        print("PASS • automatic first launch, no repeat after removal, managed upgrade")
         try testMigration(root)
         let marker = location.appendingPathComponent("original")
         try Data().write(to: marker)

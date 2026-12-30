@@ -138,23 +138,43 @@ enum BundledInput {
         return .added
     }
 
-    // Carbon input-source APIs belong on the main thread. Enable only the
-    // standard mode. Don't silently enable plain mode or select a new source.
-    @MainActor static func enable() {
+    enum LaunchAction: Equatable { case install, update, none }
+
+    static func action(prior: String?, build: String, present: Bool, offered: Bool) -> LaunchAction {
+        if prior == nil && !offered && !present { return .install }
+        if present && prior != build { return .update }
+        return .none
+    }
+
+    // Installing a mode alone is insufficient. macOS may return noErr for
+    // the parent and still require confirmation in Keyboard settings.
+    @MainActor static func enable() throws {
         let domain = InputChoice.integratedDomain
-        _ = TISRegisterInputSource(destination as CFURL)
-        for property: CFString in [kTISPropertyInputSourceID, kTISPropertyInputModeID] {
-            let isMode = property == kTISPropertyInputModeID
-            let filter = [kTISPropertyBundleID as String: domain,
-                          property as String: isMode ? domain + ".Bopomofo" : domain]
-            guard let list = TISCreateInputSourceList(filter as CFDictionary, true)?.takeRetainedValue() else { continue }
-            for index in 0..<CFArrayGetCount(list) {
-                guard let ptr = CFArrayGetValueAtIndex(list, index) else { continue }
-                let source = Unmanaged<TISInputSource>.fromOpaque(ptr).takeUnretainedValue()
-                if let ptr = TISGetInputSourceProperty(source, kTISPropertyInputSourceIsEnabled),
-                    Unmanaged<CFBoolean>.fromOpaque(ptr).takeUnretainedValue() == kCFBooleanTrue { continue }
-                _ = TISEnableInputSource(source)
+        func source(_ id: String, mode: Bool) -> TISInputSource? {
+            let key: CFString = mode ? kTISPropertyInputModeID : kTISPropertyInputSourceID
+            let filter = [key as String: id]
+            guard let list = TISCreateInputSourceList(filter as CFDictionary, true)?.takeRetainedValue()
+            else { return nil }
+            return (list as! [TISInputSource]).first { item in
+                guard let ptr = TISGetInputSourceProperty(item, kTISPropertyBundleID) else { return false }
+                return Unmanaged<CFString>.fromOpaque(ptr).takeUnretainedValue() as String == domain
             }
         }
+        if source(domain, mode: false) == nil {
+            let status = TISRegisterInputSource(destination as CFURL)
+            guard status == noErr else { throw Failure("macOS 無法登記小古注音（\(status)）。") }
+        }
+        guard let parent = source(domain, mode: false) else {
+            throw Failure("macOS 尚未列出小古注音。")
+        }
+        let status = TISEnableInputSource(parent)
+        guard status == noErr else { throw Failure("macOS 未啟用小古注音（\(status)）。") }
+        guard let standard = source(domain + ".Bopomofo", mode: true) else {
+            throw Failure("macOS 尚未列出一般注音模式。")
+        }
+        if let ptr = TISGetInputSourceProperty(standard, kTISPropertyInputSourceIsEnabled),
+           Unmanaged<CFBoolean>.fromOpaque(ptr).takeUnretainedValue() == kCFBooleanTrue { return }
+        let modeStatus = TISEnableInputSource(standard)
+        guard modeStatus == noErr else { throw Failure("macOS 未啟用一般注音模式（\(modeStatus)）。") }
     }
 }
