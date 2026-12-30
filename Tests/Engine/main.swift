@@ -207,12 +207,15 @@ func testIntegratedRouting() {
     engine.start()
     precondition(engine.hasIntegrated && engine.canDirectConversion && engine.sources == list)
     precondition(engine.conversionTarget == ime && engine.cyclingSources == [us, ime, ja])
+    precondition(engine.menuSources == engine.cyclingSources && engine.menuSelectionID == us.id)
     precondition(runUntil { engine.simplified == false })
     precondition(engine.next() && selected == ime.id)
     precondition(engine.next() && selected == ja.id)
     precondition(engine.next() && selected == us.id)
     precondition(engine.select(mc.id) && runUntil { engine.simplified == true })
+    precondition(engine.current == mc && engine.menuSelectionID == ime.id)
     precondition(engine.next() && selected == ja.id && runUntil { engine.simplified == false })
+    precondition(engine.menuSelectionID == ja.id)
     precondition(engine.select(mc.id) && runUntil { engine.simplified == true })
     // Toggle in the legacy source inverts the visible mode and writes only
     // the integrated one, even when it already has the requested state.
@@ -221,6 +224,8 @@ func testIntegratedRouting() {
     for src in list {
         selected = src.id
         engine.refresh()
+        precondition(engine.current == src)
+        precondition(engine.menuSelectionID == (src.isMcBopomofo ? ime.id : src.id))
         for key in [4, 4, 3, 3] {
             precondition(engine.direct(key) == .ok && selected == ime.id)
             precondition(lock.withLock { integrated == (key == 4) && legacy == true })
@@ -243,9 +248,12 @@ func testIntegratedRouting() {
     list = [us, ja, mc, plain]
     engine.refresh()
     precondition(engine.conversionTarget == plain && runUntil { engine.simplified == true })
-    list = [us, ja, mc]
+    precondition(engine.menuSources == [us, ja, plain])
+    list = [us, ja, oldPlain, mc]
     engine.refresh()
     precondition(!engine.hasIntegrated && engine.conversionTarget == mc)
+    precondition(engine.menuSources == list && engine.cyclingSources == list)
+    precondition(engine.select(oldPlain.id) && engine.menuSelectionID == oldPlain.id)
     precondition(runUntil { engine.simplified == false })
     precondition(engine.direct(4) == .ok && selected == mc.id && legacyWrites == 1)
     lock.withLock { integrated = false }
@@ -255,6 +263,10 @@ func testIntegratedRouting() {
     precondition(engine.cyclingSources == [ime, us, ja] && runUntil { engine.simplified == false })
     list = [us, ja, unrelated]
     engine.refresh()
+    precondition(engine.menuSources == list && engine.menuSelectionID == ja.id)
+    selected = mc.id
+    engine.refresh()
+    precondition(engine.menuSelectionID == nil)
     precondition(!engine.canDirectConversion && engine.simplified == nil && engine.direct(3) == .unavailable)
     engine.stop()
 
@@ -292,4 +304,29 @@ func testIntegratedRouting() {
     offline.stop()
 }
 testIntegratedRouting()
-print("PASS • integrated selection, domain isolation, coexistence, manual legacy choice and enable/disable")
+print("PASS • integrated selection, domain isolation, menu checkmarks, coexistence and enable/disable")
+
+// Only exercise the preference storage in an isolated test domain. Never
+// dispatch an action to a running input method or touch its preferences.
+func testEngineOptions() {
+    let domain = "local.KanaBopoA.TemporaryTest." + UUID().uuidString
+    let defaults = UserDefaults(suiteName: domain)!
+    defer { defaults.removePersistentDomain(forName: domain) }
+    let keys: [(InputEngine.EngineOption, String)] = [
+        (.halfWidth, "HalfWidthPunctuationEnable"), (.associated, "AssociatedPhrasesEnabled")
+    ]
+    for (option, key) in keys {
+        precondition(option.preference.domain == InputChoice.integratedDomain && option.preference.key == key)
+        let flag = InputEngine.BooleanPreference(domain: domain, key: key)
+        precondition(flag.read(initial: false) == false && flag.read() == nil)
+        precondition(flag.toggle() && flag.read() == true)
+        precondition(flag.toggle() && flag.read() == false)
+        defaults.set("invalid", forKey: key)
+        defaults.synchronize()
+        precondition(flag.read(initial: false) == nil && !flag.toggle())
+        precondition(defaults.string(forKey: key) == "invalid")
+    }
+    precondition(InputEngine.readConversion(domain: domain) == nil)
+}
+testEngineOptions()
+print("PASS • integrated preference keys, first use, repeated toggles and invalid values in a test domain")

@@ -24,7 +24,7 @@ func capture(_ name: String, _ view: NSView) {
     let data = rep.representation(using: .png, properties: [:])!
     try! data.write(to: output.appendingPathComponent(name + ".png"))
 }
-let choices = [
+var choices = [
     InputChoice(id: "com.apple.keylayout.US", name: "U.S.", symbol: "英"),
     InputChoice(id: "com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese", name: "Hiragana", symbol: "日"),
     InputChoice(id: "org.openvanilla.inputmethod.McBopomofo.McBopomofo.Bopomofo", name: "McBopomofo", symbol: "注"),
@@ -114,6 +114,19 @@ precondition(menu.item(withTitle: "下載中…")?.isEnabled == false)
 model.updateStatus = nil
 controller.fill(menu)
 precondition(menu.items.compactMap { $0.representedObject as? String }.count >= 3)
+let integrated = InputChoice(id: InputChoice.integratedDomain + ".KanaBopoA.Bopomofo",
+                             name: "小古注音", symbol: "注", bundleID: InputChoice.integratedDomain)
+choices.append(integrated)
+controller.fill(menu)
+precondition(menu.items.compactMap { $0.representedObject as? String }.count == 3)
+precondition(menu.items.filter { $0.title.contains("小麥注音") }.isEmpty)
+for title in ["輸出簡體中文", "使用半形標點符號", "聯想詞", "注音進階設定…", "小古注音設定…"] {
+    precondition(menu.item(withTitle: title) != nil, title)
+}
+precondition(menu.item(withTitle: "使用者詞彙")?.submenu?.items.count == 3)
+print("PASS • unified menu, one source, options, phrase commands, settings")
+choices.removeLast()
+controller.fill(menu)
 func click(_ x: CGFloat) {
     // Dispatch through AppKit so window targeting and hit testing are exercised too.
     let point = NSPoint(x: x, y: hud.badge.bounds.midY)
@@ -211,7 +224,7 @@ func nativeGeometryTest() {
     let area = NSScreen.screens[0].visibleFrame
     let frame = CGRect(x: area.midX - 220, y: area.midY - 90, width: 440, height: 130)
     let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
-    window.title = "あㄅA 輸入切換 游標測試"
+    window.title = "小古注音 游標測試"
     window.isReleasedWhenClosed = false
     let view = NSTextView(frame: CGRect(x: 20, y: 16, width: 400, height: 96))
     view.isEditable = true

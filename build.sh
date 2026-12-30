@@ -14,6 +14,10 @@ xcodebuild -project KanaBopoA.xcodeproj -scheme KanaBopoA \
   CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= build
 /usr/bin/ditto -c -k --keepParent --noextattr --noacl --norsrc "$ime" "$engine/KanaBopoA-IME.zip"
 cp "$engine/KanaBopoA-IME.zip" "$app/Contents/Resources/"
+for code in zh-Hant zh-Hans en ja; do
+  mkdir -p "$app/Contents/Resources/$code.lproj"
+  cp "$code.lproj/InfoPlist.strings" "$app/Contents/Resources/$code.lproj/"
+done
 cp LICENSE "$app/Contents/Resources/LICENSE.txt"
 /usr/bin/codesign --force --sign - --options runtime --timestamp=none "$app"
 /usr/bin/codesign --verify --deep --strict "$app"

@@ -107,9 +107,9 @@ final class InputEngine: NSObject {
     // describe that IME. Elsewhere show the mode Fn+3/4 will control.
     private var displayedSource: InputChoice? { isMcBopomofo ? current : conversionTarget }
 
-    // Keep the full list for explicit menu selection. In the quick cycle,
-    // replace all McBopomofo entries by one integrated entry at their first slot.
-    var cyclingSources: [InputChoice] {
+    // Keep the full TIS list for tracking external selections. Both the
+    // menu and the quick cycle use the same entry for all McBopomofo modes.
+    var menuSources: [InputChoice] {
         guard let target = conversionTarget, target.isIntegrated else { return sources }
         var included = false
         return sources.compactMap { source in
@@ -118,6 +118,16 @@ final class InputEngine: NSObject {
             included = true
             return target
         }
+    }
+
+    var cyclingSources: [InputChoice] { menuSources }
+    var menuSelectionID: String? { menuID(for: current?.id) }
+
+    private func menuID(for id: String?) -> String? {
+        if hasIntegrated, sources.contains(where: { $0.id == id && $0.isMcBopomofo }) {
+            return conversionTarget?.id
+        }
+        return id
     }
 
     func enableConversion(_ enabled: Bool) {
@@ -250,25 +260,64 @@ final class InputEngine: NSObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(12), execute: item)
     }
 
+    struct BooleanPreference {
+        let domain: String
+        let key: String
+
+        func read(initial: Bool? = nil) -> Bool? {
+            guard let value = CFPreferencesCopyAppValue(key as CFString, domain as CFString) else {
+                return initial
+            }
+            return value as? Bool
+        }
+
+        func write(_ desired: Bool, create: Bool = false) -> Bool {
+            let app = domain as CFString
+            let name = key as CFString
+            if let value = CFPreferencesCopyAppValue(name, app) {
+                guard let original = value as? Bool else { return false }
+                if original == desired { return true }
+            } else if !create { return false }
+            CFPreferencesSetAppValue(name, desired ? kCFBooleanTrue : kCFBooleanFalse, app)
+            guard CFPreferencesAppSynchronize(app) else { return false }
+            return read() == desired
+        }
+
+        func toggle() -> Bool {
+            guard let previous = read(initial: false) else { return false }
+            return write(!previous, create: true)
+        }
+    }
+
     // 3.1.1 reads ChineseConversionEnabled from UserDefaults at commit.
     // Only Fn+3/4 and a click on the conversion button write this preference.
     static func readConversion(domain: String, initial: Bool? = nil) -> Bool? {
-        guard let value = CFPreferencesCopyAppValue(conversionKey as CFString, domain as CFString) else {
-            return initial
-        }
-        return value as? Bool
+        BooleanPreference(domain: domain, key: conversionKey).read(initial: initial)
     }
 
     static func writeConversion(_ desired: Bool, domain: String, create: Bool = false) -> Bool {
-        let app = domain as CFString
-        let key = conversionKey as CFString
-        if let value = CFPreferencesCopyAppValue(key, app) {
-            guard let original = value as? Bool else { return false }
-            if original == desired { return true }
-        } else if !create { return false }
-        CFPreferencesSetAppValue(key, desired ? kCFBooleanTrue : kCFBooleanFalse, app)
-        guard CFPreferencesAppSynchronize(app) else { return false }
-        return CFPreferencesCopyAppValue(key, app) as? Bool == desired
+        BooleanPreference(domain: domain, key: conversionKey).write(desired, create: create)
+    }
+
+    enum EngineOption: String {
+        case halfWidth = "HalfWidthPunctuationEnable"
+        case associated = "AssociatedPhrasesEnabled"
+
+        var preference: BooleanPreference {
+            BooleanPreference(domain: InputChoice.integratedDomain, key: rawValue)
+        }
+    }
+
+    static func enabled(_ option: EngineOption) -> Bool {
+        option.preference.read() ?? false
+    }
+
+    @discardableResult static func toggle(_ option: EngineOption) -> Bool {
+        guard option.preference.toggle() else { return false }
+        DistributedNotificationCenter.default().postNotificationName(
+            Notification.Name("com.jerming.KanaBopoA.engine.action"), object: "syncSettings",
+            userInfo: nil, deliverImmediately: true)
+        return true
     }
 
     enum DirectResult: Equatable { case ok, unavailable, refused, modeUnavailable }
@@ -357,10 +406,7 @@ final class InputEngine: NSObject {
 
     @discardableResult func next() -> Bool {
         guard active else { return false }
-        var id = backend.currentID()
-        if hasIntegrated, sources.contains(where: { $0.id == id && $0.isMcBopomofo }) {
-            id = conversionTarget?.id
-        }
+        let id = menuID(for: backend.currentID())
         guard let next = Self.nextID(in: cyclingSources, after: id) else { return false }
         return select(next)
     }

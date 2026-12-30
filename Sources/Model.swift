@@ -17,7 +17,7 @@ struct BadgeInfo: Equatable {
     var isBopomofo: Bool
     var conversion: String { simplified.map { $0 ? "简" : "繁" } ?? "⋯" }
     var modeName: String { simplified.map { $0 ? "簡體" : "繁體" } ?? "狀態未知" }
-    var accessibility: String { simplified == nil ? "\(name)，小麥繁簡設定" : "\(name)，小麥注音\(modeName)" }
+    var accessibility: String { simplified == nil ? "\(name)，繁簡設定" : "\(name)，\(modeName)" }
     init(_ choice: InputChoice?, _ simplified: Bool?) {
         let glyph = choice?.symbol ?? "–"
         isBopomofo = choice?.isMcBopomofo ?? false
@@ -26,7 +26,7 @@ struct BadgeInfo: Equatable {
         name = choice?.name ?? "尚無輸入來源"
         if isBopomofo {
             if choice?.isIntegrated == true {
-                name = choice?.isPlain == true ? "あㄅA 傳統注音" : BundledInput.engineName
+                name = choice?.isPlain == true ? "小古傳統注音" : BundledInput.engineName
             } else {
                 name = choice?.isPlain == true ? "傳統注音" : "小麥注音"
             }
@@ -226,10 +226,10 @@ final class AppModel: ObservableObject {
 
     var integrationStatus: String {
         if !hasMc { return "尚未啟用注音" }
-        if !prefs.mcIntegration { return "小麥繁簡未開啟" }
-        if info.simplified == nil { return "尚未讀到小麥設定" }
+        if !prefs.mcIntegration { return "繁簡未開啟" }
+        if info.simplified == nil { return "尚未讀到注音設定" }
         let native = engine.isMcBopomofo ? engine.current?.isIntegrated == true : onboard
-        return (native ? "內建注音輸出" : "小麥注音輸出") + "  ·  " + info.modeName
+        return (native ? "小古注音輸出" : "小麥注音輸出") + "  ·  " + info.modeName
     }
 
     var shortcutSummary: String {
@@ -298,7 +298,7 @@ final class AppModel: ObservableObject {
         case .ok: onDirectSelection?()
         case .unavailable: onFlash?("找不到對應的輸入法")
         case .refused: onFlash?("目前無法切換輸入法")
-        case .modeUnavailable: onFlash?("無法設定小麥注音的繁簡")
+        case .modeUnavailable: onFlash?("無法設定注音的繁簡")
         }
     }
 }

@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: 使用說明
+  - name: 小古注音使用說明
     url: https://jerming.github.io/KanaBopoA/
-    about: 查看安裝與更新步驟、文字游標提示、浮窗操作、Fn 快捷鍵與內建注音設定。
-  - name: 隱私政策
+    about: 查看安裝與升級步驟、注音選單、使用者詞彙、文字游標提示、浮窗操作與 Fn 快捷鍵。
+  - name: 小古注音隱私政策
     url: https://jerming.github.io/KanaBopoA/privacy.html
     about: 瞭解 App 如何在本機處理注音、詞庫和游標定位，以及何時連線。

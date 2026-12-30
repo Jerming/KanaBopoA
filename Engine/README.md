@@ -1,4 +1,4 @@
-# あㄅA 注音
+# 小古注音
 
 這個 InputMethodKit 元件沿用[小麥注音 3.1.1](https://github.com/openvanilla/McBopomofo/tree/f5ba010ce8795d283ee336ca7d16380f200bd2ec)的注音引擎、選字與詞庫。主程式負責安裝和更新，元件沒有獨立的更新檢查。
 
@@ -17,7 +17,7 @@ out=$(mktemp -d /private/tmp/KanaBopoA-IME.XXXXXXXX)
 
 ## 測試
 
-以下腳本會用建置時的 OpenCC 元件和封裝好的字典測試繁簡雙向轉換，並以同一份注音詞庫執行上游的 C++ 測試。需要 CMake，若未安裝 GoogleTest，CMake 會下載 v1.17.0。
+以下腳本會驗證選單指令與詞庫檔案的檢查，用封裝的 OpenCC 字典測試繁簡雙向轉換，並以封裝的注音詞庫執行上游 C++ 測試。需要 CMake，若未安裝 GoogleTest，CMake 會下載 v1.17.0。
 
 ```sh
 ./Engine/test.sh "$out"
@@ -28,7 +28,19 @@ out=$(mktemp -d /private/tmp/KanaBopoA-IME.XXXXXXXX)
 - 元件套件與偏好設定識別碼為 `local.jerming.inputmethod.KanaBopoA`。一般注音的輸入模式加上 `.Bopomofo`，傳統注音加上 `.PlainBopomofo`。預設只啟用一般注音。
 - IMK 連線名稱為 `KanaBopoA_1_Connection`。預設個人詞庫位於 `~/Library/Application Support/KanaBopoA/Engine/`，格式沿用小麥注音。既有資料的匯入由主程式處理。
 - `ChineseConversionEnabled` 設為真時輸出簡體，未設定時輸出繁體。引擎啟動時不回寫此鍵。`ChineseConversionStyle` 預設為 0，候選字保留繁體，送出時轉換。設為 1 會連同候選字一起轉換。
-- 變更繁簡後，寫入方同步偏好設定並發送 `com.jerming.KanaBopoA.engine.conversionChanged`。接收方只重新讀取，不再發送。開啟設定時，主程式對已啟動的引擎發送 `com.jerming.KanaBopoA.engine.preferences`，冷啟動則傳入 `--preferences`。兩種分散式通知都不包含文字或詞庫內容。
+- 變更繁簡後，寫入方同步偏好設定並發送 `com.jerming.KanaBopoA.engine.conversionChanged`。接收方只重新讀取，不再發送。
+- 開啟注音設定時，主程式對已啟動的引擎發送 `com.jerming.KanaBopoA.engine.preferences`，冷啟動則傳入 `--preferences`。主程式執行中時，原生輸入法選單也會提供「小古注音切換設定…」，透過 `local.jerming.TypeSwitchMini.present` 顯示主程式設定。
+
+1.4.1 起，主程式可將下列單一指令放在分散式通知 `com.jerming.KanaBopoA.engine.action` 的 `object` 欄位，冷啟動則傳入 `--action` 與指令名稱。不接受檔案路徑、網址、指令碼、額外參數或自訂 `userInfo`。
+
+| 指令 | 用途 |
+| --- | --- |
+| `userPhrases` | 開啟一般注音的使用者詞庫 |
+| `excludedPhrases` | 開啟一般注音的排除詞庫 |
+| `reloadPhrases` | 重新載入注音詞庫、排除詞和替換表 |
+| `syncSettings` | 同步偏好設定，包括半形標點 `HalfWidthPunctuationEnable` 和聯想詞 `AssociatedPhrasesEnabled`，兩者預設均關閉 |
+
+詞庫位置由引擎既有偏好設定決定。選單僅開啟一般文字檔，拒絕別名和連結。通知不包含輸入文字或詞庫內容。
 
 ## 授權與致謝
 

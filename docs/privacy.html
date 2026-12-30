@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-  <title>あㄅA 輸入切換 · 隱私政策</title>
-  <meta name="description" content="瞭解「あㄅA 輸入切換」如何處理注音、詞庫、游標定位，以及何時連線。">
+  <title>小古注音 · 隱私政策</title>
+  <meta name="description" content="瞭解「小古注音」如何處理注音、詞庫、游標定位，以及何時連線。">
   <style>
     :root {
       color-scheme: light dark;
@@ -33,8 +33,8 @@
     header { border-bottom: 1px solid var(--rule) }
     .brand { gap: .6rem; color: var(--text); font-size: 1.1rem; font-weight: 700; text-decoration: none }
     .brand span {
-      display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: .62rem;
-      background: #27243c; color: #d1c4ff; font-size: 1.2rem; line-height: 1;
+      display: grid; place-items: center; width: 3.2rem; height: 2rem; border-radius: .62rem;
+      background: #27243c; color: #d1c4ff; font-size: 1rem; line-height: 1;
     }
     nav a { color: var(--muted); text-decoration: none }
     nav a:hover, nav a[aria-current] { color: var(--purple); text-decoration: underline }
@@ -67,7 +67,7 @@
 </head>
 <body>
   <header>
-    <a class="brand" href="index.html"><span aria-hidden="true">ㄅ</span>あㄅA 輸入切換</a>
+    <a class="brand" href="index.html"><span aria-hidden="true">あㄅA</span>小古注音</a>
     <nav aria-label="網站導覽">
       <a href="index.html">使用說明</a>
       <a href="privacy.html" aria-current="page">隱私政策</a>
@@ -76,11 +76,11 @@
   <main>
     <div class="intro">
       <h1>隱私政策</h1>
-      <p>「あㄅA 輸入切換」1.4 不需要登入。內建注音在 Mac 上處理輸入，沒有廣告、追蹤程式或第三方分析 SDK。</p>
+      <p>「小古注音」1.4.1（11）不需要登入。內建注音在 Mac 上處理輸入，沒有廣告、追蹤程式或第三方分析 SDK。</p>
     </div>
     <section>
       <h2>注音輸入和詞庫如何處理？</h2>
-      <p>啟用「あㄅA 注音」後，macOS 會將輸入法需要處理的按鍵交給注音元件。元件在本機組字、選字、轉換繁簡，並將確認的文字送給正在輸入的 App。一般輸入不會將文字傳送至雲端。</p>
+      <p>啟用「小古注音」後，macOS 會將輸入法需要處理的按鍵交給注音元件。元件在本機組字、選字、轉換繁簡，並將確認的文字送給正在輸入的 App。一般輸入不會將文字傳送至雲端。</p>
       <p>首次按「啟用內建注音」安裝元件時，主程式會複製原版小麥的常用設定和預設位置的使用者詞彙、排除詞與替換詞。自訂詞庫位置、更新偏好與新增詞彙腳本不會匯入。原檔保留，內建注音已有的設定與詞庫檔案不會被覆蓋。</p>
       <p>內建注音預設將個人詞庫儲存在 <code>~/Library/Application Support/KanaBopoA/Engine/</code>，之後與原版分開管理。若自行指定同步資料夾，詞庫可能由該服務同步到其他裝置。請勿公開個人詞庫。</p>
       <h2>何時會把詞交給其他服務？</h2>
@@ -97,12 +97,12 @@
       <p>如果欄位沒有提供精確的游標座標，App 會透過系統的文字標記取得文字外框、長度和相對位置，估算提示位置，或將提示放在小型欄位邊緣。這些資料只用於當下定位。</p>
       <p>提示會在支援定位的文字欄位常駐。當焦點或選取範圍改變，或你點擊滑鼠、捲動頁面時，App 會重新確認提示位置。偵測到密碼欄位、啟用安全輸入或無法取得位置時，提示會隱藏。</p>
       <p>當 App 沒有提供可用的游標座標時，程式可依滑鼠指標形狀和點擊座標，或切換輸入法時前景 App 新出現的小視窗，推估輸入位置。只比對視窗編號、層級、位置與大小，不讀取標題、不截圖，也不記錄按鍵。估計位置只留在記憶體中，捲動、切換 App 或關閉提示時會清除。</p>
-      <p>你可以在「設定 → 顯示方式」單獨關閉「文字游標提示」，停止定位。也可以在 macOS「系統設定 → 隱私權與安全性 → 輔助使用」撤銷權限，繼續使用右上角浮窗和快捷鍵。</p>
+      <p>你可以在「小古注音設定… → 顯示方式」單獨關閉「文字游標提示」，停止定位。也可以在 macOS「系統設定 → 隱私權與安全性 → 輔助使用」撤銷權限，繼續使用右上角浮窗和快捷鍵。</p>
     </section>
     <section>
-      <h2>開啟「繁簡切換」後，會讀寫什麼？</h2>
-      <p>主程式會讀取注音的繁簡偏好 <code>ChineseConversionEnabled</code>。點浮窗繁簡鍵或按 Fn + 3、4 時，主程式會寫入所選引擎的設定。兩者並存時，這些操作優先使用內建注音。關閉「繁簡切換」會停止主程式的日常繁簡讀寫，保留現有設定。</p>
-      <p>主程式與內建注音之間的設定通知不含輸入文字或詞庫內容。游標提示不讀取你輸入的文字。</p>
+      <h2>主程式會讀寫哪些注音設定？</h2>
+      <p>開啟「繁簡切換」後，主程式會讀取注音的繁簡偏好 <code>ChineseConversionEnabled</code>。在主程式選單點「輸出簡體中文」、點浮窗繁簡鍵或按 Fn + 3、4 時，主程式會寫入所選引擎的設定。若同時啟用小古和原版小麥，這些操作會優先使用小古。</p>
+      <p>選單中的「使用半形標點符號」和「聯想詞」只讀寫小古注音的設定。主程式與內建注音之間的設定通知不含輸入文字或詞庫內容。「使用者詞彙」子選單可開啟本機詞庫進行管理。</p>
     </section>
     <section>
       <h2>什麼時候會連線到 GitHub？</h2>
@@ -116,7 +116,7 @@
     </aside>
   </main>
   <footer>
-    <span>あㄅA 輸入切換 · Apple Silicon · macOS 27 以上</span>
+    <span>小古注音 · Apple Silicon · macOS 27 以上</span>
     <a href="index.html">使用說明與支援</a>
   </footer>
 </body>

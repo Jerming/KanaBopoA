@@ -120,7 +120,7 @@ struct SettingsView: View {
         HStack(spacing: 12) {
             Image(nsImage: NSApplication.shared.applicationIconImage).resizable().frame(width: 53, height: 53)
             VStack(alignment: .leading, spacing: 3) {
-                Text("あㄅA 輸入切換").font(.system(size: 21, weight: .bold, design: .rounded))
+                Text("小古注音").font(.system(size: 21, weight: .bold, design: .rounded))
                 Text("輸入法與繁簡狀態").foregroundStyle(.secondary).font(.system(size: 12))
             }
             Spacer()
@@ -197,7 +197,7 @@ struct SettingsView: View {
                             .font(.system(size: 16, weight: .medium)).foregroundColor(tint).frame(width: 20)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(model.caretTrusted ? "提示停在原地？" : "定位游標需要「輔助使用」權限").font(.system(size: 12, weight: .semibold))
-                            Text(model.caretTrusted ? "部分 App 不提供游標座標。點一下輸入框或切換輸入法可重新定位。" : "請在「輔助使用」中開啟 あㄅA 輸入切換。")
+                            Text(model.caretTrusted ? "部分 App 不提供游標座標。點一下輸入框或切換輸入法可重新定位。" : "請在「輔助使用」中開啟 小古注音。")
                                 .font(.system(size: 11.5)).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -263,7 +263,7 @@ struct SettingsView: View {
                     Toggle("鎖定浮窗位置", isOn: $model.prefs.locked).labelsHidden()
                 }
             }
-            Text("點左側換輸入法，點右側設定或切換小麥繁簡。右鍵開啟選單。")
+            Text("點左側換輸入法，點右側設定或切換繁簡。右鍵開啟選單。")
                 .font(.system(size: 12)).foregroundStyle(.secondary).frame(
                     maxWidth: .infinity, alignment: .leading
                 ).padding(.horizontal, 3)
@@ -343,7 +343,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 12) {
             tile {
                 if model.includesInput {
-                    row("keyboard", "あㄅA 注音", caption: inputCaption) {
+                    row("keyboard", "小古注音", caption: inputCaption) {
                         if model.inputBusy {
                             ProgressView().controlSize(.small)
                         } else if model.onboard {
@@ -414,7 +414,7 @@ final class SettingsWindow: NSWindowController {
         let win = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 492, height: 584),
             styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
-        win.title = "あㄅA 輸入切換 設定"
+        win.title = "小古注音設定"
         win.titleVisibility = .hidden
         win.titlebarAppearsTransparent = true
         win.isReleasedWhenClosed = false

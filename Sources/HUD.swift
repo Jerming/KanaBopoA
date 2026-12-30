@@ -94,7 +94,7 @@ enum KeyArt {
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = "あㄅA 輸入切換"
+        image.accessibilityDescription = "小古注音"
         return image
     }
 }
@@ -155,12 +155,12 @@ final class BadgeView: NSView {
     init(_ model: AppModel) {
         self.model = model
         super.init(frame: CGRect(origin: .zero, size: KeyArt.canvas))
-        toolTip = "點左側切換輸入法，點右側設定或切換小麥繁簡。拖曳移動，右鍵開啟選單。"
+        toolTip = "點左側切換輸入法，點右側設定或切換繁簡。拖曳移動，右鍵開啟選單。"
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        setAccessibilityHelp("左側切換輸入法，右側設定或切換小麥繁簡。右鍵開啟設定選單。")
+        setAccessibilityHelp("左側切換輸入法，右側設定或切換繁簡。右鍵開啟設定選單。")
         setAccessibilityCustomActions([
-            NSAccessibilityCustomAction(name: "切換小麥繁簡") { [weak self] in
+            NSAccessibilityCustomAction(name: "切換繁簡") { [weak self] in
                 guard let self else { return false }
                 self.model.toggleConversion()
                 return true

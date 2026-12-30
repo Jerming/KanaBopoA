@@ -120,7 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func onInfo() {
         hud.update()
         caret.inputChanged()
-        tray?.button?.toolTip = "あㄅA 輸入切換 · " + model.info.accessibility
+        tray?.button?.toolTip = "小古注音 · " + model.info.accessibility
     }
     private func syncTray() {
         // Keep a way to reopen settings even with both displays turned off.
@@ -130,8 +130,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if model.storage === UserDefaults.standard { bar.autosaveName = "TypeSwitchMini" }
             bar.button?.image = KeyArt.trayIcon()
             bar.button?.imagePosition = .imageOnly
-            bar.button?.toolTip = "あㄅA 輸入切換 · " + model.info.accessibility
-            bar.button?.setAccessibilityLabel("あㄅA 輸入切換")
+            bar.button?.toolTip = "小古注音 · " + model.info.accessibility
+            bar.button?.setAccessibilityLabel("小古注音")
             let menu = NSMenu()
             menu.delegate = self
             bar.menu = menu
@@ -158,20 +158,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let header = NSMenuItem.sectionHeader(title: title)
             menu.addItem(header)
         }
-        label("あㄅA 輸入切換")
-        for source in model.engine.sources {
+        label("小古注音")
+        let sources = model.engine.menuSources
+        for source in sources {
             let info = BadgeInfo(source, model.info.simplified)
-            let repeated = model.engine.sources.filter { $0.symbol == source.symbol }.count > 1
+            let repeated = sources.filter { $0.symbol == source.symbol }.count > 1
             let item = row(
                 info.letter + "    " + (repeated ? source.name : info.name), #selector(selectSource(_:)))
             item.representedObject = source.id
-            item.state = source.id == model.engine.current?.id ? .on : .off
+            item.state = source.id == model.engine.menuSelectionID ? .on : .off
         }
-        if model.engine.sources.isEmpty { _ = row("沒有可用的輸入來源", nil) }
+        if sources.isEmpty { _ = row("沒有可用的輸入來源", nil) }
         menu.addItem(.separator())
-        label(model.integrationStatus)
         if model.prefs.directKeys {
             _ = row(model.keyNotice ?? model.shortcutSummary, nil)
+        }
+        if model.onboard {
+            let simplified = row("輸出簡體中文", #selector(toggleChinese))
+            simplified.state = model.info.simplified == true ? .on : .off
+            simplified.isEnabled = model.engine.canDirectConversion
+            row("使用半形標點符號", #selector(toggleHalf)).state = InputEngine.enabled(.halfWidth) ? .on : .off
+            row("聯想詞", #selector(toggleAssociated)).state = InputEngine.enabled(.associated) ? .on : .off
+            let group = row("使用者詞彙", nil)
+            let phrases = NSMenu(title: group.title)
+            phrases.autoenablesItems = false
+            for (title, action) in [("編輯使用者詞彙…", EngineCommand.userPhrases),
+                                    ("編輯要排除的詞彙…", .excludedPhrases),
+                                    ("重新載入使用者詞彙", .reloadPhrases)] {
+                let item = phrases.addItem(withTitle: title, action: #selector(phraseCommand(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = action
+            }
+            group.submenu = phrases
+            group.isEnabled = !model.inputBusy
+            row("注音進階設定…", #selector(showEngineSettings), "keyboard").isEnabled = !model.inputBusy
+        } else {
+            label(model.integrationStatus)
+            _ = row("注音與繁簡…", #selector(openIntegration), "character.bubble")
         }
         menu.addItem(.separator())
         row("右上角浮窗", #selector(toggleHUD)).state = model.prefs.showHUD ? .on : .off
@@ -184,16 +207,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             lock.state = model.prefs.locked ? .on : .off
             _ = row("移回右上角", #selector(reset), "arrow.up.right")
         }
-        _ = row("設定…", #selector(openPreferences), "gearshape")
-        _ = row("注音與繁簡…", #selector(openIntegration), "character.bubble")
-        if model.onboard {
-            row("注音進階設定…", #selector(showEngineSettings), "keyboard").isEnabled = !model.inputBusy
-        }
+        menu.addItem(.separator())
+        _ = row("小古注音設定…", #selector(openPreferences), "gearshape")
         _ = row("使用說明與支援", #selector(openSupport), "questionmark.circle")
         let update = row(model.updateStatus ?? "檢查更新…", #selector(checkForUpdates), "arrow.triangle.2.circlepath")
         update.isEnabled = model.updateStatus == nil && !model.inputBusy
         menu.addItem(.separator())
-        _ = row("結束 あㄅA 輸入切換", #selector(quit), "power")
+        _ = row("結束 小古注音", #selector(quit), "power")
     }
     func pop(_ event: NSEvent) {
         let menu = NSMenu()
@@ -241,7 +261,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     if model.engine.hasIntegrated {
                         model.setIntegration(true)
                     } else {
-                        model.inputNotice = "已安裝。請到「系統設定 → 鍵盤 → 輸入方式」加入「あㄅA 注音」。"
+                        model.inputNotice = "已安裝。請到「系統設定 → 鍵盤 → 輸入方式」加入「小古注音」。"
                     }
                 }
                 if result == .updated && !NSRunningApplication.runningApplications(
@@ -255,7 +275,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    @objc private func showEngineSettings() {
+    @objc private func toggleChinese() { model.toggleConversion() }
+    @objc private func toggleHalf() { changeOption(.halfWidth) }
+    @objc private func toggleAssociated() { changeOption(.associated) }
+    private func changeOption(_ option: InputEngine.EngineOption) {
+        guard model.onboard, InputEngine.toggle(option) else {
+            model.onFlash?("無法儲存注音設定")
+            return
+        }
+    }
+    private enum EngineCommand: String { case userPhrases, excludedPhrases, reloadPhrases }
+    @objc private func phraseCommand(_ sender: NSMenuItem) {
+        if let action = sender.representedObject as? EngineCommand { sendToEngine(action) }
+    }
+    @objc private func showEngineSettings() { sendToEngine(nil) }
+    private func sendToEngine(_ command: EngineCommand?) {
         guard !model.inputBusy, model.onboard else { return }
         model.inputBusy = true
         Task { @MainActor in
@@ -266,11 +300,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if NSRunningApplication.runningApplications(withBundleIdentifier: InputChoice.integratedDomain)
                     .contains(where: { $0.bundleURL?.standardizedFileURL == url.standardizedFileURL }) {
                     DistributedNotificationCenter.default().postNotificationName(
-                        Notification.Name("com.jerming.KanaBopoA.engine.preferences"), object: nil,
-                        userInfo: nil, deliverImmediately: true)
+                        Notification.Name(command == nil ? "com.jerming.KanaBopoA.engine.preferences"
+                                                        : "com.jerming.KanaBopoA.engine.action"),
+                        object: command?.rawValue, userInfo: nil, deliverImmediately: true)
                 } else {
                     let config = NSWorkspace.OpenConfiguration()
-                    config.arguments = ["--preferences"]
+                    config.arguments = command.map { ["--action", $0.rawValue] } ?? ["--preferences"]
                     _ = try await NSWorkspace.shared.openApplication(at: url, configuration: config)
                 }
             } catch {

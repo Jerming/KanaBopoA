@@ -6,7 +6,7 @@ import Darwin
 /// only in an Input Methods directory. Never replace the upstream McBopomofo app.
 enum BundledInput {
     static let filename = "KanaBopoAIME.app"
-    static let engineName = "あㄅA 注音"
+    static let engineName = "小古注音"
     static let installedBuildKey = "managedInputHostBuild"
     static let fm = FileManager.default
     static var library: URL { fm.urls(for: .libraryDirectory, in: .userDomainMask)[0] }
