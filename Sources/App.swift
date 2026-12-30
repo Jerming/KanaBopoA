@@ -58,15 +58,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let prior = model.storage.string(forKey: BundledInput.installedBuildKey)
             let present = FileManager.default.fileExists(atPath: BundledInput.destination.path)
             let offered = model.storage.bool(forKey: "inputSetupOffered")
+            let resume = present && !model.onboard && model.storage.bool(forKey: BundledInput.waitingForIndex)
+            if !resume { model.storage.removeObject(forKey: BundledInput.waitingForIndex) }
             switch BundledInput.action(prior: prior, build: BundledInput.hostBuild, present: present, offered: offered) {
             case .install:
                 model.storage.set(true, forKey: "inputSetupOffered")
                 installInput(interactive: true)
             case .update:
-                // Repair the incomplete registration left by earlier builds once.
-                let incomplete = !model.onboard && prior.flatMap(Int.init).map { $0 <= 15 } == true
-                installInput(interactive: incomplete)
-            case .none: break
+                let incomplete = BundledInput.needsActivation(prior: prior, enabled: model.onboard,
+                    awaiting: model.storage.bool(forKey: BundledInput.awaitingActivation))
+                installInput(interactive: resume || incomplete)
+            case .none:
+                if resume { installInput(interactive: true) }
             }
         }
         DistributedNotificationCenter.default().addObserver(
@@ -212,7 +215,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = row("小古注音設定…", #selector(openPreferences), "gearshape")
         _ = row("使用說明與支援", #selector(openSupport), "questionmark.circle")
         let update = row(model.updateStatus ?? "檢查更新…", #selector(checkForUpdates), "arrow.triangle.2.circlepath")
-        update.isEnabled = model.updateStatus == nil && !model.inputBusy
+        update.isEnabled = model.updateStatus == nil && !model.inputBusy && !model.awaitingConsent
         menu.addItem(.separator())
         _ = row("結束 小古注音", #selector(quit), "power")
     }
@@ -241,7 +244,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.settingsPage = 2
     }
     private func installInput(interactive: Bool) {
-        guard !model.inputBusy, model.updateStatus == nil else { return }
+        guard !model.inputBusy, !model.awaitingConsent, model.updateStatus == nil else { return }
         model.inputBusy = true
         model.inputNotice = nil
         let host = Bundle.main.bundleURL
@@ -253,29 +256,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }.value
                 model.storage.set(BundledInput.hostBuild, forKey: BundledInput.installedBuildKey)
                 if interactive {
-                    model.storage.set(true, forKey: "awaitingInputActivation")
-                    var issue: String?
-                    do { try BundledInput.enable() } catch { issue = error.localizedDescription }
-                    for delay in [0, 150, 350, 800] {
-                        if delay > 0 { try await Task.sleep(for: .milliseconds(delay)) }
-                        model.engine.refresh()
-                        if model.engine.sources.contains(where: { $0.isIntegrated && !$0.isPlain }) { break }
-                    }
-                    guard let standard = model.engine.sources.first(where: { $0.isIntegrated && !$0.isPlain }) else {
-                        showActivationHelp(issue)
-                        return
-                    }
-                    model.setIntegration(true)
-                    model.storage.removeObject(forKey: "awaitingInputActivation")
-                    if !IsSecureEventInputEnabled() && model.engine.current?.id != standard.id {
-                        let accepted = model.engine.select(standard.id)
-                        if accepted { try await Task.sleep(for: .milliseconds(250)) }
-                        model.engine.refresh()
-                        guard model.engine.current?.id == standard.id else {
-                            showActivationHelp("macOS 尚未切換到小古注音。")
-                            return
-                        }
-                    }
+                    // Only the bundle swap needs to block quitting. Never hold
+                    // the app open while the user reads a system dialog.
+                    model.inputBusy = false
+                    model.awaitingConsent = true
+                    defer { model.awaitingConsent = false }
+                    try await activateInput()
                 }
                 if result == .updated && !NSRunningApplication.runningApplications(
                     withBundleIdentifier: InputChoice.integratedDomain).isEmpty {
@@ -288,12 +274,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func showActivationHelp(_ issue: String?) {
-        model.inputNotice = (issue ?? "小古注音尚未啟用。") + "請在「鍵盤 → 輸入方式 → 編輯」按 ＋，選「繁體中文 → 小古注音」，再按「加入」。"
-        openIntegration()
-        // A native confirmation sheet, if present, belongs to System Settings.
-        if let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension") {
-            NSWorkspace.shared.open(url)
+    @MainActor private func activateInput() async throws {
+        try BundledInput.register()
+        model.engine.refresh()
+        if !model.onboard {
+            model.storage.set(true, forKey: BundledInput.awaitingActivation)
+            // A live extension holds the old index in memory. Wait for it
+            // to exit on its own and recheck both files before invalidation.
+            func keyboardOpen() -> Bool {
+                NSRunningApplication.runningApplications(withBundleIdentifier: KeyboardIndex.settingsID)
+                    .contains { !$0.isTerminated }
+            }
+            while !model.onboard && KeyboardIndex.check(settingsRunning: keyboardOpen()) == .deferred {
+                model.storage.set(true, forKey: BundledInput.waitingForIndex)
+                model.inputNotice = "鍵盤清單尚未更新。關閉「系統設定」後，小古注音會自動繼續。"
+                openIntegration()
+                while keyboardOpen() && !model.onboard { try await Task.sleep(for: .seconds(1)) }
+                model.engine.refresh()
+            }
+            model.storage.removeObject(forKey: BundledInput.waitingForIndex)
+            if !model.onboard {
+                model.inputNotice = "請在 macOS 的提示中允許啟用小古注音。"
+                // Do not cover the system confirmation with another settings URL.
+                try await BundledInput.activate(request: BundledInput.requestParent,
+                    enableMode: BundledInput.enableModeIfApproved, ready: {
+                        model.engine.refresh()
+                        return model.onboard
+                    })
+            }
+        }
+        model.engine.refresh()
+        guard let standard = model.engine.sources.first(where: { $0.isIntegrated && !$0.isPlain }) else {
+            model.inputNotice = "尚未啟用。請在系統提示中允許小古注音，或按「啟用內建注音」再試。"
+            return
+        }
+        model.storage.removeObject(forKey: BundledInput.awaitingActivation)
+        model.setIntegration(true)
+        model.inputNotice = nil
+        guard !IsSecureEventInputEnabled(), model.engine.current?.id != standard.id else { return }
+        if model.engine.select(standard.id) { try await Task.sleep(for: .milliseconds(250)) }
+        model.engine.refresh()
+        guard model.engine.current?.id == standard.id else {
+            throw BundledInput.Failure("macOS 尚未切換成功，請在可輸入文字的欄位按 Fn + 3。")
         }
     }
 
@@ -339,7 +361,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private lazy var updater = AppUpdater(model: model)
     @objc func checkForUpdates() {
-        guard !model.inputBusy else { return }
+        guard !model.inputBusy, !model.awaitingConsent else { return }
         Task { @MainActor in await updater.check() }
     }
     @objc func openPreferences() {

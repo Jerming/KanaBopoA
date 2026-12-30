@@ -125,8 +125,8 @@ struct SettingsView: View {
             }
             Spacer()
             Button(model.updateStatus ?? "檢查更新…") {model.onUpdate?()}
-                .controlSize(.small).disabled(model.updateStatus != nil || model.inputBusy)
-            Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.4.3").font(
+                .controlSize(.small).disabled(model.updateStatus != nil || model.inputBusy || model.awaitingConsent)
+            Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.4.4").font(
                 .system(size: 11, weight: .semibold, design: .rounded)
             ).padding(.vertical, 4).padding(
                 .horizontal, 9
@@ -339,7 +339,7 @@ struct SettingsView: View {
             tile {
                 if model.includesInput {
                     row("keyboard", "小古注音", caption: inputCaption) {
-                        if model.inputBusy {
+                        if model.inputBusy || model.awaitingConsent {
                             ProgressView().controlSize(.small)
                         } else if model.onboard {
                             Button("進階設定…") { model.onEngineSettings?() }.controlSize(.small)

@@ -14,7 +14,14 @@ struct TestUpdate {
         precondition(BundledInput.action(prior: "15", build: "16", present: true, offered: true) == .update)
         precondition(BundledInput.action(prior: "16", build: "16", present: true, offered: true) == .none)
         precondition(BundledInput.action(prior: "15", build: "16", present: false, offered: true) == .none)
+        precondition(BundledInput.needsActivation(prior: "15", enabled: false, awaiting: false))
+        precondition(BundledInput.needsActivation(prior: "16", enabled: false, awaiting: true))
+        precondition(!BundledInput.needsActivation(prior: "16", enabled: true, awaiting: true))
+        precondition(!BundledInput.needsActivation(prior: "16", enabled: false, awaiting: false))
+        precondition(!BundledInput.needsActivation(prior: "17", enabled: false, awaiting: true))
         print("PASS • automatic first launch, no repeat after removal, managed upgrade")
+        try await testApproval()
+        try testKeyboardIndex(root)
         try testMigration(root)
         let marker = location.appendingPathComponent("original")
         try Data().write(to: marker)
@@ -43,6 +50,143 @@ struct TestUpdate {
         let remaining = try manager.contentsOfDirectory(atPath: root.path)
         precondition(remaining == ["Fixture.app"] && !manager.fileExists(atPath: marker.path))
         print("PASS • replacement, failed launch rollback, stale installer and cleanup")
+    }
+
+    @MainActor
+    static func testApproval() async throws {
+        var requests = 0, ticks = 0, modeRequests = 0
+        try await BundledInput.activate(request: { requests += 1 }, enableMode: {
+            guard ticks >= 12 else { return false }
+            modeRequests += 1
+            return true
+        }, ready: { ticks >= 14 }, pause: { ticks += 1 })
+        precondition(requests == 1 && ticks == 14 && modeRequests == 1)
+        try await BundledInput.activate(request: { requests += 1 }, enableMode: { fatalError() },
+                                        ready: { true }, pause: { fatalError() })
+        precondition(requests == 1)
+        try await BundledInput.activate(request: { requests += 1 }, enableMode: { false },
+                                        ready: { false }, pause: { ticks += 1 })
+        precondition(requests == 2 && modeRequests == 1 && ticks == 134)
+        print("PASS • delayed confirmation, already enabled and missing approval without repeated prompts")
+    }
+
+    @MainActor
+    static func testKeyboardIndex(_ parent: URL) throws {
+        let fm = FileManager.default
+        enum Kind { case current, legacy, apple, partial, newer, unknown, missing, symlink, hardLink, oversized, empty }
+        struct Record: Equatable {
+            let inode: UInt64
+            let size: UInt64
+            let modified: Date
+            let permissions: Int
+            let content: Data?
+        }
+
+        // Compare identity and modification time as well as bytes. Never follow a fixture link.
+        func snapshot(_ directory: URL) throws -> [String: Record] {
+            var records = [String: Record]()
+            for path in try fm.subpathsOfDirectory(atPath: directory.path) {
+                let file = directory.appendingPathComponent(path)
+                let attrs = try fm.attributesOfItem(atPath: file.path)
+                let type = attrs[.type] as? FileAttributeType
+                guard type != .typeDirectory else { continue }
+                let size = (attrs[.size] as! NSNumber).uint64Value
+                let bytes = type == .typeRegular ? try Data(contentsOf: file) : nil
+                records[path] = Record(inode: (attrs[.systemFileNumber] as! NSNumber).uint64Value,
+                                       size: size, modified: attrs[.modificationDate] as! Date,
+                                       permissions: (attrs[.posixPermissions] as! NSNumber).intValue,
+                                       content: bytes)
+            }
+            return records
+        }
+
+        func run(main: Kind = .current, settings: Kind = .legacy, running: Bool = false,
+                 expected: KeyboardIndex.Result? = nil) throws {
+            let home = parent.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString, isDirectory: true)
+            let root = home.appendingPathComponent("Caches", isDirectory: true)
+            let ext = root.appendingPathComponent("com.apple.Keyboard-Settings.extension", isDirectory: true)
+            let input = home.appendingPathComponent("Library/Input Methods/KanaBopoAIME.app", isDirectory: true)
+            let old = input.deletingLastPathComponent().appendingPathComponent("McBopomofo.app", isDirectory: true)
+            let filename = "com.apple.IntlDataCache.le.kbdx"
+            try fm.createDirectory(at: ext, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            defer { try? fm.removeItem(at: home) }
+            try fm.createDirectory(at: input, withIntermediateDirectories: true)
+            for dir in [root, ext, input] { try Data("keep".utf8).write(to: dir.appendingPathComponent("other")) }
+
+            func index(_ records: [String]) -> Data {
+                var data = Data([0x64, 0x63, 0x61, 0x63, 0x78, 0x64, 0x62, 0x6b, 0x25, 0, 0, 0, 0x58, 0x44, 0x42, 0x4b])
+                for entry in ["com.apple.inputmethod.TCIM", "/System/Library/Input Methods/TCIM.app/"] + records {
+                    data.append(contentsOf: entry.utf8)
+                    data.append(0)
+                }
+                data.count = max(4096, data.count)
+                return data
+            }
+            let current = index([input.path + "/", InputChoice.integratedDomain, InputChoice.integratedDomain + ".Bopomofo"])
+            let legacy = index([old.path + "/", InputChoice.mcDomain, InputChoice.mcDomain + ".Bopomofo"])
+            let date = Date(timeIntervalSinceReferenceDate: 790_000_000)
+            func write(_ kind: Kind, in dir: URL, fallback: Data) throws {
+                let file = dir.appendingPathComponent(filename)
+                let other = dir.appendingPathComponent("linked")
+                var target = file
+                switch kind {
+                case .current: try current.write(to: file)
+                case .legacy, .newer: try legacy.write(to: file)
+                case .apple: try index([]).write(to: file)
+                case .partial: try index([InputChoice.integratedDomain]).write(to: file)
+                case .unknown:
+                    var invalid = fallback
+                    invalid[0] = 0xff
+                    try invalid.write(to: file)
+                case .missing: return
+                case .symlink:
+                    try fallback.write(to: other)
+                    try fm.createSymbolicLink(at: file, withDestinationURL: other)
+                    target = other
+                case .hardLink:
+                    try fallback.write(to: file)
+                    try fm.linkItem(at: file, to: other)
+                case .oversized:
+                    try fallback.write(to: file)
+                    let handle = try FileHandle(forWritingTo: file)
+                    defer { try? handle.close() }
+                    try handle.truncate(atOffset: 4 * 1024 * 1024 + 1)
+                case .empty: try Data().write(to: file)
+                }
+                let modified = dir == root ? date : date.addingTimeInterval(kind == .newer ? 120 : -120)
+                try fm.setAttributes([.posixPermissions: 0o600, .modificationDate: modified], ofItemAtPath: target.path)
+            }
+            try write(settings, in: ext, fallback: legacy)
+            try write(main, in: root, fallback: current)
+            let before = try snapshot(home)
+            let result = KeyboardIndex.repair(root: root, inputURL: input, settingsRunning: running)
+            let label = "main=\(main), settings=\(settings), running=\(running)"
+            if let expected { precondition(result == expected, "\(label): expected \(expected), got \(result)") }
+            else { precondition(result == .unchanged || result == .unavailable, label) }
+            let after = try snapshot(home)
+            if result == .refreshed {
+                let stale = "Caches/com.apple.Keyboard-Settings.extension/" + filename
+                precondition(before[stale] != nil && after[stale] == nil, label)
+                for (path, record) in before where path != stale { precondition(after[path] == record, path) }
+                let again = KeyboardIndex.repair(root: root, inputURL: input, settingsRunning: false)
+                let final = try snapshot(home)
+                precondition(again == .unchanged && final == after, "Repair must be idempotent")
+            } else {
+                precondition(before == after, label)
+            }
+        }
+
+        try run(expected: .refreshed)
+        try run(settings: .apple, expected: .refreshed)
+        try run(running: true, expected: .deferred)
+        try run(main: .legacy)
+        try run(settings: .current)
+        try run(settings: .newer)
+        for kind in [Kind.partial, .unknown, .missing, .symlink, .hardLink, .oversized, .empty] {
+            try run(main: kind)
+            try run(settings: kind)
+        }
+        print("PASS • keyboard index repair, deferred settings, unchanged files and unsafe inputs")
     }
 
     static func testMigration(_ root: URL) throws {

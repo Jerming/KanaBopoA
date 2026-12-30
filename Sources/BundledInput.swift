@@ -146,35 +146,74 @@ enum BundledInput {
         return .none
     }
 
-    // Installing a mode alone is insufficient. macOS may return noErr for
-    // the parent and still require confirmation in Keyboard settings.
-    @MainActor static func enable() throws {
-        let domain = InputChoice.integratedDomain
-        func source(_ id: String, mode: Bool) -> TISInputSource? {
-            let key: CFString = mode ? kTISPropertyInputModeID : kTISPropertyInputSourceID
-            let filter = [key as String: id]
-            guard let list = TISCreateInputSourceList(filter as CFDictionary, true)?.takeRetainedValue()
-            else { return nil }
-            return (list as! [TISInputSource]).first { item in
-                guard let ptr = TISGetInputSourceProperty(item, kTISPropertyBundleID) else { return false }
-                return Unmanaged<CFString>.fromOpaque(ptr).takeUnretainedValue() as String == domain
-            }
+    static let waitingForIndex = "inputIndexDeferred"
+    static let awaitingActivation = "awaitingInputActivation"
+
+    static func needsActivation(prior: String?, enabled: Bool, awaiting: Bool) -> Bool {
+        guard !enabled, let build = prior.flatMap(Int.init) else { return false }
+        // Build 16 is the first release that remembered pending system approval.
+        return build <= 15 || (build == 16 && awaiting)
+    }
+
+    // System Settings owns the confirmation. Send only one request, then
+    // wait for a fresh parent snapshot and for the selectable mode to appear.
+    @MainActor static func activate(
+        request: () throws -> Void,
+        enableMode: () throws -> Bool,
+        ready: () -> Bool,
+        pause: () async throws -> Void = { try await Task.sleep(for: .milliseconds(500)) }
+    ) async throws {
+        if ready() { return }
+        try request()
+        var requestedMode = false
+        for _ in 0..<120 {
+            if !requestedMode { requestedMode = try enableMode() }
+            if requestedMode && ready() { return }
+            try await pause()
         }
-        if source(domain, mode: false) == nil {
+    }
+
+    @MainActor private static func source(mode: Bool) -> TISInputSource? {
+        let domain = InputChoice.integratedDomain
+        let key: CFString = mode ? kTISPropertyInputModeID : kTISPropertyInputSourceID
+        let filter = [key as String: mode ? domain + ".Bopomofo" : domain]
+        guard let list = TISCreateInputSourceList(filter as CFDictionary, true)?.takeRetainedValue()
+        else { return nil }
+        return (list as! [TISInputSource]).first { item in
+            guard let ptr = TISGetInputSourceProperty(item, kTISPropertyBundleID) else { return false }
+            return Unmanaged<CFString>.fromOpaque(ptr).takeUnretainedValue() as String == domain
+        }
+    }
+
+    private static func enabled(_ item: TISInputSource) -> Bool {
+        guard let ptr = TISGetInputSourceProperty(item, kTISPropertyInputSourceIsEnabled) else { return false }
+        return Unmanaged<CFBoolean>.fromOpaque(ptr).takeUnretainedValue() == kCFBooleanTrue
+    }
+
+    @MainActor static func register() throws {
+        if source(mode: false) == nil {
             let status = TISRegisterInputSource(destination as CFURL)
             guard status == noErr else { throw Failure("macOS 無法登記小古注音（\(status)）。") }
         }
-        guard let parent = source(domain, mode: false) else {
-            throw Failure("macOS 尚未列出小古注音。")
-        }
+        guard source(mode: false) != nil else { throw Failure("macOS 尚未列出小古注音。") }
+    }
+
+    @MainActor static func requestParent() throws {
+        guard let parent = source(mode: false) else { throw Failure("macOS 尚未列出小古注音。") }
+        if enabled(parent) { return }
         let status = TISEnableInputSource(parent)
         guard status == noErr else { throw Failure("macOS 未啟用小古注音（\(status)）。") }
-        guard let standard = source(domain + ".Bopomofo", mode: true) else {
-            throw Failure("macOS 尚未列出一般注音模式。")
+    }
+
+    // Parent activation is asynchronous. Always query a fresh TIS snapshot
+    // after consent, and never request the child before the parent is live.
+    @MainActor static func enableModeIfApproved() throws -> Bool {
+        guard let parent = source(mode: false), enabled(parent) else { return false }
+        guard let standard = source(mode: true) else { throw Failure("macOS 尚未列出一般注音模式。") }
+        if !enabled(standard) {
+            let status = TISEnableInputSource(standard)
+            guard status == noErr else { throw Failure("macOS 未啟用一般注音模式（\(status)）。") }
         }
-        if let ptr = TISGetInputSourceProperty(standard, kTISPropertyInputSourceIsEnabled),
-           Unmanaged<CFBoolean>.fromOpaque(ptr).takeUnretainedValue() == kCFBooleanTrue { return }
-        let modeStatus = TISEnableInputSource(standard)
-        guard modeStatus == noErr else { throw Failure("macOS 未啟用一般注音模式（\(modeStatus)）。") }
+        return true
     }
 }

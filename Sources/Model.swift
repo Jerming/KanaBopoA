@@ -111,6 +111,7 @@ final class AppModel: ObservableObject {
     @Published var caretTrusted = false
     @Published var updateStatus: String?
     @Published var inputBusy = false
+    @Published var awaitingConsent = false
     @Published var inputNotice: String?
     @Published private(set) var onboard = false
     @Published var includesInput = BundledInput.available
@@ -165,8 +166,8 @@ final class AppModel: ObservableObject {
             onboard = engine.hasIntegrated
             if onboard {
                 inputNotice = nil
-                if !testing && storage.bool(forKey: "awaitingInputActivation") {
-                    storage.removeObject(forKey: "awaitingInputActivation")
+                if !testing && storage.bool(forKey: BundledInput.awaitingActivation) {
+                    storage.removeObject(forKey: BundledInput.awaitingActivation)
                     setIntegration(true)
                 }
             }
