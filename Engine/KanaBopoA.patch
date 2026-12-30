@@ -379,7 +379,7 @@
 +    @objc private func refreshInputCaret(_ notification: Notification? = nil) {
 +        DispatchQueue.main.async {
 +            guard self.currentClient != nil else { return }
-+            self.inputCaret.refresh()
++            self.inputCaret.refresh(cursorIndex: Int(clamping: (self.state as? InputState.NotEmpty)?.cursorIndex ?? 0))
 +        }
 +    }
 +
@@ -504,7 +504,7 @@
 +	<string>1.4.2</string>
 @@ -22 +24 @@
 -	<string>2510</string>
-+	<string>13</string>
++	<string>14</string>
 @@ -27 +29 @@
 -			<key>org.openvanilla.inputmethod.McBopomofo.Bopomofo</key>
 +			<key>local.jerming.inputmethod.KanaBopoA.Bopomofo</key>

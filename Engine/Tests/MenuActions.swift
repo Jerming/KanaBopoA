@@ -2,7 +2,7 @@ import Foundation
 
 @main
 enum MenuActionTest {
-    static func main() throws {
+    @MainActor static func main() throws {
         var status = InputCaretStatus()
         let now = ContinuousClock.now
         precondition(InputCaretStatus.channel.rawValue == "com.jerming.KanaBopoA.engine.caret")
@@ -19,16 +19,35 @@ enum MenuActionTest {
         precondition(status.message(visible: false, now: now + .milliseconds(901)) == "unavailable")
         precondition(status.message(visible: false, now: now + .seconds(3)) == nil)
         precondition(status.retryDelay() == 0.20)
-        let cursor = NSRange(location: 12, length: 0)
-        precondition(InputCaretGeometry.index(selected: cursor, marked: .init(location: NSNotFound, length: 0)) == 0)
-        precondition(InputCaretGeometry.index(selected: cursor, marked: .init(location: 10, length: 3)) == 2)
-        precondition(InputCaretGeometry.index(selected: cursor, marked: .init(location: 10, length: 1)) == nil)
         let monitor = CGRect(x: -1280, y: 0, width: 1280, height: 800)
         let screens = [(frame: monitor, visible: monitor)]
         precondition(InputCaretGeometry.origin(.zero, screens: screens) == nil)
         let rect = CGRect(x: -8, y: 775, width: 1, height: 18)
         let origin = InputCaretGeometry.origin(rect, screens: screens)!
         precondition(monitor.contains(CGRect(origin: origin, size: InputCaretGeometry.size)))
+        var offsets = [Int]()
+        func position(_ index: Int, valid: Int?) -> CGPoint? {
+            offsets.removeAll()
+            return InputCaretGeometry.position(cursorIndex: index, screens: screens) { i in
+                offsets.append(i)
+                return i == valid ? rect : .zero
+            }
+        }
+        precondition(position(0, valid: 0) == origin && offsets == [0])
+        precondition(position(3, valid: 3) == origin && offsets == [3])
+        precondition(position(3, valid: 0) == origin && offsets == [3, 0])
+        precondition(position(NSNotFound, valid: 0) == origin && offsets == [0])
+        precondition(position(0, valid: nil) == nil && offsets == [0])
+        var reports = [String]()
+        let first = InputCaret { reports.append("first " + $0) }
+        let second = InputCaret { reports.append("second " + $0) }
+        first.activate(nil)
+        second.activate(nil)
+        first.deactivate()
+        first.refresh(cursorIndex: 1)
+        second.deactivate()
+        precondition(reports == ["first unavailable", "second unavailable"])
+        print("PASS direct IMK insertion, inline index, zero fallback and stale controller shutdown")
         print("PASS IMK geometry, fallback transitions, bounded retries and heartbeat throttling")
 
         let options = SwitcherAction.allCases

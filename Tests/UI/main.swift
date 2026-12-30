@@ -339,6 +339,9 @@ func checkCaretGeometry() {
 
     check(CaretGeometry(field: field, offset: 0, count: 0).resolve(),
           x: field.minX, "Empty compact editor")
+    let frameOnly = CaretGeometry(field: field, offset: nil, count: nil)
+    check(frameOnly.resolve(marker: marker), x: marker.minX, "Direct marker without a numeric range")
+    check(frameOnly.resolve(), x: field.minX, "Compact accessible field with no range")
     check(end.resolve(singleLine: true), x: field.maxX - 1, tolerance: 4, "Single-line field fallback")
     check(end.resolve(), x: field.maxX - 1, tolerance: 4, "Compact multiline editor fallback")
     let tallField = CGRect(x: field.minX, y: field.minY, width: field.width, height: 140)

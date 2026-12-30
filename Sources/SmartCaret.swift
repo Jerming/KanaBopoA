@@ -131,12 +131,11 @@ struct CaretGeometry {
         if let marker, offset == 0, usable(marker, maxWidth: 16000), marker.height <= 60 {
             return at(marker.minX, in: marker)
         }
-        // A compact, focused editor with only a selection range can still
-        // show its mode at an edge. Never guess a line in a large document.
-        guard let field, let offset, offset >= 0, offset != NSNotFound,
-            field.width >= 24, usable(field, maxWidth: 16000), (10...72).contains(field.height)
-        else { return nil }
-        let edge = offset == 0 ? field.minX : field.maxX - 1
+        // An editor can offer only its frame. Use the edge of a compact field
+        // without assuming a character index or guessing a line in a document.
+        guard let field, field.width >= 24, usable(field, maxWidth: 16000),
+            (10...72).contains(field.height) else { return nil }
+        let edge = (offset ?? 0) > 0 ? field.maxX - 1 : field.minX
         if singleLine { return at(edge, in: field) }
         return CGRect(x: edge, y: field.minY, width: 0, height: min(field.height, 22))
     }
@@ -389,18 +388,23 @@ enum CaretReader {
         if geometryOnly || IsSecureEventInputEnabled() { return protectedPosition(element, frame: frame) }
         let metrics = [kAXSelectedTextRangeAttribute, kAXNumberOfCharactersAttribute]
         var data: CFArray?
-        guard AXUIElementCopyMultipleAttributeValues(element, metrics as CFArray, [], &data) == .success,
-              let textGeometry = data as? [Any], textGeometry.count == metrics.count else { return .unavailable }
-        var range = CFRange()
-        let hasRange = unpack(textGeometry[0], .cfRange, into: &range) && range.location >= 0
-            && range.location != NSNotFound && range.length >= 0
-        let count = (textGeometry[1] as? NSNumber)?.intValue
-        let geometry = CaretGeometry(field: frame, offset: hasRange ? range.location : nil, count: count)
+        var offset: Int?
+        var count: Int?
+        if AXUIElementCopyMultipleAttributeValues(element, metrics as CFArray, [], &data) == .success,
+           let values = data as? [Any], values.count == metrics.count {
+            var range = CFRange()
+            if unpack(values[0], .cfRange, into: &range), range.location >= 0,
+               range.location != NSNotFound, range.length >= 0 { offset = range.location }
+            count = (values[1] as? NSNumber)?.intValue
+        }
+        // Some editors expose only opaque text markers. Always try those
+        // before estimating, even if the numeric range API failed entirely.
+        let geometry = CaretGeometry(field: frame, offset: offset, count: count)
         var neighbor: CGRect?
-        if hasRange {
-            let insertion = bounds(element, range.location, 0)
-            if let count, count > 0, range.location <= count {
-                neighbor = bounds(element, min(range.location, count - 1), 1)
+        if let offset {
+            let insertion = bounds(element, offset, 0)
+            if let count, count > 0, offset <= count {
+                neighbor = bounds(element, min(offset, count - 1), 1)
             }
             if let caret = geometry.native(insertion, neighbor) {
                 return .located(CaretAnchor(rect: caret, field: frame))

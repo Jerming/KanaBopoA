@@ -2,18 +2,19 @@ import AppKit
 @preconcurrency import Carbon
 import InputMethodKit
 
-/// The document selection and the inline composition use different coordinate spaces.
+/// Use the inline offset already passed to setMarkedText. The optional
+/// document-access APIs can return NSNotFound even when the caret is available.
 enum InputCaretGeometry {
     static let size = CGSize(width: 34, height: 30)
 
-    static func index(selected: NSRange, marked: NSRange) -> Int? {
-        guard selected.location >= 0, selected.location != NSNotFound, selected.length == 0 else { return nil }
-        // IMK specifies index zero for the current insertion point outside a marked session.
-        if marked.location == NSNotFound || marked.length == 0 { return 0 }
-        guard marked.location >= 0, marked.length > 0, marked.length != NSNotFound,
-              selected.location >= marked.location else { return nil }
-        let offset = selected.location - marked.location
-        return offset <= marked.length ? offset : nil
+    static func position(
+        cursorIndex: Int, screens: [(frame: CGRect, visible: CGRect)], read: (Int) -> CGRect?
+    ) -> CGPoint? {
+        if cursorIndex > 0, cursorIndex != NSNotFound,
+           let rect = read(cursorIndex), let point = origin(rect, screens: screens) { return point }
+        // Without marked text IMK defines zero as the current insertion point.
+        guard let rect = read(0) else { return nil }
+        return origin(rect, screens: screens)
     }
 
     static func origin(_ rect: CGRect, screens: [(frame: CGRect, visible: CGRect)]) -> CGPoint? {
@@ -117,6 +118,9 @@ struct InputCaretStatus {
 
 @MainActor
 final class InputCaret {
+    private static weak var current: InputCaret?
+    private var cursorIndex = 0
+    private let notify: (String) -> Void
     private weak var client: IMKTextInput?
     private var panel: InputCaretPanel?
     private var pending: Timer?
@@ -130,8 +134,20 @@ final class InputCaret {
     private var nextRead = ContinuousClock.now
     private var mouse = CGPoint.zero
 
+    init(notify: @escaping (String) -> Void = { state in
+        DistributedNotificationCenter.default().postNotificationName(
+            InputCaretStatus.channel, object: state, userInfo: nil, deliverImmediately: true)
+    }) {
+        self.notify = notify
+    }
+
     func activate(_ client: IMKTextInput?) {
-        if self.client != nil || panel?.isVisible == true { deactivate() }
+        // Two controllers can activate before the previous session deactivates.
+        let previous = Self.current
+        Self.current = nil
+        previous?.stop()
+        Self.current = self
+        cursorIndex = 0
         status = InputCaretStatus()
         guard let client else { report(false); return }
         self.client = client
@@ -139,6 +155,12 @@ final class InputCaret {
     }
 
     func deactivate() {
+        guard Self.current === self else { return }
+        stop()
+        Self.current = nil
+    }
+
+    private func stop() {
         request = nil
         refreshAfterRead = false
         client = nil
@@ -158,9 +180,8 @@ final class InputCaret {
     }
 
     private func report(_ visible: Bool) {
-        guard let state = status.message(visible: visible) else { return }
-        DistributedNotificationCenter.default().postNotificationName(
-            InputCaretStatus.channel, object: state, userInfo: nil, deliverImmediately: true)
+        guard Self.current === self, let state = status.message(visible: visible) else { return }
+        notify(state)
     }
 
     private func missingPosition() {
@@ -175,8 +196,10 @@ final class InputCaret {
 
     // Defer cross-process IMK calls until the key handler has returned. Coalesce a burst
     // without continually postponing the first update during sustained typing.
-    func refresh() {
-        guard client != nil, pending == nil else { return }
+    func refresh(cursorIndex: Int? = nil) {
+        guard Self.current === self, client != nil else { return }
+        if let cursorIndex { self.cursorIndex = cursorIndex }
+        guard pending == nil else { return }
         guard request == nil else { refreshAfterRead = true; return }
         retry?.invalidate()
         retry = nil
@@ -190,7 +213,7 @@ final class InputCaret {
     private func readPosition() {
         pending = nil
         retry = nil
-        guard request == nil else { return }
+        guard Self.current === self, request == nil else { return }
         guard let client, !IsSecureEventInputEnabled(),
               !NSRunningApplication.runningApplications(withBundleIdentifier: SwitcherAction.domain).isEmpty,
               SwitcherAction.caret.checked() == true else { hide(); return }
@@ -207,35 +230,29 @@ final class InputCaret {
             guard let self, self.request == id else { return }
             self.hide()
         }
+        let index = cursorIndex
+        let screens = NSScreen.screens.map { (frame: $0.frame, visible: $0.visibleFrame) }
         reader.async { [weak self] in
-            let rect = Self.geometry(client, deadline: deadline)
+            let origin = InputCaretGeometry.position(cursorIndex: index, screens: screens) { offset in
+                guard ContinuousClock.now < deadline, !IsSecureEventInputEnabled() else { return nil }
+                var rect = CGRect.zero
+                _ = client.attributes(forCharacterIndex: offset, lineHeightRectangle: &rect)
+                return rect
+            }
             DispatchQueue.main.async {
-                guard let self, self.request == id else { return }
+                guard let self, Self.current === self, self.request == id else { return }
                 self.request = nil
                 let changed = self.refreshAfterRead
                 self.refreshAfterRead = false
                 guard self.client === client, self.owner == pid, !IsSecureEventInputEnabled(),
                       NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
                       SwitcherAction.caret.checked() == true else { self.hide(); return }
-                guard ContinuousClock.now < deadline, let rect,
-                      let origin = InputCaretGeometry.origin(
-                          rect, screens: NSScreen.screens.map { ($0.frame, $0.visibleFrame) })
+                guard ContinuousClock.now < deadline, let origin
                 else { self.missingPosition(); return }
                 self.present(at: origin)
                 if changed { self.refresh() }
             }
         }
-    }
-
-    private nonisolated static func geometry(
-        _ client: IMKTextInput, deadline: ContinuousClock.Instant
-    ) -> CGRect? {
-        guard ContinuousClock.now < deadline, !IsSecureEventInputEnabled(),
-              let index = InputCaretGeometry.index(selected: client.selectedRange(), marked: client.markedRange()),
-              ContinuousClock.now < deadline, !IsSecureEventInputEnabled() else { return nil }
-        var rect = CGRect.zero
-        _ = client.attributes(forCharacterIndex: index, lineHeightRectangle: &rect)
-        return rect
     }
 
     private func present(at origin: CGPoint) {
