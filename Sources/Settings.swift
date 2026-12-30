@@ -126,7 +126,7 @@ struct SettingsView: View {
             Spacer()
             Button(model.updateStatus ?? "檢查更新…") {model.onUpdate?()}
                 .controlSize(.small).disabled(model.updateStatus != nil || model.inputBusy || model.awaitingConsent)
-            Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.4.4").font(
+            Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.4.5").font(
                 .system(size: 11, weight: .semibold, design: .rounded)
             ).padding(.vertical, 4).padding(
                 .horizontal, 9
@@ -222,7 +222,8 @@ struct SettingsView: View {
                     Text("游標提示預覽").font(.system(size: 12, weight: .medium))
                     Spacer()
                     ForEach(["A", "あ", "繁", "简"], id: \.self) { glyph in
-                        Image(nsImage: CaretArt.image(glyph)).accessibilityLabel(glyph)
+                        Image(nsImage: CaretArt.image(glyph, capsLock: model.info.capsLock))
+                            .accessibilityLabel(model.info.capsLock ? glyph + "，Caps Lock 已開啟" : glyph)
                     }
                 }.padding(.horizontal, 15).padding(.vertical, 4).foregroundStyle(.secondary)
             }

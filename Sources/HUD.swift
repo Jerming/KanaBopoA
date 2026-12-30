@@ -43,6 +43,10 @@ enum KeyArt {
         let outline = NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius)
         NSGradient(starting: first, ending: last)?.draw(in: outline, angle: -90)
     }
+    static func capsLight(at center: CGPoint) {
+        NSColor(rgb: 0x00DF00).setFill()
+        NSBezierPath(ovalIn: CGRect(x: center.x - 2, y: center.y - 2, width: 4, height: 4)).fill()
+    }
     // Uses a constant layout for every source. No resizing when the glyph changes.
     static func draw(_ value: BadgeInfo, dark: Bool, hover: Int = -1, pressed: Int = -1) {
         let frame = CGRect(origin: .zero, size: canvas).insetBy(dx: 0.5, dy: 0.5)
@@ -63,6 +67,7 @@ enum KeyArt {
         drawText(
             value.letter, center: CGPoint(x: 24.5, y: 23), font: font(for: value.letter, size: size),
             color: NSColor(rgb: 0x17243B))
+        if value.capsLock { capsLight(at: CGPoint(x: tile.minX + 6, y: tile.maxY - 4.5)) }
         let ink = NSColor(rgb: dark ? 0xF4F5FF : 0x17243B)
         if hover == 1 || pressed == 1 {
             ink.withAlphaComponent(pressed == 1 ? 0.18 : 0.09).setFill()

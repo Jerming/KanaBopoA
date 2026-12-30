@@ -16,9 +16,13 @@ struct BadgeInfo: Equatable {
     var simplified: Bool?
     var isBopomofo: Bool
     var usesNativeCaret: Bool
+    var capsLock = false
     var conversion: String { simplified.map { $0 ? "简" : "繁" } ?? "⋯" }
     var modeName: String { simplified.map { $0 ? "簡體" : "繁體" } ?? "狀態未知" }
-    var accessibility: String { simplified == nil ? "\(name)，繁簡設定" : "\(name)，\(modeName)" }
+    var accessibility: String {
+        let state = simplified == nil ? "\(name)，繁簡設定" : "\(name)，\(modeName)"
+        return capsLock ? state + "，Caps Lock 已開啟" : state
+    }
     init(_ choice: InputChoice?, _ simplified: Bool?) {
         let glyph = choice?.symbol ?? "–"
         usesNativeCaret = choice?.isIntegrated == true
@@ -161,6 +165,11 @@ final class AppModel: ObservableObject {
         engine.stop()
         hotKey.set(nil)
     }
+    func setCapsLock(_ enabled: Bool) {
+        guard info.capsLock != enabled else { return }
+        info.capsLock = enabled
+        onInfo?()
+    }
     func updateInfo() {
         if onboard != engine.hasIntegrated {
             onboard = engine.hasIntegrated
@@ -174,7 +183,8 @@ final class AppModel: ObservableObject {
         }
         let present = engine.sources.contains { $0.isMcBopomofo }
         if hasMc != present { hasMc = present }
-        let state = BadgeInfo(engine.current, engine.simplified)
+        var state = BadgeInfo(engine.current, engine.simplified)
+        state.capsLock = info.capsLock
         let newKeys = availableKeys()
         if newKeys != enabledKeys {
             enabledKeys = newKeys

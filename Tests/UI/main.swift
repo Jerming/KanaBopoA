@@ -15,13 +15,16 @@ app.setActivationPolicy(.accessory)
 app.finishLaunching()
 app.applicationIconImage = NSImage(contentsOfFile: "Artwork/AppIcon.icns")!
 let output = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
-func capture(_ name: String, _ view: NSView) {
+func bitmap(_ view: NSView) -> NSBitmapImageRep {
     view.layoutSubtreeIfNeeded()
     view.displayIfNeeded()
     let r = view.bounds
     guard let rep = view.bitmapImageRepForCachingDisplay(in: r) else { fatalError("no image") }
     view.cacheDisplay(in: r, to: rep)
-    let data = rep.representation(using: .png, properties: [:])!
+    return rep
+}
+func capture(_ name: String, _ view: NSView) {
+    let data = bitmap(view).representation(using: .png, properties: [:])!
     try! data.write(to: output.appendingPathComponent(name + ".png"))
 }
 var choices = [
@@ -567,12 +570,71 @@ let multiline = CaretAnchor(rect: anchor.rect, field: anchor.field!.insetBy(dx: 
 let middle = multiline.origin(top: top, screens: [display.visibleFrame])!
 precondition(middle.y > fieldCenter.y + 10 && middle.x > fieldCenter.x)
 
+// Measure the displayed views, so a stale NSImage with the same glyph cannot pass.
+// Bitmap rows count from the top. Convert each pixel back to the original art's
+// points to cover both Retina scales and the user's resized HUD.
+func checkDot(_ view: NSView, canvas: CGSize, center: CGPoint, enabled: Bool, label: String) {
+    let image = bitmap(view)
+    let sx = CGFloat(image.pixelsWide) / canvas.width
+    let sy = CGFloat(image.pixelsHigh) / canvas.height
+    var count: CGFloat = 0
+    var sum = CGPoint.zero
+    for y in 0..<Int(ceil((center.y + 5) * sy)) {
+        for x in 0..<Int(ceil((center.x + 5) * sx)) {
+            guard let c = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+                c.alphaComponent > 0.85, c.redComponent < 0.09, c.blueComponent < 0.09,
+                abs(c.greenComponent - 223.0 / 255) < 0.06 else { continue }
+            count += 1
+            sum.x += (CGFloat(x) + 0.5) / sx
+            sum.y += (CGFloat(y) + 0.5) / sy
+        }
+    }
+    if enabled {
+        // Allow antialiasing around the perimeter of a four-point circle.
+        precondition((5...16).contains(count / (sx * sy)), "\(label) missing or incorrectly sized Caps Lock dot")
+        precondition(abs(sum.x / count - center.x) < 0.8 && abs(sum.y / count - center.y) < 0.8,
+                     "\(label) Caps Lock dot misplaced")
+    } else {
+        precondition(count == 0, "\(label) Caps Lock dot remains after switching off")
+    }
+}
+
+func checkCapsLock(_ number: Int, _ glyph: String) {
+    let hudFrame = hud.panel.frame
+    let caretFrame = panel.frame
+    let key = NSApp.keyWindow
+    let main = NSApp.mainWindow
+    let input = active
+    func check(_ enabled: Bool) {
+        precondition(model.info.capsLock == enabled && active == input)
+        precondition(model.info.caretGlyph == glyph && caret.displayedGlyph == glyph)
+        precondition(hud.panel.isVisible && hud.panel.frame == hudFrame && !hud.panel.isKeyWindow)
+        precondition(panel.isVisible && panel.frame == caretFrame && !panel.isKeyWindow)
+        precondition(NSApp.keyWindow === key && NSApp.mainWindow === main)
+        checkDot(hud.badge, canvas: KeyArt.canvas, center: CGPoint(x: 11, y: 9.5), enabled: enabled, label: "HUD")
+        checkDot(panel.contentView!, canvas: CaretArt.size, center: CGPoint(x: 7, y: 4.5), enabled: enabled, label: "Caret")
+    }
+    check(false)
+    for value in [true, false] {
+        model.setCapsLock(value)
+        run(0.09)
+        check(value)
+        if value {
+            capture("hud-caps-\(number)", hud.badge)
+            capture("caret-caps-\(number)", panel.contentView!)
+        }
+    }
+}
+
+var checkedCaps = Set<Int>()
 for (number, glyph) in [(1, "A"), (2, "あ"), (3, "繁"), (4, "简"), (4, "简")] {
     model.performDirect(number)
     run(0.14)
     precondition(caret.displayedGlyph == glyph && panel.isVisible && hud.panel.isVisible)
     capture("caret-\(number)", panel.contentView!)
+    if checkedCaps.insert(number).inserted { checkCapsLock(number, glyph) }
 }
+print("PASS • Caps Lock dot, fixed position and focus on both panels for A, あ, 繁 and 简")
 // The native IMK panel owns Chinese. Returning to a system source restores
 // existing AX and fallback behavior without waiting for another keystroke.
 choices.append(integrated)

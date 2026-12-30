@@ -13,7 +13,7 @@ extension BadgeInfo {
 
 enum CaretArt {
     static let size = CGSize(width: 34, height: 30)
-    static func image(_ glyph: String) -> NSImage {
+    static func image(_ glyph: String, capsLock: Bool = false) -> NSImage {
         let image = NSImage(size: size, flipped: false) { bounds in
             let colors: (Int, Int)
             switch glyph {
@@ -26,9 +26,10 @@ enum CaretArt {
             KeyArt.drawText(
                 glyph, center: CGPoint(x: bounds.midX, y: bounds.midY),
                 font: KeyArt.font(for: glyph, size: glyph.count > 1 ? 12 : 17), color: NSColor(rgb: 0x132038))
+            if capsLock { KeyArt.capsLight(at: CGPoint(x: 7, y: bounds.maxY - 4.5)) }
             return true
         }
-        image.accessibilityDescription = glyph
+        image.accessibilityDescription = capsLock ? glyph + "，Caps Lock 已開啟" : glyph
         return image
     }
 }
@@ -476,7 +477,7 @@ final class SmartCaret {
     static let nativeVisibility = Notification.Name("com.jerming.KanaBopoA.engine.caret")
     private var nativeLease: Timer?
     private var lastNative = false
-    private var securityTimer: Timer?
+    private var statusTimer: Timer?
     private var wasSecure = false
     private var lastGlyph: String?
     private var hints = InputHintState()
@@ -497,6 +498,7 @@ final class SmartCaret {
     private var nextCheck = ContinuousClock.now
     private(set) var panel: FloatingPanel?
     private(set) var displayedGlyph: String?
+    private var displayedCapsLock = false
     private var icon = NSImageView(frame: CGRect(origin: .zero, size: CaretArt.size))
 
     init(_ model: AppModel, environment: Environment = Environment()) {
@@ -547,31 +549,27 @@ final class SmartCaret {
         enabled = false
         for (center, token) in observers { center.removeObserver(token) }
         observers.removeAll()
-        stopTrackingState()
+        cancelLease()
+        statusTimer?.invalidate()
+        statusTimer = nil
         removeMonitor()
         stopAccessTimer()
         hide()
     }
 
     func syncPreferences() {
-        guard active, enabled != model.prefs.smartCaret else { return }
+        guard active else { return }
+        syncStatusTimer()
+        guard enabled != model.prefs.smartCaret else { return }
         enabled = model.prefs.smartCaret
         lastGlyph = model.info.caretGlyph
         lastNative = model.info.usesNativeCaret
         if enabled {
             wasSecure = environment.secure()
-            if listening {
-                // Some editors send no focus notification at either secure boundary.
-                let timer = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
-                    self?.securityChanged()
-                }
-                securityTimer = timer
-                RunLoop.main.add(timer, forMode: .common)
-            }
             giveNativePriority()
             refreshAccess()
         } else {
-            stopTrackingState()
+            cancelLease()
             removeMonitor()
             stopAccessTimer()
             hide()
@@ -700,10 +698,28 @@ final class SmartCaret {
         nativeLease = nil
     }
 
-    private func stopTrackingState() {
-        cancelLease()
-        securityTimer?.invalidate()
-        securityTimer = nil
+    // Share the secure-input status timer with the HUD, including HUD-only
+    // mode. Reading the session flag needs neither key events nor an event tap.
+    private func syncStatusTimer() {
+        guard listening, model.prefs.showHUD || model.prefs.smartCaret else {
+            statusTimer?.invalidate()
+            statusTimer = nil
+            return
+        }
+        updateCapsLock()
+        guard statusTimer == nil else { return }
+        let timer = Timer(timeInterval: 0.15, repeats: true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            self.updateCapsLock()
+            if self.enabled { self.securityChanged() }
+        }
+        timer.tolerance = 0.015
+        statusTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func updateCapsLock() {
+        model.setCapsLock(CGEventSource.flagsState(.combinedSessionState).contains(.maskAlphaShift))
     }
 
     private func securityChanged() {
@@ -758,6 +774,9 @@ final class SmartCaret {
     }
 
     func inputChanged() {
+        // A Caps Lock change must not cause a new caret lookup, alter the
+        // native handoff or move the current panel.
+        if let glyph = displayedGlyph { updateImage(glyph) }
         guard model.info.caretGlyph != lastGlyph || model.info.usesNativeCaret != lastNative else { return }
         sourceSelected()
     }
@@ -889,6 +908,14 @@ final class SmartCaret {
         }
     }
 
+    private func updateImage(_ glyph: String) {
+        let capsLock = model.info.capsLock
+        guard displayedGlyph != glyph || displayedCapsLock != capsLock else { return }
+        displayedGlyph = glyph
+        displayedCapsLock = capsLock
+        icon.image = CaretArt.image(glyph, capsLock: capsLock)
+    }
+
     private func display(_ glyph: String, at origin: CGPoint, pid: pid_t) {
         let win = panel ?? FloatingPanel(CaretArt.size)
         if panel == nil {
@@ -897,10 +924,7 @@ final class SmartCaret {
             win.contentView = icon
             panel = win
         }
-        if displayedGlyph != glyph {
-            displayedGlyph = glyph
-            icon.image = CaretArt.image(glyph)
-        }
+        updateImage(glyph)
         if win.frame.origin != origin { win.setFrameOrigin(origin) }
         if !win.isVisible { win.orderFrontRegardless() }
 

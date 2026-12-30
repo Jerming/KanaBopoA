@@ -96,7 +96,7 @@
       <div>
         <h1>用注音選「國」，直接輸出「国」</h1>
         <p>小古注音採用小麥注音 3.1.1 核心。用 Fn 快捷鍵或右上角浮窗切換英文、日文與注音，在文字游標旁就能看到目前的繁簡狀態。</p>
-        <a class="action" href="https://github.com/Jerming/KanaBopoA/releases/download/v1.4.4/KanaBopoA-1.4.4-Notarized.dmg">下載 v1.4.4 · Apple Silicon · macOS 27 以上</a>
+        <a class="action" href="https://github.com/Jerming/KanaBopoA/releases/download/v1.4.5/KanaBopoA-1.4.5-Notarized.dmg">下載 v1.4.5 · Apple Silicon · macOS 27 以上</a>
       </div>
       <div class="badge" role="img" aria-label="浮窗示例，左側為小古注音，右側為繁體">
         <span>ㄅ</span><i></i><span>繁</span>
@@ -104,8 +104,8 @@
     </div>
     <section>
       <h2>安裝與更新</h2>
-      <p>1.4.4（17）需要 Apple Silicon（arm64）和 macOS 27 以上版本。Intel Mac 或較舊的系統請保留 <a href="https://github.com/Jerming/KanaBopoA/releases/tag/v1.3.1">1.3.1</a>，即使舊版提示有更新也請略過。</p>
-      <p>打開 <code>KanaBopoA-1.4.4-Notarized.dmg</code>，把圖示為「あㄅA」的 App 拖到「應用程式」資料夾。從「應用程式」打開小古注音。</p>
+      <p>1.4.5（18）需要 Apple Silicon（arm64）和 macOS 27 以上版本。Intel Mac 或較舊的系統請保留 <a href="https://github.com/Jerming/KanaBopoA/releases/tag/v1.3.1">1.3.1</a>，即使舊版提示有更新也請略過。</p>
+      <p>打開 <code>KanaBopoA-1.4.5-Notarized.dmg</code>，把圖示為「あㄅA」的 App 拖到「應用程式」資料夾。從「應用程式」打開小古注音。</p>
       <p>App 介面和輸入法都叫「小古注音」。為了讓舊版更新程式辨識，DMG 內沿用 <code>あㄅA 輸入切換.app</code>，Finder 也可能顯示這個檔名。安裝公證版後，可在原位置將檔案改名為 <code>小古注音.app</code>。</p>
       <p><strong>從舊版升級</strong>請直接選「檢查更新…」，沿用原本的位置，避免安裝兩份。圖示和快捷鍵維持原樣。App 只在你檢查更新時向 GitHub 查詢正式版。確認更新後，App 會下載 DMG，核對檔案大小、SHA-256、簽章與 Apple 公證。驗證通過後會自動取代原本的 App 並重新啟動。</p>
       <p>內建注音安裝後會隨主程式更新。正在使用的舊引擎可繼續輸入，下次登入會載入新版。原版小麥仍可依原來的方式更新。</p>
@@ -131,6 +131,7 @@
     <section>
       <h2>文字游標提示與右上角浮窗</h2>
       <p>在「設定 → 顯示方式」分別開關<strong>「文字游標提示」</strong>和<strong>「右上角浮窗」</strong>。兩個都能開，也能只保留其中一個。</p>
+      <p>開啟 <strong>Caps Lock（大寫鎖定）</strong> 時，右上角浮窗的左側色塊和文字游標提示會同步在左上角亮起綠點。關閉 Caps Lock，綠點就會消失。單按 Shift 不會亮，無須額外設定。</p>
       <p><strong>所有輸入法都先嘗試精確定位，失敗才估算。</strong>小古注音先透過 macOS 的 InputMethodKit 直接向編輯器取得游標位置。這一步不需要「輔助使用」權限。若無法取得位置，已授權時會接著用「輔助使用」直接定位。</p>
       <p>英文、日文與其他輸入法從「輔助使用」直接定位開始。若要使用這項功能與後續的定位備援，請在「系統設定 → 隱私權與安全性 → 輔助使用」允許「小古注音」。若只允許指定的 App，請確認要使用的編輯器也在清單中。</p>
       <p>在一般文字欄位中，直接定位失敗時，程式會根據文字外框、字元數和游標偏移量估算位置，或在小型輸入框邊緣顯示提示。</p>

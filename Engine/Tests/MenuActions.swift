@@ -100,6 +100,7 @@ enum MenuActionTest {
 
         let fm = FileManager.default
         let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+        try BadgeRendering.test(in: root)
         let file = root.appendingPathComponent("data.txt")
         let link = root.appendingPathComponent("alias.txt")
         let hard = root.appendingPathComponent("hard.txt")

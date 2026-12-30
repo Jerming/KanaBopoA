@@ -38,7 +38,7 @@ private final class InputCaretPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
     private let icon = NSImageView()
-    private var simplified: Bool?
+    private var displayed: InputCaretBadge?
 
     init() {
         super.init(contentRect: CGRect(origin: .zero, size: InputCaretGeometry.size),
@@ -57,16 +57,27 @@ private final class InputCaretPanel: NSPanel {
         contentView = icon
     }
 
-    func present(at origin: CGPoint, simplified value: Bool) {
-        if simplified != value {
-            simplified = value
-            icon.image = Self.image(simplified: value)
-        }
+    func updateBadge() {
+        let badge = InputCaretBadge(
+            simplified: UserDefaults.standard.bool(forKey: "ChineseConversionEnabled"),
+            capsLock: CGEventSource.flagsState(.combinedSessionState).contains(.maskAlphaShift))
+        guard badge != displayed else { return }
+        displayed = badge
+        icon.image = badge.image()
+    }
+
+    func present(at origin: CGPoint) {
+        updateBadge()
         if frame.origin != origin { setFrameOrigin(origin) }
         if !isVisible { orderFrontRegardless() }
     }
+}
 
-    private static func image(simplified: Bool) -> NSImage {
+struct InputCaretBadge: Equatable {
+    let simplified: Bool
+    let capsLock: Bool
+
+    func image() -> NSImage {
         NSImage(size: InputCaretGeometry.size, flipped: false) { bounds in
             func color(_ rgb: Int) -> NSColor {
                 NSColor(srgbRed: CGFloat(rgb >> 16) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
@@ -89,6 +100,10 @@ private final class InputCaretPanel: NSPanel {
             context.textPosition = CGPoint(x: bounds.midX - box.midX, y: bounds.midY - box.midY)
             CTLineDraw(line, context)
             context.restoreGState()
+            if capsLock {
+                color(0x00DF00).setFill()
+                NSBezierPath(ovalIn: CGRect(x: 5, y: 23.5, width: 4, height: 4)).fill()
+            }
             return true
         }
     }
@@ -238,7 +253,10 @@ final class InputCaret {
         guard Self.current === self, client != nil else { return }
         if let cursorIndex { self.cursorIndex = cursorIndex }
         guard pending == nil, !reading else { return }
-        guard polling.enabled else { hide(); return }
+        guard polling.enabled else {
+            if allowed() { panel?.updateBadge() } else { hide() }
+            return
+        }
         retry?.invalidate()
         retry = nil
         let timer = Timer(timeInterval: 0.035, repeats: false) { [weak self] _ in
@@ -276,7 +294,7 @@ final class InputCaret {
     private func present(at origin: CGPoint) {
         let window = panel ?? InputCaretPanel()
         panel = window
-        window.present(at: origin, simplified: UserDefaults.standard.bool(forKey: "ChineseConversionEnabled"))
+        window.present(at: origin)
         guard window.isVisible else { missingPosition(); return }
         report(true)
         nextRead = ContinuousClock.now + .milliseconds(900)
@@ -295,7 +313,11 @@ final class InputCaret {
     private func tick() {
         guard client != nil, panel?.isVisible == true, !IsSecureEventInputEnabled(),
               NSWorkspace.shared.frontmostApplication?.processIdentifier == owner else { hide(); return }
+        // Caps Lock can change while the cursor is stationary, even after a
+        // slow IMK client disabled geometry polling for this session.
+        panel?.updateBadge()
         report(true)
+        guard polling.enabled else { return }
         let point = NSEvent.mouseLocation
         if point != mouse {
             mouse = point
