@@ -6,16 +6,31 @@ struct InputChoice: Equatable {
     let name: String
     let symbol: String
 
-    static let mcDomain = "org.openvanilla.inputmethod.McBopomofo"
+    // A TIS selection ID sometimes contains the product name twice. Use it
+    // verbatim for selection, and the bundle/mode properties for routing.
+    var bundleID: String?
+    var modeID: String?
 
-    private static func isMcID(_ id: String) -> Bool {
-        id == mcDomain || id.hasPrefix(mcDomain + ".")
+    static let mcDomain = "org.openvanilla.inputmethod.McBopomofo"
+    static let integratedDomain = "local.jerming.inputmethod.KanaBopoA"
+
+    private static func domain(for id: String) -> String? {
+        [integratedDomain, mcDomain].first { id == $0 || id.hasPrefix($0 + ".") }
     }
 
-    var isMcBopomofo: Bool { Self.isMcID(id) }
+    var conversionDomain: String? {
+        if let bundleID, !bundleID.isEmpty {
+            return bundleID == Self.integratedDomain || bundleID == Self.mcDomain ? bundleID : nil
+        }
+        return modeID.flatMap(Self.domain(for:)) ?? Self.domain(for: id)
+    }
+
+    var isIntegrated: Bool { conversionDomain == Self.integratedDomain }
+    var isMcBopomofo: Bool { conversionDomain != nil }
+    var isPlain: Bool { isMcBopomofo && (modeID ?? id).hasSuffix(".PlainBopomofo") }
 
     static func symbol(for id: String, language: String? = nil) -> String {
-        if isMcID(id) { return "注" }
+        if domain(for: id) != nil { return "注" }
         let key = id.lowercased()
         if key.contains("kotoeri") || key.contains("japanese") { return "日" }
         if key.contains("zhuyin") || key.contains("bopomofo") { return "注" }
@@ -47,12 +62,27 @@ final class InputEngine: NSObject {
     private(set) var simplified: Bool?
     var isMcBopomofo: Bool { current?.isMcBopomofo == true }
 
+    struct Conversion {
+        let read: () -> Bool?
+        let write: ((Bool) -> Bool)?
+    }
+
     struct Backend {
         var enabledSources: () -> [InputChoice]
         var currentID: () -> String?
         var select: (String) -> Bool
         var readSimplified: () -> Bool?
         var setSimplified: ((Bool) -> Bool)? = nil
+        var integrated: Conversion? = nil
+        var conversionNotification: Notification.Name? = nil
+
+        // Never fall through to the standalone preferences for a missing
+        // integrated engine. The two installations have independent state.
+        func conversion(for source: InputChoice) -> Conversion? {
+            guard source.isMcBopomofo else { return nil }
+            if source.isIntegrated { return integrated }
+            return Conversion(read: readSimplified, write: setSimplified)
+        }
     }
 
     private let backend: Backend
@@ -63,8 +93,32 @@ final class InputEngine: NSObject {
     private var pendingUpdate: DispatchWorkItem?
     private let reader = DispatchQueue(label: "InputEngine.preferences", qos: .utility)
     private var readNumber = 0
+    private var displayedDomain: String?
     private(set) var conversionEnabled = false
-    var canUseConversion: Bool { conversionEnabled && sources.contains(where: { $0.isMcBopomofo }) }
+    private(set) var conversionTarget: InputChoice?
+    var hasIntegrated: Bool { conversionTarget?.isIntegrated == true }
+    var canUseConversion: Bool { conversionEnabled && conversionTarget != nil }
+    var canDirectConversion: Bool {
+        guard conversionEnabled, let target = conversionTarget else { return false }
+        return target.isIntegrated ? backend.integrated != nil : simplified != nil
+    }
+
+    // While typing in a manually selected standalone IME the badge must
+    // describe that IME. Elsewhere show the mode Fn+3/4 will control.
+    private var displayedSource: InputChoice? { isMcBopomofo ? current : conversionTarget }
+
+    // Keep the full list for explicit menu selection. In the quick cycle,
+    // replace all McBopomofo entries by one integrated entry at their first slot.
+    var cyclingSources: [InputChoice] {
+        guard let target = conversionTarget, target.isIntegrated else { return sources }
+        var included = false
+        return sources.compactMap { source in
+            guard source.isMcBopomofo else { return source }
+            guard !included else { return nil }
+            included = true
+            return target
+        }
+    }
 
     func enableConversion(_ enabled: Bool) {
         guard conversionEnabled != enabled else { return }
@@ -81,16 +135,13 @@ final class InputEngine: NSObject {
                 enabledSources: tis.enabledSources,
                 currentID: tis.currentID,
                 select: tis.select,
-                readSimplified: {
-                    // No default when unavailable: an unreadable preference does not imply 繁.
-                    let value = CFPreferencesCopyAppValue(
-                        InputEngine.conversionKey as CFString, InputChoice.mcDomain as CFString
-                    )
-                    return value as? Bool
-                },
-                setSimplified: { value in
-                    InputEngine.writeConversion(value, domain: InputChoice.mcDomain)
-                }
+                readSimplified: { InputEngine.readConversion(domain: InputChoice.mcDomain) },
+                setSimplified: { InputEngine.writeConversion($0, domain: InputChoice.mcDomain) },
+                integrated: Conversion(
+                    read: { InputEngine.readConversion(domain: InputChoice.integratedDomain, initial: false) },
+                    write: { InputEngine.writeConversion($0, domain: InputChoice.integratedDomain, create: true) }
+                ),
+                conversionNotification: Notification.Name("com.jerming.KanaBopoA.engine.conversionChanged")
             ))
     }
 
@@ -113,6 +164,10 @@ final class InputEngine: NSObject {
             self, selector: #selector(sourcesChanged),
             name: Notification.Name(kTISNotifyEnabledKeyboardInputSourcesChanged as String),
             object: nil, suspensionBehavior: .deliverImmediately)
+        if let name = backend.conversionNotification {
+            center.addObserver(self, selector: #selector(conversionChanged), name: name,
+                               object: nil, suspensionBehavior: .deliverImmediately)
+        }
         let workspace = NSWorkspace.shared.notificationCenter
         workspace.addObserver(
             self, selector: #selector(willSleep), name: NSWorkspace.willSleepNotification, object: nil)
@@ -166,10 +221,22 @@ final class InputEngine: NSObject {
         guard active else { return }
         let previous = sources
         sources = backend.enabledSources()
+        if previous != sources {
+            let integrated = sources.filter(\.isIntegrated)
+            let candidates = integrated.isEmpty ? sources.filter(\.isMcBopomofo) : integrated
+            conversionTarget = candidates.first { !$0.isPlain } ?? candidates.first
+        }
         updateSelection(listChanged: previous != sources, refreshMode: true)
     }
 
     @objc private func sourcesChanged(_ note: Notification) { refresh() }
+
+    // A notification is only a hint to read our own preference again. Never
+    // trust a sender to supply a mode, change a setting or switch an IME.
+    @objc private func conversionChanged(_ note: Notification) {
+        guard active, conversionEnabled, displayedSource?.isIntegrated == true else { return }
+        readMode()
+    }
 
     @objc private func sourceChanged(_ note: Notification) {
         guard active, pendingUpdate == nil else { return }
@@ -185,11 +252,20 @@ final class InputEngine: NSObject {
 
     // 3.1.1 reads ChineseConversionEnabled from UserDefaults at commit.
     // Only Fn+3/4 and a click on the conversion button write this preference.
-    static func writeConversion(_ desired: Bool, domain: String) -> Bool {
+    static func readConversion(domain: String, initial: Bool? = nil) -> Bool? {
+        guard let value = CFPreferencesCopyAppValue(conversionKey as CFString, domain as CFString) else {
+            return initial
+        }
+        return value as? Bool
+    }
+
+    static func writeConversion(_ desired: Bool, domain: String, create: Bool = false) -> Bool {
         let app = domain as CFString
         let key = conversionKey as CFString
-        guard let original = CFPreferencesCopyAppValue(key, app) as? Bool else { return false }
-        if original == desired { return true }
+        if let value = CFPreferencesCopyAppValue(key, app) {
+            guard let original = value as? Bool else { return false }
+            if original == desired { return true }
+        } else if !create { return false }
         CFPreferencesSetAppValue(key, desired ? kCFBooleanTrue : kCFBooleanFalse, app)
         guard CFPreferencesAppSynchronize(app) else { return false }
         return CFPreferencesCopyAppValue(key, app) as? Bool == desired
@@ -199,9 +275,13 @@ final class InputEngine: NSObject {
 
     func toggleConversion() -> DirectResult {
         guard active else { return .refused }
-        guard canUseConversion else { return .unavailable }
-        // Preference notifications can trail a second click or a hardware shortcut.
-        guard let actual = backend.readSimplified() else {
+        guard conversionEnabled, let target = conversionTarget else { return .unavailable }
+        // Invert the visible live mode, even during rapid clicks.
+        // Only direct() writes, and always to the chosen conversion target.
+        let currentID = backend.currentID()
+        let legacy = sources.first { $0.id == currentID && $0.isMcBopomofo && !$0.isIntegrated }
+        let displayed = target.isIntegrated && legacy != nil ? backend.readSimplified() : nil
+        guard let actual = displayed ?? backend.conversion(for: target)?.read() else {
             readMode()
             return .modeUnavailable
         }
@@ -223,9 +303,7 @@ final class InputEngine: NSObject {
                 ?? sources.first { $0.symbol == "日" }
         case 3, 4:
             guard canUseConversion else { return .unavailable }
-            target =
-                sources.first { $0.isMcBopomofo && !$0.id.contains("PlainBopomofo") }
-                ?? sources.first { $0.isMcBopomofo }
+            target = conversionTarget
         default: return .unavailable
         }
         guard let target else { return .unavailable }
@@ -234,7 +312,11 @@ final class InputEngine: NSObject {
         guard current?.id == target.id else { return .refused }
         guard number >= 3 else { return .ok }
         // The source must already be active, or failed selections would change a dormant mode.
-        let success = backend.setSimplified?(number == 4) == true
+        let success = backend.conversion(for: target)?.write?(number == 4) == true
+        if success, target.isIntegrated, let name = backend.conversionNotification {
+            DistributedNotificationCenter.default().postNotificationName(
+                name, object: nil, userInfo: nil, deliverImmediately: true)
+        }
         readMode()
         return success ? .ok : .modeUnavailable
     }
@@ -244,7 +326,9 @@ final class InputEngine: NSObject {
         let actual = sources.first { $0.id == id }
         let changed = listChanged || actual != current
         current = actual
-        if refreshMode || (changed && isMcBopomofo) { readMode() }
+        if refreshMode || (changed && (isMcBopomofo || displayedDomain != displayedSource?.conversionDomain)) {
+            readMode()
+        }
         if changed { onChange?() }
     }
 
@@ -272,22 +356,33 @@ final class InputEngine: NSObject {
     }
 
     @discardableResult func next() -> Bool {
-        guard active, let id = Self.nextID(in: sources, after: backend.currentID()) else { return false }
-        return select(id)
+        guard active else { return false }
+        var id = backend.currentID()
+        if hasIntegrated, sources.contains(where: { $0.id == id && $0.isMcBopomofo }) {
+            id = conversionTarget?.id
+        }
+        guard let next = Self.nextID(in: cyclingSources, after: id) else { return false }
+        return select(next)
     }
 
     private func readMode() {
         guard active else { return }
         readNumber &+= 1
-        guard canUseConversion else {
+        guard canUseConversion, let source = displayedSource,
+            let conversion = backend.conversion(for: source) else {
             if simplified != nil {
                 simplified = nil
                 onChange?()
             }
             return
         }
+        // Do not show the previous engine's state while this lookup is pending.
+        if displayedDomain != source.conversionDomain {
+            simplified = nil
+            displayedDomain = source.conversionDomain
+        }
         let number = readNumber
-        let read = backend.readSimplified
+        let read = conversion.read
         reader.async { [weak self] in
             let mode = read()
             DispatchQueue.main.async { [weak self] in
@@ -325,8 +420,11 @@ private final class SystemInputSources {
             handles[id] = source
             let name = property(source, kTISPropertyLocalizedName) as? String ?? id
             let language = (property(source, kTISPropertyInputSourceLanguages) as? [String])?.first
+            let bundle = property(source, kTISPropertyBundleID) as? String
+            let mode = property(source, kTISPropertyInputModeID) as? String
             choices.append(
-                InputChoice(id: id, name: name, symbol: InputChoice.symbol(for: id, language: language)))
+                InputChoice(id: id, name: name, symbol: InputChoice.symbol(for: id, language: language),
+                            bundleID: bundle, modeID: mode))
         }
         return choices
     }

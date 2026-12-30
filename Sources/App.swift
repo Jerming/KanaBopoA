@@ -54,6 +54,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func startApp() {
         previous = nil
         configure(model)
+        if model.includesInput {
+            if let prior = model.storage.string(forKey: BundledInput.installedBuildKey) {
+                if prior != BundledInput.hostBuild, FileManager.default.fileExists(atPath: BundledInput.destination.path) {
+                    installInput(interactive: false)
+                }
+            } else if !model.storage.bool(forKey: "inputSetupOffered") {
+                model.storage.set(true, forKey: "inputSetupOffered")
+                DispatchQueue.main.async { [weak self] in self?.openIntegration() }
+            }
+        }
         DistributedNotificationCenter.default().addObserver(
             self, selector: #selector(openPreferences),
             name: Self.showNotification, object: nil, suspensionBehavior: .deliverImmediately)
@@ -73,6 +83,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.caret.syncPreferences()
         }
         model.onIntegrationSettings = { [weak self] in self?.openIntegration() }
+        if !testing {
+            model.onInstallInput = { [weak self] in self?.installInput(interactive: true) }
+            model.onEngineSettings = { [weak self] in self?.showEngineSettings() }
+        }
         model.onUpdate = { [weak self] in self?.checkForUpdates() }
         model.onCenter = { [weak self] in self?.hud.resetPosition() }
         model.onFlash = { [weak self] text in self?.hud.flash(text) }
@@ -94,7 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.engine.refresh()
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        updater.installing ? .terminateCancel : .terminateNow
+        (updater.installing || model.inputBusy) ? .terminateCancel : .terminateNow
     }
     func applicationWillTerminate(_ notification: Notification) {
         guard started else { return }
@@ -171,10 +185,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             _ = row("移回右上角", #selector(reset), "arrow.up.right")
         }
         _ = row("設定…", #selector(openPreferences), "gearshape")
-        _ = row("小麥繁簡與隱私政策…", #selector(openIntegration), "hand.raised")
+        _ = row("注音與繁簡…", #selector(openIntegration), "character.bubble")
+        if model.onboard {
+            row("注音進階設定…", #selector(showEngineSettings), "keyboard").isEnabled = !model.inputBusy
+        }
         _ = row("使用說明與支援", #selector(openSupport), "questionmark.circle")
         let update = row(model.updateStatus ?? "檢查更新…", #selector(checkForUpdates), "arrow.triangle.2.circlepath")
-        update.isEnabled = model.updateStatus == nil
+        update.isEnabled = model.updateStatus == nil && !model.inputBusy
         menu.addItem(.separator())
         _ = row("結束 あㄅA 輸入切換", #selector(quit), "power")
     }
@@ -202,8 +219,70 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         openPreferences()
         model.settingsPage = 2
     }
+    private func installInput(interactive: Bool) {
+        guard !model.inputBusy, model.updateStatus == nil else { return }
+        model.inputBusy = true
+        model.inputNotice = nil
+        let host = Bundle.main.bundleURL
+        Task { @MainActor in
+            defer { model.inputBusy = false }
+            do {
+                let result = try await Task.detached(priority: .userInitiated) {
+                    try BundledInput.prepare(host: host, directory: BundledInput.folder, importing: interactive)
+                }.value
+                model.storage.set(BundledInput.hostBuild, forKey: BundledInput.installedBuildKey)
+                if interactive {
+                    BundledInput.enable()
+                    for delay in [0, 150, 350, 800] {
+                        if delay > 0 { try await Task.sleep(for: .milliseconds(delay)) }
+                        model.engine.refresh()
+                        if model.engine.hasIntegrated { break }
+                    }
+                    if model.engine.hasIntegrated {
+                        model.setIntegration(true)
+                    } else {
+                        model.inputNotice = "已安裝。請到「系統設定 → 鍵盤 → 輸入方式」加入「あㄅA 注音」。"
+                    }
+                }
+                if result == .updated && !NSRunningApplication.runningApplications(
+                    withBundleIdentifier: InputChoice.integratedDomain).isEmpty {
+                    model.inputNotice = "注音已更新。下次登入會載入新版，不會中斷目前輸入。"
+                }
+            } catch {
+                model.inputNotice = error.localizedDescription
+                if !interactive { openIntegration() }
+            }
+        }
+    }
+
+    @objc private func showEngineSettings() {
+        guard !model.inputBusy, model.onboard else { return }
+        model.inputBusy = true
+        Task { @MainActor in
+            defer { model.inputBusy = false }
+            do {
+                let url = BundledInput.destination
+                _ = try await Task.detached(priority: .userInitiated) { try BundledInput.verify(url) }.value
+                if NSRunningApplication.runningApplications(withBundleIdentifier: InputChoice.integratedDomain)
+                    .contains(where: { $0.bundleURL?.standardizedFileURL == url.standardizedFileURL }) {
+                    DistributedNotificationCenter.default().postNotificationName(
+                        Notification.Name("com.jerming.KanaBopoA.engine.preferences"), object: nil,
+                        userInfo: nil, deliverImmediately: true)
+                } else {
+                    let config = NSWorkspace.OpenConfiguration()
+                    config.arguments = ["--preferences"]
+                    _ = try await NSWorkspace.shared.openApplication(at: url, configuration: config)
+                }
+            } catch {
+                model.inputNotice = error.localizedDescription
+                openIntegration()
+            }
+        }
+    }
+
     private lazy var updater = AppUpdater(model: model)
     @objc func checkForUpdates() {
+        guard !model.inputBusy else { return }
         Task { @MainActor in await updater.check() }
     }
     @objc func openPreferences() {

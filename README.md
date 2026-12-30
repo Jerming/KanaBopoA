@@ -1,24 +1,33 @@
 # あㄅA 輸入切換
 
-打字時，在文字游標旁就能看見目前的輸入法。也可以在右上角保留浮窗，點一下切換輸入來源或小麥注音的繁簡輸出。
+1.4 內建「あㄅA 注音」，採用小麥注音 3.1.1 核心。一份安裝檔即可使用注音、切換繁簡，並在文字游標旁或浮窗查看目前的輸入法。
 
 <p align="center">
   <img src="Artwork/badge.png" width="104" alt="あㄅA 輸入切換浮窗，左側顯示輸入來源，右側顯示小麥注音的繁簡狀態">
 </p>
 
-**KanaBopoA** shows the current input source beside the text cursor or in a floating badge on Apple Silicon Macs running macOS 27 or later. Switch with a click or an Fn shortcut. Optional McBopomofo integration lets you choose Traditional or Simplified Chinese output.
+**KanaBopoA** shows the current input source beside the text cursor or in a floating badge on Apple Silicon Macs running macOS 27 or later. Switch with a click or an Fn shortcut. The bundled input method uses the McBopomofo 3.1.1 engine for Traditional and Simplified Chinese output.
 
 [使用說明](https://jerming.github.io/KanaBopoA/) · [隱私政策](https://jerming.github.io/KanaBopoA/privacy.html) · [問題與建議](https://github.com/Jerming/KanaBopoA/issues)
 
 ## 安裝與更新
 
-1. 在執行 macOS 27 以上版本的 Apple Silicon Mac 上，下載 [KanaBopoA-1.3.2-Notarized.dmg](https://github.com/Jerming/KanaBopoA/releases/download/v1.3.2/KanaBopoA-1.3.2-Notarized.dmg)。
+1. 在執行 macOS 27 以上版本的 Apple Silicon（arm64）Mac 上，下載 [KanaBopoA-1.4-Notarized.dmg](https://github.com/Jerming/KanaBopoA/releases/download/v1.4/KanaBopoA-1.4-Notarized.dmg)。
 2. 打開 DMG，把「あㄅA 輸入切換」拖到「應用程式」資料夾。退出磁碟映像檔，從「應用程式」啟動。
-3. 到 macOS「系統設定 → 鍵盤」加入常用的輸入來源。
+3. 在「設定 → 注音與繁簡」按 **「啟用內建注音」**。如果只想使用浮窗和快捷鍵，可以略過。英文、日文請用 macOS「系統設定 → 鍵盤」加入。
 
 Intel Mac 或 macOS 26 及更早版本請保留 [1.3.1](https://github.com/Jerming/KanaBopoA/releases/tag/v1.3.1)。舊版檢查更新時仍可能列出不相容的新版。
 
-**手動檢查更新**時，點選單列的「あ ㄅ A」圖示，或用滑鼠右鍵點浮窗，選「檢查更新…」。App 這時才會向 GitHub 查詢正式版。確認更新後，App 會下載 DMG、核對檔案大小和 SHA-256，並驗證簽章與 Apple 公證。驗證通過後會自動取代原本的 App 並重新啟動。若公證版 DMG 還沒上傳，請稍後再檢查。
+**手動檢查更新**時，點選單列的「あ ㄅ A」圖示，或用滑鼠右鍵點浮窗，選「檢查更新…」。主程式這時才會向 GitHub 查詢正式版。確認更新後，App 會下載 DMG、核對檔案大小和 SHA-256，並驗證簽章與 Apple 公證。驗證通過後會自動取代原本的 App 並重新啟動。若公證版 DMG 還沒上傳，請稍後再檢查。
+
+已安裝的內建注音會隨主程式更新。若舊引擎仍在執行，下次登入時會載入新版。原版小麥仍可依原來的方式更新。
+
+## 啟用內建注音
+
+- 主程式會把輸入法元件裝到 `~/Library/Input Methods/KanaBopoAIME.app`，並嘗試啟用一般注音。若系統未加入，請到「系統設定 → 鍵盤 → 輸入方式」加入「あㄅA 注音」，再確認「注音與繁簡」的「繁簡切換」已開啟。
+- 若有安裝原版小麥，首次安裝內建注音時會複製常用設定和預設位置（`~/Library/Application Support/McBopomofo/`）的個人詞庫，包括排除詞和替換詞。保留原檔，不覆蓋內建注音已有的資料。自訂詞庫位置與新增詞彙時執行的腳本不會匯入。
+- 內建注音的預設個人詞庫在 `~/Library/Application Support/KanaBopoA/Engine/`。兩邊的設定和詞庫各自保存，之後不會自動同步。可在「注音與繁簡 → 進階設定…」調整鍵盤排列、候選字與詞庫。
+- 兩者都啟用時，浮窗循環只保留一個注音項目，Fn + 3、Fn + 4 和浮窗繁簡鍵優先切到內建注音。仍可在輸入來源選單選回原版小麥。
 
 ## 在文字游標旁顯示輸入法
 
@@ -37,7 +46,7 @@ Intel Mac 或 macOS 26 及更早版本請保留 [1.3.1](https://github.com/Jermi
 浮窗左側會顯示目前的來源，例如英文 **A**、日文 **あ** 或小麥注音 **ㄅ**。
 
 - **左鍵點左側**會依序切換輸入來源。想直接從選單挑選，可到「設定 → 切換與啟動」關閉「點左側循環切換」。
-- **左鍵點右側**會切到小麥注音並切換繁簡。若顯示「⋯」，點一下就能開啟整合設定。
+- **左鍵點右側**會切到注音並切換繁簡。若功能尚未啟用，點一下可開啟設定。
 - **拖曳中間的六個小點**可移動浮窗。用滑鼠右鍵點浮窗即可鎖定位置、移回右上角或開啟設定。
 
 ## 用快捷鍵直接選擇
@@ -48,16 +57,12 @@ Intel Mac 或 macOS 26 及更早版本請保留 [1.3.1](https://github.com/Jermi
 | --- | --- |
 | Fn + 1 | 英文 |
 | Fn + 2 | 日文 |
-| Fn + 3 | 小麥注音，繁體輸出 |
-| Fn + 4 | 小麥注音，簡體輸出 |
+| Fn + 3 | 注音，繁體輸出 |
+| Fn + 4 | 注音，簡體輸出 |
 
 快捷鍵只會在對應來源可用時啟用。到「設定 → 切換與啟動」可查看哪些組合可用、關閉 Fn 數字快捷鍵，或自訂循環切換鍵。若按鍵無反應，請確認其他 App 是否已占用同一組合。
 
-### 選用小麥繁簡
-
-安裝並啟用小麥注音後，在「設定 → 小麥與隱私」開啟「小麥繁簡」。等浮窗顯示「繁」或「简」，就可以點擊右側或使用 Fn + 3、Fn + 4。若一直顯示「⋯」，請先在小麥注音的選單手動切換一次繁簡，讓輸入法儲存設定。
-
-這項整合依小麥注音 3.1.1 設計，其他版本的相容性可能不同。沒有安裝小麥注音也能使用浮窗、切換其他輸入來源。
+首次使用且沒有匯入過設定時，內建注音預設輸出繁體。按 Fn + 4 後，選字仍顯示「國」，送出時才轉成「国」。可在進階設定改變轉換時機。若只啟用原版小麥且浮窗一直顯示「⋯」，請先在原版小麥選單手動切換一次繁簡。
 
 ## 從原始碼建置
 
@@ -68,7 +73,7 @@ Intel Mac 或 macOS 26 及更早版本請保留 [1.3.1](https://github.com/Jermi
 open ".build/Build/Products/Release/あㄅA 輸入切換.app"
 ```
 
-`build.sh` 使用本機臨時簽章，無須指定開發團隊。也可在 Xcode 開啟 `KanaBopoA.xcodeproj`，選擇 `KanaBopoA` scheme 執行。
+`build.sh` 會取得並核對固定版本的上游程式碼、套用修補、建置輸入法和主程式。首次建置需要網路。開發用的臨時簽章與正式發行簽章不同。單獨建置主程式的 Xcode 專案不會包含輸入法。詳見[引擎建置與測試](Engine/README.md)。
 
 ### 測試
 
@@ -81,12 +86,10 @@ open ".build/Build/Products/Release/あㄅA 輸入切換.app"
 
 ## 隱私與問題回報
 
-App 在本機處理輸入法狀態和游標定位。「文字游標提示」透過 macOS 輔助使用功能取得焦點、欄位類型、字元數、選取範圍和畫面座標，也會在需要時比對滑鼠點擊位置、指標形狀及前景 App 的視窗位置和大小。不截圖，不讀取或記錄文字內容。手動檢查與下載更新時會連線到 GitHub，不會傳送輸入內容、游標位置或偏好設定。
-
-「小麥繁簡」是選用功能。啟用後，App 會定期讀取小麥注音的 `ChineseConversionEnabled` 設定，只有你點擊繁簡按鈕或按下 Fn + 3、Fn + 4 時才會寫入。關閉整合後即停止讀寫，保留小麥注音最後的設定。
+內建注音在本機處理按鍵、組字和選字。游標提示只使用定位所需資訊，不截圖或讀取文字內容。主動查詢網路字典時，選取的詞會送到該網站。選用的新增詞彙腳本可存取新詞，請只使用可信任的腳本。詳見[隱私政策](docs/privacy.html)。
 
 歡迎先搜尋 [GitHub Issues](https://github.com/Jerming/KanaBopoA/issues)，或[回報問題、提出功能建議](https://github.com/Jerming/KanaBopoA/issues/new/choose)。**所有回報都會公開**，請用虛構範例描述操作，避免貼出個人資料、私人文字或其他敏感內容。
 
 ## 授權
 
-本專案採用 [MIT 授權](./LICENSE)。
+主程式採用 [MIT 授權](./LICENSE)。內建注音衍生自 [小麥注音 3.1.1](https://github.com/openvanilla/McBopomofo/tree/3.1.1)，保留[上游 MIT 授權](Engine/Notices/McBopomofo.txt)及[第三方授權與致謝](Engine/Notices/)。

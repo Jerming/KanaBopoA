@@ -5,12 +5,14 @@ import Foundation
 enum UpdatePackage {
     private static let name = "あㄅA 輸入切換"
     private static let bundleID = "local.jerming.TypeSwitchMini"
-    private static let requirement = """
+    private static func requirement(_ bundleID: String) -> String {
+        """
         anchor apple generic and identifier "\(bundleID)" and
         certificate 1[field.1.2.840.113635.100.6.2.6] exists and
         certificate leaf[field.1.2.840.113635.100.6.1.13] exists and
         certificate leaf[subject.OU] = "ATWQ6C83AD"
         """
+    }
     private static let fm = FileManager.default
     private static let diskTool = "/usr/bin/hdiutil"
 
@@ -70,8 +72,24 @@ enum UpdatePackage {
         guard !version.isEmpty, info["CFBundleShortVersionString"] as? String == version else {
             throw Failure("更新程式的版本和預期版本 \(version) 不符。")
         }
+        if let release = MiniVersion(version), release >= MiniVersion("1.4")! {
+            let resource = contents.appendingPathComponent("Resources/KanaBopoA-IME.zip")
+            guard kind(resource) == .typeRegular,
+                  let size = try? resource.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                  size > 0 else { throw Failure("更新檔缺少內建注音元件，已保留原版。") }
+        }
+        try verifyCode(app, identifier: bundleID, executable: executable, info: info)
+    }
+
+    static func verifyCode(_ app: URL, identifier: String, executable: URL, info: [String: Any]) throws {
+        #if LOCAL_ENGINE_BUILD
+        if identifier == InputChoice.integratedDomain {
+            try run("/usr/bin/codesign", ["--verify", "--strict", "--deep", app.path], failure: "本機開發引擎簽章無效。")
+            return
+        }
+        #endif
         try run("/usr/bin/codesign", ["--verify", "--strict", "--deep", "--all-architectures",
-                                      "-R=" + requirement, app.path],
+                                      "-R=" + requirement(identifier), app.path],
                 failure: "更新程式的簽章無效，或簽署者不符。")
         let system = ProcessInfo.processInfo.operatingSystemVersion
         guard let minimum = info["LSMinimumSystemVersion"] as? String,
@@ -90,11 +108,11 @@ enum UpdatePackage {
         }
     }
 
-    private static func kind(_ url: URL) -> FileAttributeType? {
+    static func kind(_ url: URL) -> FileAttributeType? {
         try? fm.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType
     }
 
-    private static func checkContents(_ app: URL) throws {
+    static func checkContents(_ app: URL) throws {
         let invalid = Failure("更新程式含有連結、無法讀取或超出 App 範圍的檔案。")
         let prefix = app.standardizedFileURL.path + "/"
         var failed = false
@@ -112,7 +130,7 @@ enum UpdatePackage {
         if failed { throw invalid }
     }
 
-    private static func privateDirectory(in parent: URL) throws -> URL {
+    static func privateDirectory(in parent: URL) throws -> URL {
         let path = parent.appendingPathComponent(".update-" + UUID().uuidString, isDirectory: true)
         guard mkdir(path.path, 0o700) == 0 else { throw Failure("無法建立更新所需的暫存資料夾。") }
         return path
@@ -136,7 +154,7 @@ enum UpdatePackage {
     }
 
     @discardableResult
-    private static func run(_ executable: String, _ arguments: [String],
+    static func run(_ executable: String, _ arguments: [String],
                             failure: String, report: Bool = false) throws -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)

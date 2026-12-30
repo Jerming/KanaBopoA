@@ -25,7 +25,11 @@ struct BadgeInfo: Equatable {
         letter = isBopomofo ? "ㄅ" : glyph == "英" ? "A" : (glyph == "日" ? "あ" : glyph)
         name = choice?.name ?? "尚無輸入來源"
         if isBopomofo {
-            name = choice?.id.contains("PlainBopomofo") == true ? "傳統注音" : "小麥注音"
+            if choice?.isIntegrated == true {
+                name = choice?.isPlain == true ? "あㄅA 傳統注音" : BundledInput.engineName
+            } else {
+                name = choice?.isPlain == true ? "傳統注音" : "小麥注音"
+            }
         } else if letter == "A" {
             name = "英文"
         } else if letter == "あ" {
@@ -100,6 +104,12 @@ final class AppModel: ObservableObject {
     @Published var settingsPage = 3
     @Published var caretTrusted = false
     @Published var updateStatus: String?
+    @Published var inputBusy = false
+    @Published var inputNotice: String?
+    @Published private(set) var onboard = false
+    @Published var includesInput = BundledInput.available
+    var onInstallInput: (() -> Void)?
+    var onEngineSettings: (() -> Void)?
     var onUpdate: (() -> Void)?
     var onCaretAccess: (() -> Void)?
     var onDirectSelection: (() -> Void)?
@@ -145,6 +155,10 @@ final class AppModel: ObservableObject {
         hotKey.set(nil)
     }
     func updateInfo() {
+        if onboard != engine.hasIntegrated {
+            onboard = engine.hasIntegrated
+            if onboard { inputNotice = nil }
+        }
         let present = engine.sources.contains { $0.isMcBopomofo }
         if hasMc != present { hasMc = present }
         let state = BadgeInfo(engine.current, engine.simplified)
@@ -192,7 +206,7 @@ final class AppModel: ObservableObject {
         return true
     }
     func next() {
-        guard engine.sources.count > 1 else {
+        guard engine.cyclingSources.count > 1 else {
             onFlash?("只有一個輸入來源")
             return
         }
@@ -206,15 +220,16 @@ final class AppModel: ObservableObject {
         var keys = Set<Int>()
         if engine.sources.contains(where: { $0.symbol == "英" }) { keys.insert(1) }
         if engine.sources.contains(where: { $0.symbol == "日" }) { keys.insert(2) }
-        if engine.canUseConversion && engine.simplified != nil { keys.formUnion([3, 4]) }
+        if engine.canDirectConversion { keys.formUnion([3, 4]) }
         return keys
     }
 
     var integrationStatus: String {
-        if !hasMc { return "尚未啟用小麥注音" }
+        if !hasMc { return "尚未啟用注音" }
         if !prefs.mcIntegration { return "小麥繁簡未開啟" }
         if info.simplified == nil { return "尚未讀到小麥設定" }
-        return "小麥注音輸出  ·  " + info.modeName
+        let native = engine.isMcBopomofo ? engine.current?.isIntegrated == true : onboard
+        return (native ? "內建注音輸出" : "小麥注音輸出") + "  ·  " + info.modeName
     }
 
     var shortcutSummary: String {
@@ -267,7 +282,7 @@ final class AppModel: ObservableObject {
     }
 
     func toggleConversion() {
-        guard engine.canUseConversion, info.simplified != nil else {
+        guard engine.canDirectConversion else {
             onIntegrationSettings?()
             return
         }

@@ -1,18 +1,18 @@
 name: 回報問題
-description: 回報游標提示、浮窗、快捷鍵、輸入來源、繁簡切換或更新的異常。
+description: 回報內建注音、游標提示、浮窗、快捷鍵、輸入來源、繁簡切換或更新的異常。
 title: "[問題] "
 body:
   - type: markdown
     attributes:
       value: |
         請先查看[使用說明](https://jerming.github.io/KanaBopoA/)和[已回報的問題](https://github.com/Jerming/KanaBopoA/issues)。
-        **這份回報會公開。** 請使用虛構範例，避免貼出個人資料、私人文字、檔案路徑或其他敏感內容。
+        **這份回報會公開。** 請使用虛構範例，避免貼出個人資料、私人文字、個人詞庫、檔案路徑或其他敏感內容。
   - type: input
     id: versions
     attributes:
       label: 使用環境
-      description: 請填寫 macOS 與「あㄅA 輸入切換」的版本。若問題涉及游標提示，請提供發生問題的 App 名稱。若涉及小麥注音，請提供小麥注音版本。
-      placeholder: 例如 macOS 27.0、あㄅA 1.3.2、文字編輯、小麥注音 3.1.1
+      description: 請填寫 macOS 與「あㄅA 輸入切換」的版本。若問題涉及游標提示，請提供發生問題的 App 名稱。請註明使用內建注音或原版小麥，以及兩者是否同時啟用。
+      placeholder: 例如 macOS 27.0、あㄅA 1.4、文字編輯、內建注音
     validations:
       required: true
   - type: textarea
@@ -22,7 +22,7 @@ body:
       description: 請說明操作前的輸入來源、用滑鼠點了哪裡或按了哪些鍵。
       placeholder: |
         1. 目前使用英文輸入來源。
-        2. 開啟「小麥繁簡」。
+        2. 在「注音與繁簡」開啟「繁簡切換」。
         3. 用滑鼠左鍵點浮窗右側的「繁」。
     validations:
       required: true

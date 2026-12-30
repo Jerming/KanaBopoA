@@ -60,6 +60,7 @@ precondition(!Preferences(storage).mcIntegration)
 storage.set(false, forKey: "tray")
 storage.set(true, forKey: "mcIntegration")
 let model = AppModel(storage: storage, engine: mock)
+model.includesInput = true
 let controller = AppDelegate()
 let display = NSScreen.screens[0]
 let fieldCenter = CGPoint(x: display.visibleFrame.midX, y: display.visibleFrame.midY)

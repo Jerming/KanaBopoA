@@ -1,0 +1,3 @@
+# Keep upstream patch context and license text byte-for-byte.
+Engine/*.patch -text -whitespace
+Engine/Notices/*.txt -text -whitespace

@@ -161,3 +161,135 @@ directEngine.stop()
 print(
     "PASS • 24 starting states, repeated Fn+1…4, rapid conversion toggles, stale and unknown modes, refused selection"
 )
+
+// Integrated and standalone McBopomofo can both be registered in macOS.
+// Exercise all routing with memory-only backends, never live TIS sources.
+func testIntegratedRouting() {
+    let domain = InputChoice.integratedDomain
+    let ime = InputChoice(id: domain + ".KanaBopoA.Bopomofo", name: "あㄅA 注音", symbol: "注",
+                          bundleID: domain, modeID: domain + ".Bopomofo")
+    let plain = InputChoice(id: domain + ".PlainBopomofo", name: "傳統注音", symbol: "注")
+    let oldPlain = InputChoice(id: InputChoice.mcDomain + ".PlainBopomofo", name: "傳統注音", symbol: "注")
+    let unrelated = InputChoice(id: domain + "Extra.Bopomofo", name: "Other", symbol: "注")
+    let foreign = InputChoice(id: ime.id, name: "Other", symbol: "注", bundleID: "example.unrelated")
+    precondition(ime.isMcBopomofo && ime.isIntegrated && !ime.isPlain)
+    precondition(plain.isIntegrated && plain.isPlain && oldPlain.isPlain && !oldPlain.isIntegrated)
+    precondition(InputChoice.symbol(for: ime.id) == "注" && InputChoice.symbol(for: plain.id) == "注")
+    precondition(!unrelated.isMcBopomofo && !foreign.isMcBopomofo && !mc.isIntegrated)
+
+    var list = [us, mc, oldPlain, ja, plain, ime]
+    var selected = us.id
+    let lock = NSLock()
+    var legacy: Bool? = true
+    var integrated: Bool = false
+    var legacyWrites = 0, integratedWrites = 0
+    var refuse = false
+    var engineBackend = InputEngine.Backend(
+        enabledSources: { list }, currentID: { selected },
+        select: { new in
+            if refuse { return false }
+            selected = new
+            return true
+        }, readSimplified: { lock.withLock { legacy } },
+        setSimplified: { new in
+            legacyWrites += 1
+            lock.withLock { legacy = new }
+            return true
+        }, integrated: .init(
+            read: { lock.withLock { integrated } },
+            write: { new in
+                integratedWrites += 1
+                lock.withLock { integrated = new }
+                return true
+            }))
+    let engine = InputEngine(backend: engineBackend)
+    engine.enableConversion(true)
+    engine.start()
+    precondition(engine.hasIntegrated && engine.canDirectConversion && engine.sources == list)
+    precondition(engine.conversionTarget == ime && engine.cyclingSources == [us, ime, ja])
+    precondition(runUntil { engine.simplified == false })
+    precondition(engine.next() && selected == ime.id)
+    precondition(engine.next() && selected == ja.id)
+    precondition(engine.next() && selected == us.id)
+    precondition(engine.select(mc.id) && runUntil { engine.simplified == true })
+    precondition(engine.next() && selected == ja.id && runUntil { engine.simplified == false })
+    precondition(engine.select(mc.id) && runUntil { engine.simplified == true })
+    // Toggle in the legacy source inverts the visible mode and writes only
+    // the integrated one, even when it already has the requested state.
+    precondition(engine.toggleConversion() == .ok && selected == ime.id)
+    precondition(runUntil { engine.simplified == false } && integratedWrites == 1 && legacyWrites == 0)
+    for src in list {
+        selected = src.id
+        engine.refresh()
+        for key in [4, 4, 3, 3] {
+            precondition(engine.direct(key) == .ok && selected == ime.id)
+            precondition(lock.withLock { integrated == (key == 4) && legacy == true })
+        }
+    }
+    lock.withLock { legacy = nil }
+    selected = mc.id
+    engine.refresh()
+    precondition(engine.simplified == nil && engine.canDirectConversion)
+    precondition(engine.toggleConversion() == .ok && selected == ime.id && lock.withLock { integrated })
+    precondition(legacyWrites == 0)
+    refuse = true
+    selected = mc.id
+    let before = integratedWrites
+    precondition(engine.direct(3) == .refused && integratedWrites == before && legacyWrites == 0)
+    refuse = false
+    // Preferences follow changes to the enabled list while English is active.
+    lock.withLock { legacy = false }
+    selected = us.id
+    list = [us, ja, mc, plain]
+    engine.refresh()
+    precondition(engine.conversionTarget == plain && runUntil { engine.simplified == true })
+    list = [us, ja, mc]
+    engine.refresh()
+    precondition(!engine.hasIntegrated && engine.conversionTarget == mc)
+    precondition(runUntil { engine.simplified == false })
+    precondition(engine.direct(4) == .ok && selected == mc.id && legacyWrites == 1)
+    lock.withLock { integrated = false }
+    list = [ime, us, ja, mc]
+    selected = ja.id
+    engine.refresh()
+    precondition(engine.cyclingSources == [ime, us, ja] && runUntil { engine.simplified == false })
+    list = [us, ja, unrelated]
+    engine.refresh()
+    precondition(!engine.canDirectConversion && engine.simplified == nil && engine.direct(3) == .unavailable)
+    engine.stop()
+
+    // A reply from the old engine must not repaint the new engine's badge.
+    let started = DispatchSemaphore(value: 0)
+    let release = DispatchSemaphore(value: 0)
+    var delayed = engineBackend
+    delayed.readSimplified = {
+        started.signal()
+        guard release.wait(timeout: .now() + 2) == .success else { return nil }
+        return true
+    }
+    list = [mc, ime]
+    selected = mc.id
+    let slow = InputEngine(backend: delayed)
+    slow.onChange = { [weak slow] in
+        if slow?.current == ime { precondition(slow?.simplified != true) }
+    }
+    slow.enableConversion(true)
+    slow.start()
+    precondition(started.wait(timeout: .now() + 2) == .success)
+    precondition(slow.select(ime.id))
+    release.signal()
+    precondition(runUntil { slow.simplified == false })
+    slow.stop()
+
+    // A missing integrated backend must never fall through to the old domain.
+    list = [mc, ime]
+    engineBackend.integrated = nil
+    let offline = InputEngine(backend: engineBackend)
+    offline.enableConversion(true)
+    offline.start()
+    precondition(!offline.canDirectConversion && offline.direct(4) == .modeUnavailable)
+    precondition(offline.simplified == nil && legacyWrites == 1)
+    offline.stop()
+}
+testIntegratedRouting()
+print("PASS • integrated selection, domain isolation, coexistence, manual legacy choice and enable/disable")

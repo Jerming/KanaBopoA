@@ -125,8 +125,8 @@ struct SettingsView: View {
             }
             Spacer()
             Button(model.updateStatus ?? "檢查更新…") {model.onUpdate?()}
-                .controlSize(.small).disabled(model.updateStatus != nil)
-            Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3.2").font(
+                .controlSize(.small).disabled(model.updateStatus != nil || model.inputBusy)
+            Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.4").font(
                 .system(size: 11, weight: .semibold, design: .rounded)
             ).padding(.vertical, 4).padding(
                 .horizontal, 9
@@ -323,50 +323,62 @@ struct SettingsView: View {
             }
             Text(
                 model.keyNotice
-                    ?? (model.keyAvailable(3) ? "Fn + 3、Fn + 4 會直接切到小麥注音，並指定繁體或簡體。" : "灰色按鍵尚未啟用。可在「小麥與隱私」設定繁簡切換。")
+                    ?? (model.keyAvailable(3) ? "Fn + 3、Fn + 4 會直接切到注音，並指定繁體或簡體。" : "灰色按鍵尚未啟用。可在「注音與繁簡」設定繁簡切換。")
             )
             .font(.system(size: 12)).foregroundStyle(model.keyNotice == nil ? Color.secondary : Color.orange)
             .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 3)
         }
     }
+    private var inputCaption: String {
+        if model.inputBusy { return "正在驗證注音元件…" }
+        if model.onboard { return "小麥注音 3.1.1 核心 · 已啟用" }
+        if model.storage.string(forKey: BundledInput.installedBuildKey) != nil {
+            return "已安裝。可重新啟用輸入來源。"
+        }
+        return "首次啟用會複製小麥的常用設定和預設位置的個人詞庫，保留原檔。"
+    }
+
     private var integration: some View {
-        VStack(alignment: .leading, spacing: 13) {
+        VStack(alignment: .leading, spacing: 12) {
             tile {
-                row("character.bubble", "小麥繁簡", caption: "允許讀取、切換小麥注音的繁簡設定。") {
-                    Toggle("小麥繁簡", isOn: Binding(get: { model.prefs.mcIntegration }, set: model.setIntegration))
-                        .labelsHidden()
-                        .disabled(!model.hasMc && !model.prefs.mcIntegration)
+                if model.includesInput {
+                    row("keyboard", "あㄅA 注音", caption: inputCaption) {
+                        if model.inputBusy {
+                            ProgressView().controlSize(.small)
+                        } else if model.onboard {
+                            Button("進階設定…") { model.onEngineSettings?() }.controlSize(.small)
+                        } else {
+                            Button("啟用內建注音") { model.onInstallInput?() }
+                                .buttonStyle(.borderedProminent).controlSize(.small)
+                                .disabled(model.updateStatus != nil)
+                        }
+                    }.padding(.vertical, 5)
+                    rule
                 }
-                rule
-                Text(
-                    !model.hasMc
-                        ? "目前沒有小麥注音來源。你仍可在浮窗查看和切換其他輸入法。"
-                        : model.prefs.mcIntegration && model.info.simplified == nil
-                            ? "尚未讀到繁簡設定。請先在小麥注音的選單切換一次繁簡，再回來查看。"
-                            : "開啟後，右側會顯示「繁」或「简」。點一下即可切換，Fn + 3 指定繁體，Fn + 4 指定簡體。"
-                )
-                .font(.system(size: 12)).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
+                row("character.bubble", "繁簡切換", caption: "點浮窗右側切換，Fn + 3 繁體、Fn + 4 簡體。") {
+                    Toggle("繁簡切換", isOn: Binding(get: { model.prefs.mcIntegration }, set: model.setIntegration))
+                        .labelsHidden().disabled(!model.hasMc && !model.prefs.mcIntegration)
+                }
+            }
+            if let notice = model.inputNotice {
+                Text(notice).font(.system(size: 12)).foregroundStyle(.orange).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+            } else if model.hasMc && model.prefs.mcIntegration && model.info.simplified == nil {
+                Text("尚未取得繁簡狀態。原版小麥可先在輸入法選單切換一次繁簡。")
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
             }
             tile {
                 VStack(alignment: .leading, spacing: 8) {
-                    Label("隱私政策", systemImage: "hand.raised").font(.system(size: 14, weight: .semibold))
-                    Text("游標定位在本機完成，不讀取輸入內容。檢查更新時會連線至 GitHub。")
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text("開啟後會定期讀取小麥的繁簡設定，點擊繁簡或按 Fn + 3、4 才會寫入。關閉後停止讀寫，保留小麥最後的狀態。")
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let policy = Bundle.main.url(
-                        forResource: "privacy", withExtension: "html", subdirectory: "docs")
-                    {
+                    Label("隱私與更新", systemImage: "hand.raised").font(.system(size: 14, weight: .semibold))
+                    Text("注音組字、選字和詞庫都在 Mac 上處理。開啟繁簡切換後，浮窗會同步注音的繁簡設定。")
+                    Text("檢查更新時會連線至 GitHub。內建注音會隨主程式更新。")
+                    if let policy = Bundle.main.url(forResource: "privacy", withExtension: "html", subdirectory: "docs") {
                         Button("閱讀完整隱私政策") { NSWorkspace.shared.open(policy) }.buttonStyle(.link)
                     }
-                }.font(.system(size: 12)).lineSpacing(2)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(15)
+                }.font(.system(size: 12)).lineSpacing(1.5)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(14)
             }
-            Text("依小麥注音 3.1.1 設計，其他版本的相容性可能有所不同。")
-                .font(.system(size: 12)).foregroundStyle(.secondary).padding(.horizontal, 3)
         }
     }
     var body: some View {
@@ -377,7 +389,7 @@ struct SettingsView: View {
                 Text("顯示方式").tag(3)
                 Text("浮窗外觀").tag(0)
                 Text("切換與啟動").tag(1)
-                Text("小麥與隱私").tag(2)
+                Text("注音與繁簡").tag(2)
             }.labelsHidden().pickerStyle(.segmented).frame(width: 426).padding(.vertical, 1)
             if model.settingsPage == 3 {
                 display

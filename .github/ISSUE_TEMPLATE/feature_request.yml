@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         歡迎先搜尋[現有建議](https://github.com/Jerming/KanaBopoA/issues)。
-        **這份建議會公開。** 請使用虛構範例，避免貼出個人資料、私人文字或其他敏感內容。
+        **這份建議會公開。** 請使用虛構範例，避免貼出個人資料、私人文字、個人詞庫或其他敏感內容。
   - type: textarea
     id: context
     attributes:
