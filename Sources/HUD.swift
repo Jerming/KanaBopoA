@@ -10,7 +10,19 @@ extension NSColor {
 }
 
 enum KeyArt {
-    static let canvas = NSSize(width: 104, height: 46)
+    // Reserve the overhang even when Caps Lock is off. Hit regions and
+    // saved positions are relative to the original button, not the canvas.
+    static let button = CGSize(width: 104, height: 46)
+    static let canvas = size(scale: 1)
+    static func size(scale: CGFloat) -> CGSize {
+        CGSize(width: (button.width * scale).rounded() + (4 * scale).rounded(),
+               height: (button.height * scale).rounded() + (8 * scale).rounded())
+    }
+    static func body(in size: CGSize) -> CGRect {
+        let left = (4 * size.width / canvas.width).rounded()
+        let top = (8 * size.height / canvas.height).rounded()
+        return CGRect(x: left, y: 0, width: size.width - left, height: size.height - top)
+    }
     static func tone(_ symbol: String) -> (Int, Int) {
         switch symbol {
         case "あ": return (0xAAFAEA, 0x54DFD2)
@@ -43,13 +55,20 @@ enum KeyArt {
         let outline = NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius)
         NSGradient(starting: first, ending: last)?.draw(in: outline, angle: -90)
     }
-    static func capsLight(at center: CGPoint) {
-        NSColor(rgb: 0x00DF00).setFill()
-        NSBezierPath(ovalIn: CGRect(x: center.x - 2, y: center.y - 2, width: 4, height: 4)).fill()
+    static func capsLight(at center: CGPoint, diameter: CGFloat) {
+        NSColor(rgb: 0x00F000).setFill()
+        NSBezierPath(ovalIn: CGRect(x: center.x - diameter / 2, y: center.y - diameter / 2,
+                                    width: diameter, height: diameter)).fill()
     }
     // Uses a constant layout for every source. No resizing when the glyph changes.
-    static func draw(_ value: BadgeInfo, dark: Bool, hover: Int = -1, pressed: Int = -1) {
-        let frame = CGRect(origin: .zero, size: canvas).insetBy(dx: 0.5, dy: 0.5)
+    static func draw(_ value: BadgeInfo, dark: Bool, hover: Int = -1, pressed: Int = -1,
+                     in rect: CGRect = body(in: canvas)) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        ctx.saveGState()
+        defer { ctx.restoreGState() }
+        ctx.translateBy(x: rect.minX, y: rect.minY)
+        ctx.scaleBy(x: rect.width / button.width, y: rect.height / button.height)
+        let frame = CGRect(origin: .zero, size: button).insetBy(dx: 0.5, dy: 0.5)
         let base = NSBezierPath(roundedRect: frame, xRadius: 15, yRadius: 15)
         rounded(frame, 15, NSColor(rgb: dark ? 0x293048 : 0xFFFFFF), NSColor(rgb: dark ? 0x161C2E : 0xEDF0FA))
         (dark ? NSColor.white.withAlphaComponent(0.22) : NSColor(rgb: 0x394267, alpha: 0.18)).setStroke()
@@ -67,7 +86,6 @@ enum KeyArt {
         drawText(
             value.letter, center: CGPoint(x: 24.5, y: 23), font: font(for: value.letter, size: size),
             color: NSColor(rgb: 0x17243B))
-        if value.capsLock { capsLight(at: CGPoint(x: tile.minX + 6, y: tile.maxY - 4.5)) }
         let ink = NSColor(rgb: dark ? 0xF4F5FF : 0x17243B)
         if hover == 1 || pressed == 1 {
             ink.withAlphaComponent(pressed == 1 ? 0.18 : 0.09).setFill()
@@ -83,6 +101,7 @@ enum KeyArt {
         drawText(
             value.conversion, center: CGPoint(x: 79, y: 23), font: font(for: value.conversion, size: 22),
             color: modeInk)
+        if value.capsLock { capsLight(at: CGPoint(x: 6, y: 44), diameter: 18) }
     }
     static func picture(_ value: BadgeInfo, dark: Bool) -> NSImage {
         NSImage(size: canvas, flipped: false) { _ in
@@ -105,7 +124,7 @@ enum Placement {
         )
     }
     static func region(_ point: CGPoint, _ size: CGSize) -> Int {
-        let x = point.x * 104 / max(size.width, 1)
+        let x = point.x * KeyArt.button.width / max(size.width, 1)
         return x < 46 ? 0 : (x > 58 ? 1 : 2)
     }
 }
@@ -179,20 +198,23 @@ final class BadgeView: NSView {
         super.viewDidChangeEffectiveAppearance()
         needsDisplay = true
     }
+    var bodyRect: CGRect { KeyArt.body(in: bounds.size) }
     override func draw(_ dirtyRect: NSRect) {
-        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
-        ctx.saveGState()
-        ctx.scaleBy(x: bounds.width / 104, y: bounds.height / 46)
         KeyArt.draw(
-            model.info, dark: model.prefs.theme.dark(in: effectiveAppearance), hover: hover, pressed: pressed)
-        ctx.restoreGState()
+            model.info, dark: model.prefs.theme.dark(in: effectiveAppearance), hover: hover,
+            pressed: pressed, in: bodyRect)
     }
     private func zone(_ e: NSEvent) -> Int {
-        Placement.region(convert(e.locationInWindow, from: nil), bounds.size)
+        let point = convert(e.locationInWindow, from: nil)
+        let body = bodyRect
+        guard body.contains(point) else { return -1 }
+        return Placement.region(CGPoint(x: point.x - body.minX, y: point.y - body.minY), body.size)
     }
     override func mouseMoved(with e: NSEvent) {
         hover = zone(e)
-        if hover == 2 {
+        if hover < 0 {
+            NSCursor.arrow.set()
+        } else if hover == 2 {
             if model.prefs.locked { NSCursor.arrow.set() } else { NSCursor.openHand.set() }
         } else {
             NSCursor.pointingHand.set()
@@ -203,8 +225,11 @@ final class BadgeView: NSView {
         hover = -1
         NSCursor.arrow.set()
     }
-    override func rightMouseDown(with e: NSEvent) { onMenu?(e) }
+    override func rightMouseDown(with e: NSEvent) {
+        if zone(e) >= 0 { onMenu?(e) }
+    }
     override func mouseDown(with e: NSEvent) {
+        guard zone(e) >= 0 else { return }
         if e.modifierFlags.contains(.control) {
             onMenu?(e)
             return
@@ -237,7 +262,7 @@ final class BadgeView: NSView {
             NSCursor.arrow.set()
             return
         }
-        guard zone(e) == old && bounds.contains(convert(e.locationInWindow, from: nil)) else { return }
+        guard zone(e) == old else { return }
         switch old {
         case 0 where model.prefs.clickSwitch: model.next()
         case 1: model.toggleConversion()
@@ -272,7 +297,7 @@ final class HUD {
     }
     private func savePosition() {
         let o = panel.frame.origin
-        model.storage.set([o.x, o.y], forKey: "origin")
+        model.storage.set([o.x + badge.bodyRect.minX, o.y], forKey: "origin")
     }
     func resetPosition() {
         model.storage.removeObject(forKey: "origin")
@@ -281,25 +306,27 @@ final class HUD {
         if model.prefs.showHUD { panel.orderFrontRegardless() }
     }
     func layout(force: Bool = false) {
-        let scale = model.prefs.scale
-        let size = NSSize(width: (104 * scale).rounded(), height: (46 * scale).rounded())
+        let size = KeyArt.size(scale: model.prefs.scale)
+        let body = KeyArt.body(in: size)
         panel.alphaValue = model.prefs.opacity
         if force || !initialized || panel.frame.size != size {
             var pos: CGPoint?
             if initialized {
-                pos = CGPoint(x: panel.frame.midX - size.width / 2, y: panel.frame.midY - size.height / 2)
+                pos = CGPoint(x: panel.frame.minX + badge.bodyRect.midX - body.midX,
+                              y: panel.frame.minY + badge.bodyRect.midY - body.midY)
             } else if let arr = model.storage.array(forKey: "origin") as? [Double], arr.count == 2 {
-                pos = CGPoint(x: arr[0], y: arr[1])
+                pos = CGPoint(x: arr[0] - body.minX, y: arr[1])
             }
             let home = pos.flatMap { p in
                 NSScreen.screens.first {
-                    $0.frame.contains(CGPoint(x: p.x + size.width / 2, y: p.y + size.height / 2))
+                    $0.frame.contains(CGPoint(x: p.x + body.midX, y: p.y + body.midY))
                 }
             }
             guard let screen = home ?? NSScreen.main ?? NSScreen.screens.first else { return }
             let area = screen.visibleFrame
-            let origin =
-                home == nil ? Placement.defaultPoint(size, area) : Placement.clamp(pos!, size: size, to: area)
+            let start = Placement.defaultPoint(body.size, area)
+            let fallback = CGPoint(x: start.x - body.minX, y: start.y)
+            let origin = Placement.clamp(home == nil ? fallback : (pos ?? fallback), size: size, to: area)
             panel.setFrame(NSRect(origin: origin, size: size), display: true)
             if initialized && !force { savePosition() }
             initialized = true
@@ -338,7 +365,7 @@ final class HUD {
         label.setFrameOrigin(NSPoint(x: 13, y: round((34 - label.frame.height) / 2)))
         box.addSubview(label)
         win.contentView = box
-        let f = panel.frame
+        let f = badge.bodyRect.offsetBy(dx: panel.frame.minX, dy: panel.frame.minY)
         let area = panel.screen?.visibleFrame ?? f
         let y = f.minY - 44 > area.minY ? f.minY - 42 : f.maxY + 8
         win.setFrameOrigin(Placement.clamp(CGPoint(x: f.midX - size.width / 2, y: y), size: size, to: area))

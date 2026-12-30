@@ -12,21 +12,22 @@ extension BadgeInfo {
 }
 
 enum CaretArt {
-    static let size = CGSize(width: 34, height: 30)
+    static let size = CGSize(width: 36, height: 35)
+    static let body = CGRect(x: 2, y: 0, width: 34, height: 30)
     static func image(_ glyph: String, capsLock: Bool = false) -> NSImage {
-        let image = NSImage(size: size, flipped: false) { bounds in
+        let image = NSImage(size: size, flipped: false) { _ in
             let colors: (Int, Int)
             switch glyph {
             case "繁", "ㄅ": colors = KeyArt.tone("ㄅ")
             case "简": colors = (0xAAE1FF, 0x6CB9FF)
             default: colors = KeyArt.tone(glyph)
             }
-            KeyArt.rounded(bounds.insetBy(dx: 0.5, dy: 0.5), 9, NSColor(rgb: 0x323B57), NSColor(rgb: 0x141C30))
-            KeyArt.rounded(bounds.insetBy(dx: 2, dy: 2), 7.5, NSColor(rgb: colors.0), NSColor(rgb: colors.1))
+            KeyArt.rounded(body.insetBy(dx: 0.5, dy: 0.5), 9, NSColor(rgb: 0x323B57), NSColor(rgb: 0x141C30))
+            KeyArt.rounded(body.insetBy(dx: 2, dy: 2), 7.5, NSColor(rgb: colors.0), NSColor(rgb: colors.1))
             KeyArt.drawText(
-                glyph, center: CGPoint(x: bounds.midX, y: bounds.midY),
+                glyph, center: CGPoint(x: body.midX, y: body.midY),
                 font: KeyArt.font(for: glyph, size: glyph.count > 1 ? 12 : 17), color: NSColor(rgb: 0x132038))
-            if capsLock { KeyArt.capsLight(at: CGPoint(x: 7, y: bounds.maxY - 4.5)) }
+            if capsLock { KeyArt.capsLight(at: CGPoint(x: 6.5, y: 28.5), diameter: 13) }
             return true
         }
         image.accessibilityDescription = capsLock ? glyph + "，Caps Lock 已開啟" : glyph
@@ -65,13 +66,15 @@ struct CaretAnchor {
         // Leave small composers and the system's input indicator unobstructed.
         // In large documents avoid covering the window controls above line one.
         let above = caret.maxY + 5
-        let below = caret.minY - size.height - 5
+        let below = caret.minY - CaretArt.body.height - 5
         let fieldTop = field.flatMap { $0.isEmpty ? nil : top - $0.minY } ?? screen.maxY
         let compact = field.map { $0.height <= 72 } ?? false
         let fitsAbove = above + size.height <= min(compact ? screen.maxY : fieldTop, screen.maxY - 4)
         let useAbove = fitsAbove || below < screen.minY + 4
         let gap: CGFloat = useAbove ? 8 : 24
-        let x = point.x + size.width + gap + 4 <= screen.maxX ? point.x + gap : point.x - size.width - gap
+        let body = CaretArt.body
+        let onRight = point.x + body.width + gap + 4 <= screen.maxX
+        let x = (onRight ? point.x + gap : point.x - body.width - gap) - body.minX
         let y = useAbove ? above : below
         return Placement.clamp(CGPoint(x: x, y: y), size: size, to: screen)
     }

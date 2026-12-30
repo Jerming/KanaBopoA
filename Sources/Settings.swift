@@ -126,7 +126,7 @@ struct SettingsView: View {
             Spacer()
             Button(model.updateStatus ?? "檢查更新…") {model.onUpdate?()}
                 .controlSize(.small).disabled(model.updateStatus != nil || model.inputBusy || model.awaitingConsent)
-            Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.4.5").font(
+            Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.4.6").font(
                 .system(size: 11, weight: .semibold, design: .rounded)
             ).padding(.vertical, 4).padding(
                 .horizontal, 9
@@ -147,7 +147,8 @@ struct SettingsView: View {
                 }
                 Spacer()
                 Image(nsImage: KeyArt.picture(model.info, dark: dark)).resizable().interpolation(.high)
-                    .frame(width: 104 * model.prefs.scale, height: 46 * model.prefs.scale)
+                    .frame(width: KeyArt.canvas.width * model.prefs.scale,
+                           height: KeyArt.canvas.height * model.prefs.scale)
                     .opacity(model.prefs.opacity).shadow(color: .black.opacity(0.22), radius: 8, y: 4)
                     .accessibilityLabel(model.info.accessibility)
             }.padding(.horizontal, 24)

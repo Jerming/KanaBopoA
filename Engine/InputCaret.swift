@@ -6,6 +6,13 @@ import InputMethodKit
 /// document-access APIs can return NSNotFound even when the caret is available.
 enum InputCaretGeometry {
     static let size = CGSize(width: 34, height: 30)
+    // Keep the panel's transparent margins even when Caps Lock is off.
+    static let artwork = CGRect(origin: CGPoint(x: 2, y: 0), size: size)
+    static let panelSize = CGSize(width: artwork.maxX, height: artwork.maxY + 5)
+
+    static func panelOrigin(_ origin: CGPoint) -> CGPoint {
+        CGPoint(x: origin.x - artwork.minX, y: origin.y - artwork.minY)
+    }
 
     static func position(
         cursorIndex: Int, screens: [(frame: CGRect, visible: CGRect)], read: (Int) -> CGRect?
@@ -23,14 +30,16 @@ enum InputCaretGeometry {
         let point = CGPoint(x: rect.minX, y: rect.midY)
         guard let display = screens.first(where: { $0.frame.contains(point) }) else { return nil }
         let area = display.frame.intersection(display.visible).insetBy(dx: 4, dy: 4)
-        guard !area.isNull, area.width > size.width, area.height > size.height else { return nil }
+        // Reserve six points above the artwork for the five-point overhang.
+        guard !area.isNull, area.width > size.width, area.height > size.height + 2 else { return nil }
+        let top = area.maxY - 2
         let above = rect.maxY + 5
         let below = rect.minY - size.height - 5
-        let useAbove = above + size.height <= area.maxY || below < area.minY
+        let useAbove = above + size.height <= top || below < area.minY
         let gap: CGFloat = useAbove ? 8 : 24
         let x = point.x + size.width + gap <= area.maxX ? point.x + gap : point.x - size.width - gap
         return CGPoint(x: min(max(x, area.minX), area.maxX - size.width).rounded(),
-                       y: min(max(useAbove ? above : below, area.minY), area.maxY - size.height).rounded())
+                       y: min(max(useAbove ? above : below, area.minY), top - size.height).rounded())
     }
 }
 
@@ -41,7 +50,7 @@ private final class InputCaretPanel: NSPanel {
     private var displayed: InputCaretBadge?
 
     init() {
-        super.init(contentRect: CGRect(origin: .zero, size: InputCaretGeometry.size),
+        super.init(contentRect: CGRect(origin: .zero, size: InputCaretGeometry.panelSize),
                    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isOpaque = false
         backgroundColor = .clear
@@ -68,7 +77,8 @@ private final class InputCaretPanel: NSPanel {
 
     func present(at origin: CGPoint) {
         updateBadge()
-        if frame.origin != origin { setFrameOrigin(origin) }
+        let position = InputCaretGeometry.panelOrigin(origin)
+        if frame.origin != position { setFrameOrigin(position) }
         if !isVisible { orderFrontRegardless() }
     }
 }
@@ -78,7 +88,8 @@ struct InputCaretBadge: Equatable {
     let capsLock: Bool
 
     func image() -> NSImage {
-        NSImage(size: InputCaretGeometry.size, flipped: false) { bounds in
+        NSImage(size: InputCaretGeometry.panelSize, flipped: false) { _ in
+            let bounds = InputCaretGeometry.artwork
             func color(_ rgb: Int) -> NSColor {
                 NSColor(srgbRed: CGFloat(rgb >> 16) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
                         blue: CGFloat(rgb & 255) / 255, alpha: 1)
@@ -101,8 +112,8 @@ struct InputCaretBadge: Equatable {
             CTLineDraw(line, context)
             context.restoreGState()
             if capsLock {
-                color(0x00DF00).setFill()
-                NSBezierPath(ovalIn: CGRect(x: 5, y: 23.5, width: 4, height: 4)).fill()
+                color(0x00F000).setFill()
+                NSBezierPath(ovalIn: CGRect(x: 0, y: bounds.maxY - 8, width: 13, height: 13)).fill()
             }
             return true
         }

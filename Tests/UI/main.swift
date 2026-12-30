@@ -146,10 +146,12 @@ choices.removeLast()
 controller.fill(menu)
 func click(_ x: CGFloat) {
     // Dispatch through AppKit so window targeting and hit testing are exercised too.
-    let point = NSPoint(x: x, y: hud.badge.bounds.midY)
+    let body = hud.badge.bodyRect
+    let local = NSPoint(x: body.minX + body.width * x / 104, y: body.midY)
+    let point = hud.badge.convert(local, to: nil)
     let panel = hud.panel
-    precondition(!panel.ignoresMouseEvents && panel.isVisible)
-    precondition(hud.badge.superview?.hitTest(point) === hud.badge)
+    precondition(!panel.ignoresMouseEvents && panel.isVisible && body.contains(local))
+    precondition(hud.badge.hitTest(hud.badge.convert(local, to: hud.badge.superview)) === hud.badge)
     for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
         let e = NSEvent.mouseEvent(
             with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -199,17 +201,16 @@ click(23)
 precondition(model.info.letter == "あ")
 capture("light", hud.badge)
 model.prefs.sizeIndex = 2
-precondition(hud.panel.frame.width == 129)
+precondition(abs(hud.badge.bodyRect.width - 129) < 0.5)
 model.prefs.opacity = 0.65
 precondition(abs(hud.panel.alphaValue - 0.65) < 0.01)
 model.prefs.locked = true
 let prior = model.info.simplified
 for size in [0, 1, 2] {
     model.prefs.sizeIndex = size
-    let right = hud.badge.bounds.width * 79 / 104
-    click(right)
+    click(79)
     precondition(model.info.letter == "ㄅ" && model.info.simplified != prior)
-    click(right)
+    click(79)
     precondition(model.info.simplified == prior)
 }
 let beforeDisable = conversionRequests
@@ -219,7 +220,7 @@ precondition(!model.keyAvailable(3) && !model.keyAvailable(4))
 precondition(model.info.simplified == nil && model.keyAvailable(1) && model.keyAvailable(2))
 var setup = false
 model.onIntegrationSettings = { setup = true }
-click(hud.badge.bounds.width * 79 / 104)
+click(79)
 precondition(setup && beforeDisable == conversionRequests)
 precondition(!Preferences(storage).mcIntegration)
 model.setIntegration(true)
@@ -311,7 +312,8 @@ func nativeGeometryTest() {
             eventually("Panel should follow insertion point at index \(index)") {
                 guard let panel = tracker.panel, panel.isVisible, tracker.displayedGlyph == model.info.caretGlyph
                 else { return false }
-                let box = panel.frame
+                guard area.contains(panel.frame) else { return false }
+                let box = CaretArt.body.offsetBy(dx: panel.frame.minX, dy: panel.frame.minY)
                 let above = abs(box.minY - expected.maxY - 5) < 1
                 let below = abs(expected.minY - box.maxY - 5) < 1
                 return (above || below) && abs(box.minX - expected.minX - (above ? 8 : 24)) < 1
@@ -560,38 +562,58 @@ let panel = caret.panel!
 precondition(!panel.canBecomeKey && !panel.canBecomeMain && panel.ignoresMouseEvents)
 // Short editors can have controls directly below the insertion point. Keep
 // the panel above the text unless the top edge leaves too little room.
-precondition(panel.frame.minY > fieldCenter.y + 10 && panel.frame.minX >= fieldCenter.x + 8)
+precondition(KeyArt.canvas == CGSize(width: 108, height: 54))
+precondition(CaretArt.size == CGSize(width: 36, height: 35))
+precondition(CaretArt.body == CGRect(x: 2, y: 0, width: 34, height: 30))
+let aboveBody = CaretArt.body.offsetBy(dx: panel.frame.minX, dy: panel.frame.minY)
+precondition(display.visibleFrame.contains(panel.frame) && panel.frame.contains(aboveBody))
+precondition(abs(aboveBody.minY - fieldCenter.y - 10 - 5) < 1 && abs(aboveBody.minX - fieldCenter.x - 8) < 1)
 let edgeScreen = CGRect(x: 0, y: 0, width: 1000, height: 700)
 let topLine = CaretAnchor(rect: CGRect(x: 100, y: 6, width: 0, height: 20),
                           field: CGRect(x: 96, y: 2, width: 240, height: 38))
 let below = topLine.origin(top: edgeScreen.maxY, screens: [edgeScreen])!
-precondition(below.y + CaretArt.size.height < edgeScreen.maxY - 26 && below.x >= 120)
+let belowBody = CaretArt.body.offsetBy(dx: below.x, dy: below.y)
+precondition(edgeScreen.contains(CGRect(origin: below, size: CaretArt.size)))
+precondition(abs(edgeScreen.maxY - 26 - belowBody.maxY - 5) < 1 && abs(belowBody.minX - 100 - 24) < 1)
 let multiline = CaretAnchor(rect: anchor.rect, field: anchor.field!.insetBy(dx: 0, dy: -120))
 let middle = multiline.origin(top: top, screens: [display.visibleFrame])!
-precondition(middle.y > fieldCenter.y + 10 && middle.x > fieldCenter.x)
+let middleBody = CaretArt.body.offsetBy(dx: middle.x, dy: middle.y)
+precondition(display.visibleFrame.contains(CGRect(origin: middle, size: CaretArt.size)))
+precondition(abs(middleBody.minY - fieldCenter.y - 10 - 5) < 1 && abs(middleBody.minX - fieldCenter.x - 8) < 1)
 
 // Measure the displayed views, so a stale NSImage with the same glyph cannot pass.
 // Bitmap rows count from the top. Convert each pixel back to the original art's
 // points to cover both Retina scales and the user's resized HUD.
-func checkDot(_ view: NSView, canvas: CGSize, center: CGPoint, enabled: Bool, label: String) {
+func checkDot(_ view: NSView, canvas: CGSize, center: CGPoint, diameter: CGFloat, enabled: Bool, label: String) {
     let image = bitmap(view)
     let sx = CGFloat(image.pixelsWide) / canvas.width
     let sy = CGFloat(image.pixelsHigh) / canvas.height
     var count: CGFloat = 0
     var sum = CGPoint.zero
-    for y in 0..<Int(ceil((center.y + 5) * sy)) {
-        for x in 0..<Int(ceil((center.x + 5) * sx)) {
+    let radius = diameter / 2
+    let expected = CGRect(x: center.x - radius, y: center.y - radius, width: diameter, height: diameter)
+    precondition(CGRect(origin: .zero, size: canvas).contains(expected))
+    var painted = CGRect.null
+    for y in 0..<Int(ceil((expected.maxY + 3) * sy)) {
+        for x in 0..<Int(ceil((expected.maxX + 3) * sx)) {
             guard let c = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
                 c.alphaComponent > 0.85, c.redComponent < 0.09, c.blueComponent < 0.09,
-                abs(c.greenComponent - 223.0 / 255) < 0.06 else { continue }
+                abs(c.greenComponent - 240.0 / 255) < 0.035 else { continue }
             count += 1
             sum.x += (CGFloat(x) + 0.5) / sx
             sum.y += (CGFloat(y) + 0.5) / sy
+            painted = painted.union(CGRect(x: CGFloat(x) / sx, y: CGFloat(y) / sy, width: 1 / sx, height: 1 / sy))
         }
     }
     if enabled {
-        // Allow antialiasing around the perimeter of a four-point circle.
-        precondition((5...16).contains(count / (sx * sy)), "\(label) missing or incorrectly sized Caps Lock dot")
+        // Check every edge, including the top and left where the dot extends past the body.
+        // Allow a fringe of partially covered pixels around the circle.
+        let area = CGFloat.pi * radius * radius
+        let edgeTolerance = max(1, 1 / min(sx, sy) + 0.3)
+        precondition((0.80...1.06).contains(count / (sx * sy * area)), "\(label) wrong Caps Lock dot area")
+        precondition(abs(painted.minX - expected.minX) <= edgeTolerance && abs(painted.minY - expected.minY) <= edgeTolerance
+                     && abs(painted.maxX - expected.maxX) <= edgeTolerance && abs(painted.maxY - expected.maxY) <= edgeTolerance,
+                     "\(label) clipped or incorrectly sized Caps Lock dot: \(painted)")
         precondition(abs(sum.x / count - center.x) < 0.8 && abs(sum.y / count - center.y) < 0.8,
                      "\(label) Caps Lock dot misplaced")
     } else {
@@ -601,7 +623,13 @@ func checkDot(_ view: NSView, canvas: CGSize, center: CGPoint, enabled: Bool, la
 
 func checkCapsLock(_ number: Int, _ glyph: String) {
     let hudFrame = hud.panel.frame
+    let hudBody = hud.badge.bodyRect
+    let sx = hud.badge.bounds.width / KeyArt.canvas.width
+    let sy = hud.badge.bounds.height / KeyArt.canvas.height
+    precondition(abs(hudBody.minX / sx - 4) < 1 && abs(hudBody.minY / sy) < 1)
+    precondition(abs(hudBody.width / sx - 104) < 1 && abs(hudBody.height / sy - 46) < 1)
     let caretFrame = panel.frame
+    let caretBody = CaretArt.body.offsetBy(dx: caretFrame.minX, dy: caretFrame.minY)
     let key = NSApp.keyWindow
     let main = NSApp.mainWindow
     let input = active
@@ -609,10 +637,15 @@ func checkCapsLock(_ number: Int, _ glyph: String) {
         precondition(model.info.capsLock == enabled && active == input)
         precondition(model.info.caretGlyph == glyph && caret.displayedGlyph == glyph)
         precondition(hud.panel.isVisible && hud.panel.frame == hudFrame && !hud.panel.isKeyWindow)
+        precondition(hud.badge.bodyRect == hudBody && hud.badge.bounds.contains(hudBody))
         precondition(panel.isVisible && panel.frame == caretFrame && !panel.isKeyWindow)
+        precondition(panel.contentView?.bounds.size == CaretArt.size && panel.frame.contains(caretBody))
+        precondition(CaretArt.body.offsetBy(dx: panel.frame.minX, dy: panel.frame.minY) == caretBody)
         precondition(NSApp.keyWindow === key && NSApp.mainWindow === main)
-        checkDot(hud.badge, canvas: KeyArt.canvas, center: CGPoint(x: 11, y: 9.5), enabled: enabled, label: "HUD")
-        checkDot(panel.contentView!, canvas: CaretArt.size, center: CGPoint(x: 7, y: 4.5), enabled: enabled, label: "Caret")
+        checkDot(hud.badge, canvas: KeyArt.canvas, center: CGPoint(x: 10, y: 10), diameter: 18,
+                 enabled: enabled, label: "HUD")
+        checkDot(panel.contentView!, canvas: CaretArt.size, center: CGPoint(x: 6.5, y: 6.5), diameter: 13,
+                 enabled: enabled, label: "Caret")
     }
     check(false)
     for value in [true, false] {

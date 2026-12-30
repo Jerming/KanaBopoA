@@ -25,6 +25,21 @@ enum MenuActionTest {
         let rect = CGRect(x: -8, y: 775, width: 1, height: 18)
         let origin = InputCaretGeometry.origin(rect, screens: screens)!
         precondition(monitor.contains(CGRect(origin: origin, size: InputCaretGeometry.size)))
+        precondition(InputCaretGeometry.artwork == CGRect(x: 2, y: 0, width: 34, height: 30))
+        precondition(InputCaretGeometry.panelSize == CGSize(width: 36, height: 35))
+        let regular = CGRect(x: -500, y: 220, width: 1, height: 18)
+        let anchor = InputCaretGeometry.origin(regular, screens: screens)!
+        precondition(anchor == CGPoint(x: -492, y: 243))
+        precondition(InputCaretGeometry.panelOrigin(anchor) == CGPoint(x: -494, y: 243))
+        for x in [-1280, -500, -1] {
+            for y in [0, 755, 756, 757, 781] {
+                let insertion = CGRect(x: x, y: y, width: 1, height: 18)
+                let point = InputCaretGeometry.origin(insertion, screens: screens)!
+                let panel = CGRect(origin: InputCaretGeometry.panelOrigin(point),
+                                   size: InputCaretGeometry.panelSize)
+                precondition(monitor.insetBy(dx: 1, dy: 1).contains(panel))
+            }
+        }
         var offsets = [Int]()
         func position(_ index: Int, valid: Int?) -> CGPoint? {
             offsets.removeAll()

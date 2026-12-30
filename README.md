@@ -12,7 +12,7 @@
 
 ## 安裝與更新
 
-1. 在執行 macOS 27 以上版本的 Apple Silicon（arm64）Mac 上，下載 [小古注音 1.4.5（18）](https://github.com/Jerming/KanaBopoA/releases/download/v1.4.5/KanaBopoA-1.4.5-Notarized.dmg)。
+1. 在執行 macOS 27 以上版本的 Apple Silicon（arm64）Mac 上，下載 [小古注音 1.4.6（19）](https://github.com/Jerming/KanaBopoA/releases/download/v1.4.6/KanaBopoA-1.4.6-Notarized.dmg)。
 2. 打開 DMG，把圖示為「あㄅA」的 App 拖到「應用程式」資料夾。從「應用程式」打開小古注音。
 3. 首次開啟時，小古會自動安裝注音並向 macOS 申請啟用。**系統詢問是否允許使用「小古注音」時，請同意。** 允許後，小古會自動切換到一般注音。
 
@@ -79,7 +79,7 @@ Intel Mac 或 macOS 26 及更早版本請保留 [1.3.1](https://github.com/Jermi
 
 浮窗左側會顯示目前的來源，例如英文 **A**、日文 **あ** 或小古注音 **ㄅ**。
 
-開啟 **Caps Lock（大寫鎖定）** 時，右上角浮窗的左側色塊和文字游標提示會同步在左上角亮起綠點。關閉 Caps Lock，綠點就會消失。單按 Shift 不會亮，無須額外設定。
+開啟 **Caps Lock（大寫鎖定）** 時，右上角浮窗和文字游標提示會同步亮起綠點。放大的綠點跨在各自的左上角，部分露在框外。關閉 Caps Lock，綠點就會消失。單按 Shift 不會亮，無須額外設定。
 
 - **左鍵點左側**會依序切換輸入來源。想直接從選單挑選，可到「設定 → 切換與啟動」關閉「點左側循環切換」。
 - **左鍵點右側**會切到注音並切換繁簡。若功能尚未啟用，點一下可開啟設定。
