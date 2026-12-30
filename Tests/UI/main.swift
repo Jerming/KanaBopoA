@@ -415,7 +415,14 @@ for (show, smart) in [(false, false), (true, false), (false, true), (true, true)
 precondition(hud.panel.frame == keptFrame)
 let panel = caret.panel!
 precondition(!panel.canBecomeKey && !panel.canBecomeMain && panel.ignoresMouseEvents)
-precondition(panel.frame.maxY < fieldCenter.y - 10 && panel.frame.minX >= fieldCenter.x + 20)
+// Short editors can have controls directly below the insertion point. Keep
+// the panel above the text unless the top edge leaves too little room.
+precondition(panel.frame.minY > fieldCenter.y + 10 && panel.frame.minX >= fieldCenter.x + 8)
+let edgeScreen = CGRect(x: 0, y: 0, width: 1000, height: 700)
+let topLine = CaretAnchor(rect: CGRect(x: 100, y: 6, width: 0, height: 20),
+                          field: CGRect(x: 96, y: 2, width: 240, height: 38))
+let below = topLine.origin(top: edgeScreen.maxY, screens: [edgeScreen], click: nil)!
+precondition(below.y + CaretArt.size.height < edgeScreen.maxY - 26 && below.x >= 120)
 let multiline = CaretAnchor(rect: anchor.rect, field: anchor.field!.insetBy(dx: 0, dy: -120))
 let middle = multiline.origin(top: top, screens: [display.visibleFrame], click: nil)!
 precondition(middle.y > fieldCenter.y + 10 && middle.x > fieldCenter.x)
