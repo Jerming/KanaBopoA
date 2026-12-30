@@ -41,6 +41,8 @@ struct Preferences {
     var locked: Bool
     var tray: Bool
     var mcIntegration: Bool
+    var smartCaret: Bool
+    var showHUD: Bool
     var directKeys: Bool
     var clickSwitch: Bool
     var shortcut: Shortcut?
@@ -50,7 +52,13 @@ struct Preferences {
         sizeIndex = min(2, max(0, storage.object(forKey: "size") as? Int ?? 1))
         opacity = min(1, max(0.45, storage.object(forKey: "opacity") as? Double ?? 0.97))
         locked = storage.bool(forKey: "locked")
-        mcIntegration = storage.bool(forKey: "mcIntegration")
+        // Builds before 1.3 always integrated McBopomofo when this setting existed.
+        let upgraded = ["smartCaret", "directKeys", "clickSwitch", "origin"].contains {
+            storage.object(forKey: $0) != nil
+        }
+        mcIntegration = storage.object(forKey: "mcIntegration") as? Bool ?? upgraded
+        smartCaret = storage.object(forKey: "smartCaret") as? Bool ?? true
+        showHUD = storage.object(forKey: "showHUD") as? Bool ?? true
         directKeys = storage.object(forKey: "directKeys") as? Bool ?? true
         tray = storage.object(forKey: "tray") as? Bool ?? true
         clickSwitch = storage.object(forKey: "clickSwitch") as? Bool ?? true
@@ -63,6 +71,8 @@ struct Preferences {
         storage.set(sizeIndex, forKey: "size")
         storage.set(opacity, forKey: "opacity")
         storage.set(locked, forKey: "locked")
+        storage.set(smartCaret, forKey:"smartCaret")
+        storage.set(showHUD, forKey:"showHUD")
         storage.set(mcIntegration, forKey: "mcIntegration")
         storage.set(directKeys, forKey: "directKeys")
         storage.set(tray, forKey: "tray")
@@ -87,7 +97,15 @@ final class AppModel: ObservableObject {
     }
     @Published private(set) var info = BadgeInfo(nil, nil)
     @Published private(set) var login = false
-    @Published var settingsPage = 0
+    @Published var settingsPage = 3
+    @Published var caretTrusted = false
+    @Published var updateStatus: String?
+    var onUpdate: (() -> Void)?
+    var onCaretAccess: (() -> Void)?
+    var onDirectSelection: (() -> Void)?
+    func openCaretAccess() {
+        if !testing && prefs.smartCaret { onCaretAccess?() }
+    }
     @Published private(set) var hasMc = false
     @Published var shortcutNotice: String?
     @Published var loginNotice: String?
@@ -262,7 +280,7 @@ final class AppModel: ObservableObject {
             return
         }
         switch action() {
-        case .ok: break
+        case .ok: onDirectSelection?()
         case .unavailable: onFlash?("找不到對應的輸入法")
         case .refused: onFlash?("目前無法切換輸入法")
         case .modeUnavailable: onFlash?("無法設定小麥注音的繁簡")

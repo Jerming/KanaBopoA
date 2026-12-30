@@ -8,6 +8,10 @@
 
 /* Begin PBXBuildFile section */
 		FB121A040000000000000001 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000001 /* App.swift */; };
+		FB121A040000000000000013 /* Updater.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000013 /* Updater.swift */; };
+		FB121A040000000000000012 /* UpdatePackage.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000012 /* UpdatePackage.swift */; };
+		FB121A040000000000000011 /* ReleaseFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000011 /* ReleaseFeed.swift */; };
+		FB121A040000000000000010 /* SmartCaret.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000010 /* SmartCaret.swift */; };
 		FB121A040000000000000002 /* Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000002 /* Model.swift */; };
 		FB121A040000000000000003 /* HUD.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000003 /* HUD.swift */; };
 		FB121A040000000000000004 /* Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000004 /* Settings.swift */; };
@@ -20,6 +24,10 @@
 
 /* Begin PBXFileReference section */
 		FB121A030000000000000001 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
+		FB121A030000000000000013 /* Updater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Updater.swift; sourceTree = "<group>"; };
+		FB121A030000000000000012 /* UpdatePackage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdatePackage.swift; sourceTree = "<group>"; };
+		FB121A030000000000000011 /* ReleaseFeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseFeed.swift; sourceTree = "<group>"; };
+		FB121A030000000000000010 /* SmartCaret.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartCaret.swift; sourceTree = "<group>"; };
 		FB121A030000000000000002 /* Model.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Model.swift; sourceTree = "<group>"; };
 		FB121A030000000000000003 /* HUD.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HUD.swift; sourceTree = "<group>"; };
 		FB121A030000000000000004 /* Settings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Settings.swift; sourceTree = "<group>"; };
@@ -30,7 +38,6 @@
 		FB121A030000000000000009 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		FB121A03000000000000000A /* あㄅA 輸入切換.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "あㄅA 輸入切換.app"; sourceTree = BUILT_PRODUCTS_DIR; };
         FB121A03000000000000000B /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
-        FB121A03000000000000000C /* Store.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Store.entitlements; sourceTree = "<group>"; };
         FB121A03000000000000000D /* docs */ = {isa = PBXFileReference; lastKnownFileType = folder; path = docs; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -52,7 +59,6 @@
 				FB121A020000000000000003 /* Artwork */,
 				FB121A030000000000000009 /* Info.plist */,
                 FB121A03000000000000000B /* PrivacyInfo.xcprivacy */,
-                FB121A03000000000000000C /* Store.entitlements */,
                 FB121A03000000000000000D /* docs */,
 				FB121A020000000000000004 /* Products */,
 			);
@@ -62,6 +68,10 @@
 			isa = PBXGroup;
 			children = (
 				FB121A030000000000000001 /* App.swift */,
+				FB121A030000000000000013 /* Updater.swift */,
+				FB121A030000000000000012 /* UpdatePackage.swift */,
+				FB121A030000000000000011 /* ReleaseFeed.swift */,
+				FB121A030000000000000010 /* SmartCaret.swift */,
 				FB121A030000000000000002 /* Model.swift */,
 				FB121A030000000000000003 /* HUD.swift */,
 				FB121A030000000000000004 /* Settings.swift */,
@@ -162,6 +172,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				FB121A040000000000000001 /* App.swift in Sources */,
+				FB121A040000000000000013 /* Updater.swift in Sources */,
+				FB121A040000000000000012 /* UpdatePackage.swift in Sources */,
+				FB121A040000000000000011 /* ReleaseFeed.swift in Sources */,
+				FB121A040000000000000010 /* SmartCaret.swift in Sources */,
 				FB121A040000000000000002 /* Model.swift in Sources */,
 				FB121A040000000000000003 /* HUD.swift in Sources */,
 				FB121A040000000000000004 /* Settings.swift in Sources */,
@@ -208,9 +222,8 @@
 			buildSettings = {
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
-				ENABLE_APP_SANDBOX = YES;
+				ENABLE_APP_SANDBOX = NO;
                 ENABLE_HARDENED_RUNTIME = YES;
-                CODE_SIGN_ENTITLEMENTS = Store.entitlements;
                 DEVELOPMENT_TEAM = "";
                 PRODUCT_MODULE_NAME = KanaBopoA;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -219,7 +232,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.jerming.KanaBopoA;
+				PRODUCT_BUNDLE_IDENTIFIER = local.jerming.TypeSwitchMini;
 				PRODUCT_NAME = "あㄅA 輸入切換";
 				SUPPORTED_PLATFORMS = macosx;
 			};
@@ -230,9 +243,8 @@
 			buildSettings = {
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
-				ENABLE_APP_SANDBOX = YES;
+				ENABLE_APP_SANDBOX = NO;
                 ENABLE_HARDENED_RUNTIME = YES;
-                CODE_SIGN_ENTITLEMENTS = Store.entitlements;
                 DEVELOPMENT_TEAM = "";
                 PRODUCT_MODULE_NAME = KanaBopoA;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -241,7 +253,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.jerming.KanaBopoA;
+				PRODUCT_BUNDLE_IDENTIFIER = local.jerming.TypeSwitchMini;
 				PRODUCT_NAME = "あㄅA 輸入切換";
 				SUPPORTED_PLATFORMS = macosx;
 			};

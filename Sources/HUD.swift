@@ -285,7 +285,7 @@ final class HUD {
         model.storage.removeObject(forKey: "origin")
         initialized = false
         layout(force: true)
-        panel.orderFrontRegardless()
+        if model.prefs.showHUD { panel.orderFrontRegardless() }
     }
     func layout(force: Bool = false) {
         let scale = model.prefs.scale
@@ -315,9 +315,20 @@ final class HUD {
     }
     func show() {
         layout(force: true)
-        panel.orderFrontRegardless()
+        syncVisibility()
+    }
+    func syncVisibility() {
+        if model.prefs.showHUD {
+            if !panel.isVisible { panel.orderFrontRegardless() }
+        } else {
+            panel.orderOut(nil)
+            dismissal?.cancel()
+            toast?.orderOut(nil)
+            toast = nil
+        }
     }
     func flash(_ text: String) {
+        guard model.prefs.showHUD else { return }
         dismissal?.cancel()
         toast?.orderOut(nil)
         let label = NSTextField(labelWithString: text)

@@ -124,7 +124,9 @@ struct SettingsView: View {
                 Text("輸入法與繁簡狀態").foregroundStyle(.secondary).font(.system(size: 12))
             }
             Spacer()
-            Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1").font(
+            Button(model.updateStatus ?? "檢查更新…") {model.onUpdate?()}
+                .controlSize(.small).disabled(model.updateStatus != nil)
+            Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3").font(
                 .system(size: 11, weight: .semibold, design: .rounded)
             ).padding(.vertical, 4).padding(
                 .horizontal, 9
@@ -171,6 +173,66 @@ struct SettingsView: View {
             control()
         }.padding(.horizontal, 15).frame(minHeight: caption == nil ? 48 : 57)
     }
+    private var display: some View {
+        VStack(spacing: 13) {
+            tile {
+                row(
+                    "rectangle.topthird.inset.filled", "右上角浮窗",
+                    caption: model.prefs.locked
+                        ? "常駐顯示輸入法與繁簡狀態。可在「浮窗外觀」解除鎖定。"
+                        : "常駐顯示輸入法與繁簡狀態。拖曳浮窗可移動位置。"
+                ) {
+                    Toggle("右上角浮窗", isOn: $model.prefs.showHUD).labelsHidden()
+                }
+                rule
+                row(
+                    "character.cursor.ibeam", "文字游標提示",
+                    caption: "只要在文字欄位裡，就會跟著游標常駐顯示。"
+                ) {
+                    Toggle("文字游標提示", isOn: $model.prefs.smartCaret).labelsHidden()
+                }
+                if model.prefs.smartCaret && !model.caretTrusted {
+                    HStack(spacing: 12) {
+                        Image(systemName: "lock.shield").symbolRenderingMode(.monochrome)
+                            .font(.system(size: 16, weight: .medium)).foregroundColor(tint).frame(width: 20)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("需要「輔助使用」權限才能定位游標").font(.system(size: 12, weight: .semibold))
+                            Text("請在「輔助使用」中開啟 あㄅA 輸入切換。")
+                                .font(.system(size: 11.5)).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                        Button("開啟系統設定…") { model.openCaretAccess() }
+                            .controlSize(.small)
+                    }
+                    .padding(.horizontal, 15).padding(.vertical, 12)
+                    .background(tint.opacity(0.08))
+                    .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 13, bottomTrailingRadius: 13))
+                }
+            }
+            tile {
+                row(
+                    "menubar.rectangle", "在選單列顯示圖示",
+                    caption: model.prefs.showHUD
+                        ? "按一下「あ ㄅ A」可切換輸入法或開啟設定。"
+                        : "關閉浮窗時會保留圖示，方便你隨時開啟設定。"
+                ) {
+                    // Keep the user's tray preference when the hidden HUD forces the menu to stay visible.
+                    Toggle("在選單列顯示圖示", isOn: model.prefs.showHUD ? $model.prefs.tray : .constant(true))
+                        .labelsHidden().disabled(!model.prefs.showHUD)
+                }
+            }
+            if model.prefs.smartCaret {
+                HStack(spacing: 10) {
+                    Text("游標提示預覽").font(.system(size: 12, weight: .medium))
+                    Spacer()
+                    ForEach(["A", "あ", "繁", "简"], id: \.self) { glyph in
+                        Image(nsImage: CaretArt.image(glyph)).accessibilityLabel(glyph)
+                    }
+                }.padding(.horizontal, 15).padding(.vertical, 4).foregroundStyle(.secondary)
+            }
+        }
+    }
     private var appearance: some View {
         VStack(spacing: 13) {
             tile {
@@ -199,10 +261,6 @@ struct SettingsView: View {
                 row("lock", "鎖定浮窗位置", caption: "解除鎖定後可拖曳到任一螢幕。") {
                     Button("移回右上角") { model.onCenter?() }.controlSize(.small)
                     Toggle("鎖定浮窗位置", isOn: $model.prefs.locked).labelsHidden()
-                }
-                rule
-                row("menubar.rectangle", "在選單列顯示圖示") {
-                    Toggle("在選單列顯示圖示", isOn: $model.prefs.tray).labelsHidden()
                 }
             }
             Text("點左側換輸入法，點右側設定或切換小麥繁簡。右鍵開啟選單。")
@@ -295,7 +353,7 @@ struct SettingsView: View {
             tile {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("隱私政策", systemImage: "hand.raised").font(.system(size: 14, weight: .semibold))
-                    Text("設定只存在這台 Mac，不記錄打字內容，也不傳送個人資料。")
+                    Text("游標定位在本機完成，不讀取輸入內容。檢查更新時會連線至 GitHub。")
                         .fixedSize(horizontal: false, vertical: true)
                     Text("開啟後會定期讀取小麥的繁簡設定，點擊繁簡或按 Fn + 3、4 才會寫入。關閉後停止讀寫，保留小麥最後的狀態。")
                         .fixedSize(horizontal: false, vertical: true)
@@ -316,11 +374,14 @@ struct SettingsView: View {
             header
             preview
             Picker("設定", selection: $model.settingsPage) {
+                Text("顯示方式").tag(3)
                 Text("浮窗外觀").tag(0)
                 Text("切換與啟動").tag(1)
                 Text("小麥與隱私").tag(2)
-            }.labelsHidden().pickerStyle(.segmented).frame(width: 350).padding(.vertical, 1)
-            if model.settingsPage == 0 {
+            }.labelsHidden().pickerStyle(.segmented).frame(width: 426).padding(.vertical, 1)
+            if model.settingsPage == 3 {
+                display
+            } else if model.settingsPage == 0 {
                 appearance
             } else if model.settingsPage == 1 {
                 controls
@@ -337,7 +398,7 @@ struct SettingsView: View {
 }
 
 final class SettingsWindow: NSWindowController {
-    init(_ model: AppModel, page: Int = 0) {
+    init(_ model: AppModel, page: Int = 3) {
         let win = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 492, height: 584),
             styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)

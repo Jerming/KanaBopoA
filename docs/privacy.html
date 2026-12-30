@@ -6,7 +6,7 @@
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
   <title>あㄅA 輸入切換 · 隱私政策</title>
-  <meta name="description" content="「あㄅA 輸入切換」在 Mac 本機處理輸入來源與偏好設定，無須登入。瞭解選用的小麥注音整合讀寫哪些設定。">
+  <meta name="description" content="瞭解「あㄅA 輸入切換」如何在 Mac 上定位文字游標、讀寫小麥注音的繁簡設定，以及何時連線至 GitHub。">
   <style>
     :root {
       color-scheme: light dark;
@@ -76,23 +76,33 @@
   <main>
     <div class="intro">
       <h1>隱私政策</h1>
-      <p>「あㄅA 輸入切換」不需要登入。App 在你的 Mac 上運作，不收集或上傳個人資料，也沒有廣告、追蹤程式或第三方分析 SDK。</p>
+      <p>「あㄅA 輸入切換」不需要登入。輸入法切換和游標定位都在 Mac 上完成。App 不讀取、記錄或上傳你輸入的文字，也沒有廣告、追蹤程式或第三方分析 SDK。</p>
     </div>
     <section>
       <h2>浮窗如何知道目前的輸入法？</h2>
-      <p>App 會讀取已啟用的輸入來源，接收 macOS 的輸入來源切換通知，並定期重新確認狀態，讓浮窗顯示正確的輸入法。App 不記錄你打的字。浮窗位置、外觀與快捷鍵等偏好只保存在這台 Mac 上。</p>
+      <p>App 會讀取已啟用的輸入來源，接收 macOS 的輸入來源切換通知，並定期重新確認狀態。浮窗位置、外觀、顯示方式與快捷鍵等偏好只保存在這台 Mac 上。</p>
+    </section>
+    <section>
+      <h2>為什麼「文字游標提示」需要輔助使用權限？</h2>
+      <p>開啟提示並授權後，App 才能透過 macOS「輔助使用」功能定位文字游標。App 會確認目前有焦點的視窗與欄位、欄位類型及是否可編輯，並依字元數、選取範圍和畫面座標決定提示位置。<strong>選取範圍只有起點和長度，沒有選取的文字。</strong></p>
+      <p>提示會在支援定位的文字欄位常駐。當焦點或選取範圍改變，或你點擊滑鼠、捲動頁面時，App 會重新確認提示位置。遇到密碼欄位、啟用安全輸入或無法取得位置時，提示會隱藏。</p>
+      <p>你可以在「設定 → 顯示方式」單獨關閉「文字游標提示」，停止定位。也可以在 macOS「系統設定 → 隱私權與安全性 → 輔助使用」撤銷權限，繼續使用右上角浮窗和快捷鍵。</p>
     </section>
     <section>
       <h2>開啟「小麥繁簡」後，會讀寫什麼？</h2>
       <p>只有你在設定中開啟整合後，App 才會持續讀取小麥注音的繁簡設定。只有你主動點擊浮窗右側的繁簡按鈕，或按下 <strong>Fn + 3</strong>、<strong>Fn + 4</strong>，App 才會寫入這項設定。</p>
       <p>關閉整合後，App 會停止讀寫這項設定，並保留小麥注音當時的繁簡狀態。</p>
-      <p class="scope">整合依小麥注音 3.1.1 設計，使用 macOS 的 CFPreferences 與共用偏好設定讀寫例外權限，存取 <code>org.openvanilla.inputmethod.McBopomofo</code> 中的 <code>ChineseConversionEnabled</code>。</p>
+      <p class="scope">整合依小麥注音 3.1.1 設計，使用 macOS 的 CFPreferences 讀寫 <code>org.openvanilla.inputmethod.McBopomofo</code> 中的 <code>ChineseConversionEnabled</code>。</p>
+    </section>
+    <section>
+      <h2>什麼時候會連線到 GitHub？</h2>
+      <p>App 不會在啟動時或定期檢查更新。只有你選擇<strong>「檢查更新…」</strong>時，App 才會透過 HTTPS 向 GitHub 取得公開的版本清單，在本機比較版本。確認更新後，App 會從 GitHub 下載 DMG，驗證檔案、簽章和 Apple 公證，再自動取代原本的 App 並重新啟動。</p>
+      <p>更新請求不使用 GitHub 帳號、存取權杖或 Cookie，也不傳送輸入文字、目前的輸入法、游標位置或偏好設定。GitHub 可收到 IP 位址及所請求的檔案網址等連線資訊。</p>
     </section>
     <aside class="contact" aria-label="隱私問題">
       <h2>透過 GitHub 提問</h2>
-      <p>你的設定只保存在 Mac 上。開發者無法從遠端查看或刪除它們。你可以在 App 裡關閉小麥繁簡整合，停止讀寫這項偏好。</p>
       <p>你可以在 <a href="https://github.com/Jerming/KanaBopoA/issues">GitHub Issues</a> 詢問隱私政策。<strong>帳號名稱、留言和附件會公開。</strong>請勿提供信箱、私人文字或敏感資訊。</p>
-      <p>線上說明網站由 GitHub Pages 託管。造訪網站或提交回報時，GitHub 會依其<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">隱私權聲明</a>處理相關資料。</p>
+      <p>線上說明網站由 GitHub Pages 託管。查詢或下載更新、造訪網站或提交回報時，GitHub 會依其<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">隱私權聲明</a>處理相關資料。</p>
     </aside>
   </main>
   <footer>

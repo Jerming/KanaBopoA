@@ -1,5 +1,5 @@
 name: 回報問題
-description: 回報浮窗、快捷鍵、輸入來源或繁簡切換的異常。
+description: 回報游標提示、浮窗、快捷鍵、輸入來源、繁簡切換或更新的異常。
 title: "[問題] "
 body:
   - type: markdown
@@ -11,8 +11,8 @@ body:
     id: versions
     attributes:
       label: 使用環境
-      description: 請填寫 macOS 與「あㄅA 輸入切換」的版本。若問題涉及小麥注音，也請填寫小麥注音版本。
-      placeholder: 例如 macOS 14.7、あㄅA 1.1、小麥注音 3.1.1
+      description: 請填寫 macOS 與「あㄅA 輸入切換」的版本。若問題涉及游標提示，請提供發生問題的 App 名稱。若涉及小麥注音，請提供小麥注音版本。
+      placeholder: 例如 macOS 14.7、あㄅA 1.3、文字編輯、小麥注音 3.1.1
     validations:
       required: true
   - type: textarea

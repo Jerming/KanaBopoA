@@ -6,7 +6,7 @@
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
   <title>あㄅA 輸入切換 · 使用說明與支援</title>
-  <meta name="description" content="查看「あㄅA 輸入切換」的浮窗操作、Fn 快捷鍵與小麥注音繁簡切換說明。">
+  <meta name="description" content="安裝與更新「あㄅA 輸入切換」，在文字游標旁或右上角查看輸入法，使用 Fn 快捷鍵與小麥注音切換繁簡。">
   <style>
     :root {
       color-scheme: light dark;
@@ -51,8 +51,9 @@
     .contact { margin-block: 2.3rem; padding: 1.3rem 1.5rem; border-radius: 18px; background: var(--wash) }
     .contact a { overflow-wrap: anywhere; font-weight: 600 }
     .contact p + p { margin-top: .65rem }
-    .contact a.action { display: inline-block; margin-top: .95rem; border-radius: .7rem; padding: .6rem 1rem; background: var(--purple); color: var(--paper); text-decoration: none }
-    .contact a.action:hover { text-decoration: underline }
+    a.action { display: inline-block; margin-top: .95rem; border-radius: .7rem; padding: .6rem 1rem; background: var(--purple); color: var(--paper); text-decoration: none; font-weight: 600 }
+    a.action:hover { text-decoration: underline }
+    code { font: .93em/1.5 ui-monospace,monospace; overflow-wrap: anywhere }
     footer { border-top: 1px solid var(--rule); color: var(--muted); margin-bottom: 1rem }
     @media (max-width: 400px) {
       header, footer { gap: .7rem }
@@ -93,13 +94,27 @@
   <main>
     <div class="intro">
       <div>
-        <h1>浮窗使用說明</h1>
-        <p>點左側依序切換輸入來源。拖曳中間的六個小點移動浮窗，按滑鼠右鍵開啟選單。</p>
+        <h1>在游標旁看見輸入法</h1>
+        <p>打字前先看一眼游標旁的提示。要換輸入法，可以按 Fn 快捷鍵，也可以點右上角浮窗。</p>
+        <a class="action" href="https://github.com/Jerming/KanaBopoA/releases/download/v1.3/KanaBopoA-1.3-Notarized.dmg">下載 v1.3 · macOS 14 以上</a>
       </div>
       <div class="badge" role="img" aria-label="浮窗示例，左側為小麥注音，右側為繁體">
         <span>ㄅ</span><i></i><span>繁</span>
       </div>
     </div>
+    <section>
+      <h2>安裝與更新</h2>
+      <p>打開 <code>KanaBopoA-1.3-Notarized.dmg</code>，把「あㄅA 輸入切換」拖到「應用程式」資料夾。退出磁碟映像檔，再從「應用程式」啟動。</p>
+      <p>點選單列的「あ ㄅ A」圖示或在浮窗按右鍵，選<strong>「檢查更新…」</strong>，App 才會向 GitHub 查詢有沒有新的正式版。確認更新後，App 會下載 DMG，核對檔案大小、SHA-256、簽章與 Apple 公證。驗證通過後會自動取代原本的 App 並重新啟動。</p>
+      <p>如果顯示公證版 DMG 尚未就緒，請稍後再選一次「檢查更新…」。</p>
+    </section>
+    <section>
+      <h2>文字游標提示與右上角浮窗</h2>
+      <p>在選單或「設定 → 顯示方式」分別開關<strong>「文字游標提示」</strong>和<strong>「右上角浮窗」</strong>。兩個都能開，也能只保留其中一個。關閉浮窗時，選單列仍會保留圖示。</p>
+      <p>開啟「文字游標提示」後，點「開啟系統設定…」，在「隱私權與安全性 → 輔助使用」允許「あㄅA 輸入切換」。回到支援定位的文字欄位，提示就會常駐在游標旁，顯示目前的輸入法或小麥注音的繁簡狀態。</p>
+      <p>密碼欄位和安全輸入期間會隱藏提示。部分 App 不提供游標座標，這時可改看右上角浮窗。若要確認權限是否生效，請在「文字編輯」開一份新文件試打。</p>
+      <p>點浮窗左側可依序切換輸入來源，拖曳中間的六個小點可移動浮窗。使用浮窗和快捷鍵不需要「輔助使用」權限。</p>
+    </section>
     <section>
       <h2>直接切到指定的輸入法</h2>
       <p>按住 <strong>Fn</strong>，再按鍵盤上排的數字鍵。請先在 macOS「系統設定」的「鍵盤」中加入對應的輸入來源。</p>
@@ -113,7 +128,8 @@
     </section>
     <section>
       <h2>如何用浮窗切換繁簡？</h2>
-      <p>安裝並啟用小麥注音後，在「あㄅA 輸入切換」的「設定」中選擇「小麥與隱私」，再開啟<strong>「小麥繁簡」</strong>。用滑鼠左鍵點浮窗右側的「繁」或「简」，就能切到小麥注音並切換繁簡。Fn + 3、Fn + 4 也需要開啟這項整合。</p>
+      <p>安裝並啟用小麥注音後，前往「設定 → 小麥與隱私」，開啟選用功能<strong>「小麥繁簡」</strong>。點浮窗右側的「繁」或「简」，就能切到小麥注音並切換繁簡。若想直接指定輸出，按 Fn + 3 選繁體，按 Fn + 4 選簡體。</p>
+      <p>若右側仍顯示「⋯」，請先在小麥注音的選單切換一次繁簡，讓輸入法儲存設定。</p>
       <p>這項功能依小麥注音 3.1.1 設計。關閉整合會保留小麥注音原有的設定。沒有安裝小麥注音，也可以使用浮窗和其他輸入來源。</p>
     </section>
     <aside class="contact" aria-label="問題回報與功能建議">

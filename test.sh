@@ -16,9 +16,14 @@ trap 'rm -rf "$build"' EXIT
     }
     run_suite Engine InputEngine
     run_suite Shortcut GlobalShortcut
+    run_suite ReleaseFeed ReleaseFeed
 )
 
 # This test only touches a uniquely named temporary preference domain.
 xcrun swiftc -swift-version 5 -module-cache-path "$build/swift-cache" \
   "$project/Sources/InputEngine.swift" "$project/Tests/Sync/Sync.swift" -o "$build/Sync"
 "$build/Sync"
+
+xcrun swiftc -swift-version 5 -D TESTS -target "$(uname -m)-apple-macosx14" -module-cache-path "$build/swift-cache" \
+  "$project"/Sources/*.swift "$project/Tests/Update/Update.swift" -o "$build/Update"
+"$build/Update"

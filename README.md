@@ -1,18 +1,34 @@
 # あㄅA 輸入切換
 
-在 Mac 上用一個小浮窗查看目前的輸入法。點一下就能切換，也能用快捷鍵直接選英文、日文，或指定小麥注音的繁體與簡體輸出。
+打字時，在文字游標旁就能看見目前的輸入法。也可以在右上角保留浮窗，點一下切換輸入來源或小麥注音的繁簡輸出。
 
 <p align="center">
   <img src="Artwork/badge.png" width="104" alt="あㄅA 輸入切換浮窗，左側顯示輸入來源，右側顯示小麥注音的繁簡狀態">
 </p>
 
-**KanaBopoA** is a floating input source switcher for macOS 14 and later. Switch by clicking the badge or using Fn shortcuts. Optional McBopomofo integration lets you choose Traditional or Simplified Chinese.
+**KanaBopoA** shows the current input source beside the text cursor or in a floating badge on macOS 14 and later. Switch with a click or an Fn shortcut. Optional McBopomofo integration lets you choose Traditional or Simplified Chinese output.
 
 [使用說明](https://jerming.github.io/KanaBopoA/) · [隱私政策](https://jerming.github.io/KanaBopoA/privacy.html) · [問題與建議](https://github.com/Jerming/KanaBopoA/issues)
 
-## 使用浮窗
+## 安裝與更新
 
-先在 macOS「系統設定 → 鍵盤」加入常用的輸入來源。開啟 App 後，浮窗左側會顯示目前的來源，例如英文 **A**、日文 **あ** 或小麥注音 **ㄅ**。
+1. 在執行 macOS 14 以上版本的 Mac 上，下載 [KanaBopoA-1.3-Notarized.dmg](https://github.com/Jerming/KanaBopoA/releases/download/v1.3/KanaBopoA-1.3-Notarized.dmg)。
+2. 打開 DMG，把「あㄅA 輸入切換」拖到「應用程式」資料夾。退出磁碟映像檔，從「應用程式」啟動。
+3. 到 macOS「系統設定 → 鍵盤」加入常用的輸入來源。
+
+**手動檢查更新**時，點選單列的「あ ㄅ A」圖示，或用滑鼠右鍵點浮窗，選「檢查更新…」。App 這時才會向 GitHub 查詢正式版。確認更新後，App 會下載 DMG、核對檔案大小和 SHA-256，並驗證簽章與 Apple 公證。驗證通過後會自動取代原本的 App 並重新啟動。若公證版 DMG 還沒上傳，請稍後再檢查。
+
+## 在文字游標旁顯示輸入法
+
+在選單或「設定 → 顯示方式」中，**「文字游標提示」和「右上角浮窗」可以分別開關**。關掉浮窗後，選單列仍會保留圖示，方便你重新開啟。
+
+開啟「文字游標提示」後，點「開啟系統設定…」，在「隱私權與安全性 → 輔助使用」允許「あㄅA 輸入切換」。回到支援定位的文字欄位，提示會常駐在游標旁，隨輸入法顯示 **A**、**あ** 或小麥注音的 **繁／简**。密碼欄位和安全輸入期間會隱藏提示。
+
+部分 App 不提供游標位置。若特定欄位沒有提示，可先在「文字編輯」的新文件測試，並保留右上角浮窗查看狀態。浮窗和快捷鍵不需要「輔助使用」權限。
+
+## 使用右上角浮窗
+
+浮窗左側會顯示目前的來源，例如英文 **A**、日文 **あ** 或小麥注音 **ㄅ**。
 
 - **左鍵點左側**會依序切換輸入來源。想直接從選單挑選，可到「設定 → 切換與啟動」關閉「點左側循環切換」。
 - **左鍵點右側**會切到小麥注音並切換繁簡。若顯示「⋯」，點一下就能開啟整合設定。
@@ -52,14 +68,16 @@ open ".build/Build/Products/Release/あㄅA 輸入切換.app"
 
 | 指令 | 測試範圍 |
 | --- | --- |
-| `./test.sh` | 輸入來源切換、快捷鍵組合、繁簡切換與跨程序偏好同步 |
-| `./ui-test.sh` | 浮窗點擊、尺寸及設定頁面。需要登入圖形桌面，預覽圖會存到 `.build/UITests/` |
+| `./test.sh` | 輸入來源切換、快捷鍵組合、繁簡切換、跨程序偏好同步，以及離線模擬更新檢查與下載驗證 |
+| `./ui-test.sh` | 游標提示、浮窗點擊、尺寸及設定頁面。需要登入圖形桌面，預覽圖會存到 `.build/UITests/` |
 
 兩組測試都使用模擬輸入來源和暫存設定，不會改動你的小麥注音偏好。實體鍵盤上的 Fn 組合和實際文字輸出需另行確認。
 
 ## 隱私與問題回報
 
-App 在本機接收輸入來源切換通知並定期更新顯示，不記錄輸入文字，也不傳送個人資料。「小麥繁簡」預設關閉。啟用後，App 會定期讀取小麥注音的 `ChineseConversionEnabled` 設定，只有你點擊繁簡按鈕或按下 Fn + 3、Fn + 4 時才會寫入。關閉整合後即停止讀寫，保留小麥注音最後的設定。
+App 在本機處理輸入法狀態和游標定位。「文字游標提示」透過 macOS 輔助使用功能取得焦點、欄位類型、字元數、選取範圍和畫面座標，不讀取或記錄文字內容。手動檢查與下載更新時會連線到 GitHub，不會傳送輸入內容、游標位置或偏好設定。
+
+「小麥繁簡」是選用功能。啟用後，App 會定期讀取小麥注音的 `ChineseConversionEnabled` 設定，只有你點擊繁簡按鈕或按下 Fn + 3、Fn + 4 時才會寫入。關閉整合後即停止讀寫，保留小麥注音最後的設定。
 
 歡迎先搜尋 [GitHub Issues](https://github.com/Jerming/KanaBopoA/issues)，或[回報問題、提出功能建議](https://github.com/Jerming/KanaBopoA/issues/new/choose)。**所有回報都會公開**，請用虛構範例描述操作，避免貼出個人資料、私人文字或其他敏感內容。
 
