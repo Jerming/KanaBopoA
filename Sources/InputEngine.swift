@@ -153,8 +153,7 @@ final class InputEngine: NSObject {
         // Refresh using public APIs. No shared files or filesystem monitoring.
         let fallback = Timer(timeInterval: 1.5, repeats: true) { [weak self] _ in
             guard let self, self.active else { return }
-            self.updateSelection()
-            self.readMode()
+            self.updateSelection(refreshMode: true)
         }
         fallback.tolerance = 0.20
         timer = fallback
@@ -167,8 +166,7 @@ final class InputEngine: NSObject {
         guard active else { return }
         let previous = sources
         sources = backend.enabledSources()
-        updateSelection(listChanged: previous != sources)
-        readMode()
+        updateSelection(listChanged: previous != sources, refreshMode: true)
     }
 
     @objc private func sourcesChanged(_ note: Notification) { refresh() }
@@ -241,13 +239,13 @@ final class InputEngine: NSObject {
         return success ? .ok : .modeUnavailable
     }
 
-    private func updateSelection(listChanged: Bool = false) {
+    private func updateSelection(listChanged: Bool = false, refreshMode: Bool = false) {
         let id = backend.currentID()
         let actual = sources.first { $0.id == id }
-        guard listChanged || actual != current else { return }
+        let changed = listChanged || actual != current
         current = actual
-        if isMcBopomofo { readMode() }
-        onChange?()
+        if refreshMode || (changed && isMcBopomofo) { readMode() }
+        if changed { onChange?() }
     }
 
     /// Prefer observed selection over the requested ID if macOS rejected a change.

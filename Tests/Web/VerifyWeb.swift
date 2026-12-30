@@ -42,7 +42,8 @@ func measure(_ expected: CGPoint, _ secure: Bool) -> String {
     }
     let e = r as! AXUIElement
     let start = ProcessInfo.processInfo.systemUptime
-    let point = CaretReader.anchor(of: e)
+    let point: CaretAnchor?
+    if case let .located(anchor) = CaretReader.read(element: e) { point = anchor } else { point = nil }
     let ms = 1000 * (ProcessInfo.processInfo.systemUptime - start)
     let role = attr(e, "AXRole") as? String ?? "nil"
     let subrole = attr(e, "AXSubrole") as? String ?? "-"

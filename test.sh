@@ -10,7 +10,7 @@ trap 'rm -rf "$build"' EXIT
 (
     cd "$build"
     run_suite() {
-        xcrun swiftc -swift-version 5 -module-cache-path "$PWD/swift-cache" \
+        xcrun swiftc -swift-version 5 -target arm64-apple-macosx27.0 -module-cache-path "$PWD/swift-cache" \
             "$project/Sources/$2.swift" "$project/Tests/$1/main.swift" -o "$1"
         TMPDIR="$PWD/" "./$1"
     }
@@ -20,10 +20,10 @@ trap 'rm -rf "$build"' EXIT
 )
 
 # This test only touches a uniquely named temporary preference domain.
-xcrun swiftc -swift-version 5 -module-cache-path "$build/swift-cache" \
+xcrun swiftc -swift-version 5 -target arm64-apple-macosx27.0 -module-cache-path "$build/swift-cache" \
   "$project/Sources/InputEngine.swift" "$project/Tests/Sync/Sync.swift" -o "$build/Sync"
 "$build/Sync"
 
-xcrun swiftc -swift-version 5 -D TESTS -target "$(uname -m)-apple-macosx14" -module-cache-path "$build/swift-cache" \
+xcrun swiftc -swift-version 5 -D TESTS -target arm64-apple-macosx27.0 -module-cache-path "$build/swift-cache" \
   "$project"/Sources/*.swift "$project/Tests/Update/Update.swift" -o "$build/Update"
 "$build/Update"

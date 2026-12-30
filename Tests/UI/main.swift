@@ -88,7 +88,7 @@ let environment = SmartCaret.Environment(
         }
         // Hold just one response to simulate an editor that answers after focus has changed.
         if let gate { precondition(gate.wait(timeout: .now() + 3) == .success) }
-        return result
+        return result.map(CaretReading.located) ?? .excluded
     })
 func eventually(_ description: String, within seconds: Double = 0.6, _ condition: () -> Bool) {
     let end = ProcessInfo.processInfo.systemUptime + seconds
@@ -239,12 +239,11 @@ func nativeGeometryTest() {
             let range = NSRange(location: index, length: 0)
             view.setSelectedRange(range)
             let expected = view.firstRect(forCharacterRange: range, actualRange: nil)
-            guard let ax = CaretReader.anchor(of: editor) else { fatalError("Missing caret, index \(index)") }
-            let center = CGPoint(x: expected.minX, y: expected.midY)
+            guard case let .located(ax) = CaretReader.read(element: editor) else { fatalError("Missing caret, index \(index)") }
             precondition(
                 abs(ax.rect.minX - expected.minX) < 1 && abs(originY - ax.rect.maxY - expected.minY) < 1,
                 "Native mismatch \(index), \(expected), \(ax.rect)")
-            precondition(ax.origin(top: originY, screens: [area], click: center) != nil)
+            precondition(ax.origin(top: originY, screens: [area]) != nil)
         }
     }
     print("PASS • native AX vs AppKit on blank, first, middle, end and multiline insertion points")
@@ -261,13 +260,9 @@ precondition(BadgeInfo(choices[2], nil).caretGlyph == "ㄅ")
 precondition(BadgeInfo(choices[0], true).caretGlyph == "A")
 
 let omnibox = CGRect(x: 207, y: 52, width: 1878, height: 24)
-let urlAnchor = CaretReader.singleLineAnchor(omnibox, role: "AXTextField", subrole: nil, offset: 0)!
+let urlAnchor = CaretGeometry(field: omnibox, offset: 0, count: 0).resolve(singleLine: true)
 precondition(urlAnchor == CGRect(x: 207, y: 52, width: 0, height: 24))
-precondition(
-    CaretReader.singleLineAnchor(omnibox, role: "AXTextField", subrole: kAXSecureTextFieldSubrole, offset: 0)
-        == nil)
-precondition(CaretReader.singleLineAnchor(omnibox, role: "AXTextArea", subrole: nil, offset: 0) == nil)
-precondition(CaretReader.singleLineAnchor(.zero, role: "AXTextField", subrole: nil, offset: 0) == nil)
+precondition(CaretGeometry(field: .zero, offset: 0, count: 0).resolve(singleLine: true) == nil)
 print("PASS • Chrome blank omnibox geometry and password exclusions")
 
 // Editable, non-secure controls can expose different subsets of AX geometry.
@@ -338,6 +333,76 @@ func checkCaretGeometry() {
 }
 checkCaretGeometry()
 
+// Window metadata has already been restricted to the active process.
+func checkInputHintGeometry() {
+    func window(_ id: UInt32, _ rect: CGRect, level: Int = 3) -> InputHintWindow {
+        InputHintWindow(id: id, rect: rect, level: level)
+    }
+    func expect(_ windows: [InputHintWindow], previous: Set<UInt32>, x: CGFloat, y: CGFloat) {
+        guard let point = InputHint.locate(windows, previous: previous) else {
+            fatalError("Missing input hint near (\(x), \(y))")
+        }
+        precondition(abs(point.x - x) < 0.01 && abs(point.y - y) < 0.01, "Unexpected hint at \(point)")
+    }
+
+    let frame = CGRect(x: 121, y: 497, width: 1269, height: 850)
+    let box = CGRect(x: 177, y: 510, width: 84, height: 77)
+    let surface = window(1, frame, level: 0)
+    let hint = window(2, box)
+    let other = window(3, box.offsetBy(dx: 170, dy: 40))
+    expect([hint, surface], previous: [1], x: 219, y: 522.32)
+    expect([surface, other, hint], previous: [1, 3], x: 219, y: 522.32)
+    // The lower edge extends one point beyond the surface, but the center is inside.
+    let full = window(4, CGRect(x: 0, y: 0, width: 2560, height: 1440), level: 3)
+    let bottom = window(5, CGRect(x: 882, y: 1364, width: 84, height: 77))
+    expect([full, bottom], previous: [4], x: 924, y: 1376.32)
+    for scale: CGFloat in [0.75, 1.25, 1.5] {
+        let scaled = CGRect(x: 177, y: 510, width: 84 * scale, height: 77 * scale)
+        expect([surface, window(2, scaled)], previous: [1], x: 177 + 42 * scale, y: 510 + 12.32 * scale)
+    }
+    // Inclusive size and aspect-ratio limits, then just outside each limit.
+    for (w, h) in [(54, 50), (148, 126), (64, 80), (112, 80)] {
+        let edge = CGRect(x: 177, y: 510, width: w, height: h)
+        expect([surface, window(2, edge)], previous: [1], x: edge.midX, y: 510 + CGFloat(h) * 0.16)
+    }
+    for (w, h) in [(53, 60), (149, 120), (60, 49), (104, 127), (63, 80), (113, 80)] {
+        let invalid = CGRect(x: 177, y: 510, width: w, height: h)
+        precondition(InputHint.locate([surface, window(2, invalid)], previous: [1]) == nil)
+    }
+    precondition(InputHint.locate([surface, hint], previous: [1, 2]) == nil)
+    for windows in [
+        [surface, hint, other], [surface], [hint],
+        [surface, window(2, box, level: 0)], [surface, window(2, box, level: 4)],
+        [window(1, frame, level: 2), hint],
+        [surface, window(2, CGRect(x: frame.maxX - 41, y: box.minY, width: 84, height: 77))],
+    ] {
+        precondition(InputHint.locate(windows, previous: [1]) == nil, "Ambiguous or ineligible input hint")
+    }
+    var state = InputHintState()
+    let first = CGPoint(x: 210, y: 520)
+    state.focus(123)
+    state.clicked(first)
+    precondition(state.resolve([surface])?.rect.midY == first.y)
+    state.switched()
+    precondition(state.resolve([surface, hint])?.rect.minX == 219)
+    precondition(state.resolve([surface])?.rect.minX == 219)
+    precondition(state.resolve([window(1, frame.offsetBy(dx: 2, dy: 5), level: 0)]) == nil)
+    state.clicked(first)
+    precondition(state.resolve([surface, hint]) != nil)
+    state.switched()
+    precondition(state.resolve([surface, hint])?.rect.minX == first.x)
+    state.clicked(nil)
+    precondition(state.resolve([surface, other]) == nil)
+    state.clicked(first)
+    state.focus(321)
+    precondition(state.resolve([surface]) == nil)
+    state.clicked(first)
+    precondition(state.resolve([other]) == nil)
+    precondition(InputHint.textPointer(.iBeam) && !InputHint.textPointer(.arrow))
+    print("PASS • input hint position, scaling, geometry limits, visibility, window levels and stale IDs")
+}
+checkInputHintGeometry()
+
 // Same locating logic for every app, input source and display arrangement.
 var placements = 0
 for frame in [
@@ -351,9 +416,10 @@ for frame in [
                 for role in ["AXComboBox", "AXTextField", "AXSearchField"] {
                     for offset in [0, 2] {
                         let f = CGRect(x: frame.midX - w / 2, y: 800 - y - h, width: w, height: h)
-                        let a = CaretReader.singleLineAnchor(f, role: role, subrole: nil, offset: offset)!
+                        precondition(CaretReader.allowed(role: role, subrole: nil, editable: false))
+                        let a = CaretGeometry(field: f, offset: offset, count: nil).resolve(singleLine: true)!
                         let anchor = CaretAnchor(rect: a, field: f)
-                        let origin = anchor.origin(top: 800, screens: [frame], click: nil, visible: [work])!
+                        let origin = anchor.origin(top: 800, screens: [frame], visible: [work])!
                         let result = CGRect(origin: origin, size: CaretArt.size)
                         precondition(work.contains(result))
                         precondition(!result.contains(CGPoint(x: a.minX, y: y + h / 2)))
@@ -371,14 +437,14 @@ for frame in [leftDisplay, lowDisplay] {
     for x in [frame.minX + 1, frame.maxX - 2] {
         for y in [frame.minY + 10, frame.maxY - 10] {
             let b = CaretAnchor(rect: CGRect(x: x, y: 1000 - y - 8, width: 0, height: 16), field: nil)
-            let point = b.origin(top: 1000, screens: [leftDisplay, lowDisplay], click: nil)!
+            let point = b.origin(top: 1000, screens: [leftDisplay, lowDisplay])!
             let label = CGRect(origin: point, size: CaretArt.size)
             precondition(frame.contains(label) && !label.contains(CGPoint(x: x, y: y)))
         }
     }
 }
-precondition(CaretAnchor(rect: .zero, field: nil).origin(top: 1000, screens: [leftDisplay], click: nil) == nil)
-precondition(anchor.origin(top: top, screens: [display.visibleFrame], click: fieldCenter) != nil)
+precondition(CaretAnchor(rect: .zero, field: nil).origin(top: 1000, screens: [leftDisplay]) == nil)
+precondition(anchor.origin(top: top, screens: [display.visibleFrame]) != nil)
 
 caret.start(listen: false)
 run(0.08)
@@ -421,10 +487,10 @@ precondition(panel.frame.minY > fieldCenter.y + 10 && panel.frame.minX >= fieldC
 let edgeScreen = CGRect(x: 0, y: 0, width: 1000, height: 700)
 let topLine = CaretAnchor(rect: CGRect(x: 100, y: 6, width: 0, height: 20),
                           field: CGRect(x: 96, y: 2, width: 240, height: 38))
-let below = topLine.origin(top: edgeScreen.maxY, screens: [edgeScreen], click: nil)!
+let below = topLine.origin(top: edgeScreen.maxY, screens: [edgeScreen])!
 precondition(below.y + CaretArt.size.height < edgeScreen.maxY - 26 && below.x >= 120)
 let multiline = CaretAnchor(rect: anchor.rect, field: anchor.field!.insetBy(dx: 0, dy: -120))
-let middle = multiline.origin(top: top, screens: [display.visibleFrame], click: nil)!
+let middle = multiline.origin(top: top, screens: [display.visibleFrame])!
 precondition(middle.y > fieldCenter.y + 10 && middle.x > fieldCenter.x)
 
 for (number, glyph) in [(1, "A"), (2, "あ"), (3, "繁"), (4, "简"), (4, "简")] {

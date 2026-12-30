@@ -42,7 +42,7 @@ struct CaretAnchor {
         CGRect(x: r.origin.x, y: top - r.maxY, width: r.width, height: r.height)
     }
 
-    func origin(top: CGFloat, screens: [CGRect], click: CGPoint?, visible: [CGRect]? = nil) -> CGPoint? {
+    func origin(top: CGFloat, screens: [CGRect], visible: [CGRect]? = nil) -> CGPoint? {
         // An insertion point is usually zero pixels wide.
         guard rect.origin.x.isFinite, rect.origin.y.isFinite, rect.size.width >= 0,
             rect.size.width <= 120, rect.size.height > 0, rect.size.height <= 240
@@ -59,10 +59,7 @@ struct CaretAnchor {
         guard screen.width > size.width + 8, screen.height > size.height + 8 else { return nil }
         if let field, !field.isEmpty {
             let frame = appKit(field, top).insetBy(dx: -4, dy: -4)
-            guard frame.contains(point), click.map({ frame.contains($0) }) ?? true else { return nil }
-        } else if let click {
-            // Some editors expose range bounds but no enclosing field bounds.
-            guard caret.insetBy(dx: -36, dy: -8).contains(click) else { return nil }
+            guard frame.contains(point) else { return nil }
         }
         // Leave small composers and the system's input indicator unobstructed.
         // In large documents avoid covering the window controls above line one.
@@ -145,6 +142,111 @@ struct CaretGeometry {
     }
 }
 
+struct InputHintWindow {
+    let id: UInt32
+    let rect: CGRect
+    let level: Int
+
+    var surface: Bool {
+        (level == 0 || level == Int(CGWindowLevelForKey(.floatingWindow)))
+            && rect.width >= 160 && rect.height >= 72
+    }
+}
+
+/// When an editor supplies no text geometry, retain only a point in its
+/// foreground window. Use only geometry, never window titles, pixels, or keyboard events.
+enum InputHint {
+    static func windows(for pid: pid_t) -> [InputHintWindow] {
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+        return (list as? [[String: Any]] ?? []).compactMap { entry in
+            guard entry[kCGWindowOwnerPID as String] as? pid_t == pid,
+                let number = entry[kCGWindowNumber as String] as? UInt32,
+                let layer = entry[kCGWindowLayer as String] as? Int,
+                let bounds = entry[kCGWindowBounds as String] as? [String: CGFloat],
+                let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary)
+            else { return nil }
+            return InputHintWindow(id: number, rect: rect, level: layer)
+        }
+    }
+
+    // Only consider a newly visible, unambiguous floating indicator during
+    // the short interval immediately following an actual input source change.
+    static func locate(_ windows: [InputHintWindow], previous: Set<UInt32>) -> CGPoint? {
+        let eligible = windows.filter { item in
+            let box = item.rect
+            let center = CGPoint(x: box.midX, y: box.midY)
+            return !previous.contains(item.id)
+                && item.level == Int(CGWindowLevelForKey(.floatingWindow))
+                && (54...148).contains(box.width) && (50...126).contains(box.height)
+                && (0.8...1.4).contains(box.width / box.height)
+                && windows.contains { $0.surface && $0.rect.contains(center) }
+        }
+        guard eligible.count == 1, let box = eligible.first?.rect else { return nil }
+        // The native indicator includes transparent margins and sits below the caret.
+        return CGPoint(x: box.midX, y: box.minY + box.height * 0.16)
+    }
+
+    static func textPointer(_ cursor: NSCursor?) -> Bool {
+        guard let cursor else { return false }
+        return [NSCursor.iBeam, .iBeamCursorForVerticalLayout].contains { beam in
+            if cursor == beam { return true }
+            guard cursor.hotSpot == beam.hotSpot, cursor.image.size == beam.image.size,
+                let image = cursor.image.tiffRepresentation else { return false }
+            return image == beam.image.tiffRepresentation
+        }
+    }
+}
+
+struct InputHintState {
+    private(set) var point: CGPoint?
+    private var owner: InputHintWindow?
+    private var pid: pid_t?
+    private var previous: Set<UInt32> = []
+    private var until: ContinuousClock.Instant?
+
+    mutating func focus(_ current: pid_t) {
+        if pid != current { self = InputHintState(); pid = current }
+    }
+
+    mutating func clicked(_ position: CGPoint?) {
+        point = position
+        owner = nil
+        until = nil
+    }
+
+    mutating func switched() {
+        until = ContinuousClock.now + .milliseconds(460)
+    }
+
+    var watching: Bool { until.map { ContinuousClock.now < $0 } ?? false }
+
+    mutating func resolve(_ windows: [InputHintWindow]) -> CaretAnchor? {
+        if watching, let indicator = InputHint.locate(windows, previous: previous) {
+            point = indicator
+            owner = nil
+            until = nil
+        }
+        previous = Set(windows.map(\.id))
+        guard let point else { return nil }
+        if let owner {
+            guard windows.contains(where: { $0.id == owner.id && $0.surface && $0.rect == owner.rect })
+            else { clicked(nil); return nil }
+        } else {
+            guard let surface = windows.first(where: { $0.surface && $0.rect.contains(point) })
+            else { clicked(nil); return nil }
+            owner = surface
+        }
+        return CaretAnchor(rect: CGRect(x: point.x, y: point.y - 9, width: 0, height: 18), field: nil)
+    }
+}
+
+enum CaretReading {
+    case located(CaretAnchor)
+    case unavailable
+    case excluded
+}
+
+
 enum CaretReader {
     static func allowed(role: String, subrole: String?, editable: Bool) -> Bool {
         guard subrole != kAXSecureTextFieldSubrole, role != "AXSecureTextField" else { return false }
@@ -155,18 +257,6 @@ enum CaretReader {
         }
     }
 
-    // Some single-line fields expose only the control bounds. Anchor at
-    // the leading edge for offset zero, the trailing edge for an unknown
-    // nonzero position. Never infer character widths by reading the text.
-    static func singleLineAnchor(_ field: CGRect, role: String, subrole: String?, offset: Int) -> CGRect? {
-        guard allowed(role: role, subrole: subrole, editable: false),
-            [kAXTextFieldRole, kAXComboBoxRole, "AXSearchField"].contains(role),
-            field.minX.isFinite, field.minY.isFinite, field.width >= 24, field.width <= 16000,
-            (10...72).contains(field.height), offset >= 0, offset != NSNotFound
-        else { return nil }
-        return CaretGeometry(field: field, offset: offset, count: nil).resolve(singleLine: true)
-    }
-
     private static func unpack<T>(_ raw: Any?, _ type: AXValueType, into value: inout T) -> Bool {
         guard let raw, CFGetTypeID(raw as CFTypeRef) == AXValueGetTypeID() else { return false }
         let ax = raw as! AXValue
@@ -175,10 +265,10 @@ enum CaretReader {
     }
 
     /// Runs only on a serial worker. Do not fetch AXValue, AXSelectedText, or any text content.
-    static func locate(_ pid: pid_t) -> CaretAnchor? {
-        guard AXIsProcessTrusted(), !IsSecureEventInputEnabled() else { return nil }
+    static func read(_ pid: pid_t) -> CaretReading {
+        guard AXIsProcessTrusted(), !IsSecureEventInputEnabled() else { return .excluded }
         let app = AXUIElementCreateApplication(pid)
-        guard AXUIElementSetMessagingTimeout(app, 0.065) == .success else { return nil }
+        guard AXUIElementSetMessagingTimeout(app, 0.065) == .success else { return .unavailable }
         var object: CFTypeRef?
         let status = AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &object)
         if status == .noValue || status == .attributeUnsupported {
@@ -187,17 +277,17 @@ enum CaretReader {
             var win: CFTypeRef?
             guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &win) == .success,
                 let win, CFGetTypeID(win) == AXUIElementGetTypeID()
-            else { return nil }
+            else { return .unavailable }
             let window = win as! AXUIElement
             guard AXUIElementSetMessagingTimeout(window, 0.065) == .success,
                 AXUIElementCopyAttributeValue(window, kAXFocusedUIElementAttribute as CFString, &object)
                     == .success
-            else { return nil }
+            else { return .unavailable }
         } else if status != .success {
-            return nil
+            return .unavailable
         }
-        guard let object, CFGetTypeID(object) == AXUIElementGetTypeID() else { return nil }
-        return anchor(of: object as! AXUIElement)
+        guard let object, CFGetTypeID(object) == AXUIElementGetTypeID() else { return .unavailable }
+        return read(element: object as! AXUIElement)
     }
 
     private static func parameter(_ element: AXUIElement, _ key: String, _ value: CFTypeRef) -> CFTypeRef? {
@@ -259,18 +349,19 @@ enum CaretReader {
         return geometry.resolve(neighbor: neighbor, marker: marker, singleLine: singleLine)
     }
 
-    static func anchor(of element: AXUIElement) -> CaretAnchor? {
-        guard AXUIElementSetMessagingTimeout(element, 0.065) == .success else { return nil }
+    static func read(element: AXUIElement) -> CaretReading {
+        guard AXUIElementSetMessagingTimeout(element, 0.065) == .success else { return .unavailable }
         let keys = [
             kAXRoleAttribute, kAXSubroleAttribute, "AXEditable",
             kAXSelectedTextRangeAttribute, kAXPositionAttribute, kAXSizeAttribute, kAXNumberOfCharactersAttribute,
         ]
         var results: CFArray?
         guard AXUIElementCopyMultipleAttributeValues(element, keys as CFArray, [], &results) == .success,
-            let values = results as? [Any], values.count == keys.count,
-            let role = values[0] as? String, allowed(role: role, subrole: values[1] as? String,
-                                                    editable: values[2] as? Bool == true)
-        else { return nil }
+            let values = results as? [Any], values.count == keys.count
+        else { return .unavailable }
+        guard let role = values[0] as? String, allowed(role: role, subrole: values[1] as? String,
+                                                        editable: values[2] as? Bool == true)
+        else { return .excluded }
         var origin = CGPoint.zero, size = CGSize.zero
         var frame: CGRect?
         if unpack(values[4], .cgPoint, into: &origin), unpack(values[5], .cgSize, into: &size),
@@ -287,13 +378,13 @@ enum CaretReader {
                 neighbor = bounds(element, min(range.location, count - 1), 1)
             }
             if let caret = geometry.native(insertion, neighbor) {
-                return CaretAnchor(rect: caret, field: frame)
+                return .located(CaretAnchor(rect: caret, field: frame))
             }
         }
         let single = [kAXTextFieldRole, kAXComboBoxRole, "AXSearchField"].contains(role)
         guard let caret = markerPosition(element, geometry: geometry, neighbor: neighbor, singleLine: single)
-        else { return nil }
-        return CaretAnchor(rect: caret, field: frame)
+        else { return .unavailable }
+        return .located(CaretAnchor(rect: caret, field: frame))
     }
 }
 
@@ -342,7 +433,8 @@ final class SmartCaret {
         var frontPID: () -> pid_t? = { NSWorkspace.shared.frontmostApplication?.processIdentifier }
         var secure: () -> Bool = { IsSecureEventInputEnabled() }
         var trusted: () -> Bool = { AXIsProcessTrusted() }
-        var locate: (pid_t) -> CaretAnchor? = CaretReader.locate
+        var locate: (pid_t) -> CaretReading = CaretReader.read
+        var windows: (pid_t) -> [InputHintWindow] = InputHint.windows
     }
 
     private let model: AppModel
@@ -352,6 +444,8 @@ final class SmartCaret {
     private var enabled = false
     private var active = false
     private var lastGlyph: String?
+    private var hints = InputHintState()
+    private var pressed: (point: CGPoint, text: Bool)?
     private var monitor: Any?
     private var editor: EditorEvents?
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
@@ -452,9 +546,9 @@ final class SmartCaret {
         stopAccessTimer()
         guard listening else { return }
         if monitor == nil {
-            monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp, .scrollWheel]) { [weak self] _ in
-                self?.trigger(retry: true)
-            }
+            monitor = NSEvent.addGlobalMonitorForEvents(
+                matching: [.leftMouseDown, .leftMouseUp, .scrollWheel]
+            ) { [weak self] event in self?.pointerEvent(event) }
         }
         guard let pid = environment.frontPID(), pid > 0, pid != getpid(), editor?.pid != pid else { return }
         detachEditor()
@@ -469,6 +563,27 @@ final class SmartCaret {
             worker.async { source.attach() }
         }
         editorChanged(selection: false)
+    }
+
+    private func pointerEvent(_ event: NSEvent) {
+        guard let pid = target else { hide(); return }
+        if event.type == .scrollWheel {
+            if hints.point != nil || hints.watching { hide() }
+            trigger(retry: true)
+            return
+        }
+        guard let point = event.cgEvent?.location else { hide(); trigger(retry: true); return }
+        let isText = InputHint.textPointer(NSCursor.currentSystem)
+        if event.type == .leftMouseDown {
+            pressed = (point, isText)
+            return
+        }
+        let click = pressed.map { hypot($0.point.x - point.x, $0.point.y - point.y) <= 4 } ?? true
+        let text = isText || pressed?.text == true
+        hide()
+        hints.focus(pid)
+        if click && text { hints.clicked(point) }
+        trigger(retry: true)
     }
 
     private func detachEditor() {
@@ -513,6 +628,14 @@ final class SmartCaret {
         let glyph = model.info.caretGlyph
         guard glyph != lastGlyph else { return }
         lastGlyph = glyph
+        sourceSelected()
+    }
+
+    func sourceSelected() {
+        if listening, let pid = target {
+            hints.focus(pid)
+            hints.switched()
+        }
         trigger()
     }
 
@@ -560,7 +683,10 @@ final class SmartCaret {
         let environment = self.environment
         worker.async { [weak self] in
             let trust = environment.trusted()
-            let anchor = trust ? environment.locate(pid) : nil
+            let reading: CaretReading = trust ? environment.locate(pid) : .excluded
+            let windows: [InputHintWindow]
+            if case .unavailable = reading { windows = environment.windows(pid) }
+            else { windows = [] }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.checking = false
@@ -573,10 +699,23 @@ final class SmartCaret {
                 guard self.generation == ticket else { return }
                 guard trust else { self.setAccess(false); return }
                 guard self.target == pid, let glyph = self.model.info.caretGlyph else { self.hide(); return }
+                let anchor: CaretAnchor?
+                switch reading {
+                case .located(let position):
+                    self.hints = InputHintState()
+                    anchor = position
+                case .excluded:
+                    self.hints = InputHintState()
+                    anchor = nil
+                case .unavailable:
+                    self.hints.focus(pid)
+                    anchor = self.hints.resolve(windows)
+                    if self.hints.watching && !self.needsRefresh { self.trigger(delay: 95) }
+                }
                 let screens = NSScreen.screens
                 guard let top = screens.first?.frame.maxY,
                     let pos = anchor?.origin(
-                        top: top, screens: screens.map(\.frame), click: nil, visible: screens.map(\.visibleFrame))
+                        top: top, screens: screens.map(\.frame), visible: screens.map(\.visibleFrame))
                 else {
                     self.dismissPanel()
                     if retry && !self.needsRefresh { self.trigger(delay: 300) }
@@ -623,6 +762,8 @@ final class SmartCaret {
     }
 
     private func hide() {
+        hints = InputHintState()
+        pressed = nil
         generation &+= 1
         pending?.cancel()
         pending = nil

@@ -73,6 +73,15 @@ enum UpdatePackage {
         try run("/usr/bin/codesign", ["--verify", "--strict", "--deep", "--all-architectures",
                                       "-R=" + requirement, app.path],
                 failure: "更新程式的簽章無效，或簽署者不符。")
+        let system = ProcessInfo.processInfo.operatingSystemVersion
+        guard let minimum = info["LSMinimumSystemVersion"] as? String,
+              let required = MiniVersion(minimum),
+              let current = MiniVersion("\(system.majorVersion).\(system.minorVersion).\(system.patchVersion)"),
+              current >= required,
+              let architectures = CFBundleCopyExecutableArchitecturesForURL(executable as CFURL) as? [Int],
+              architectures == [Int(CPU_TYPE_ARM64)] else {
+            throw Failure("這份更新不適用於本機的處理器或 macOS 版本，已保留原版。")
+        }
         let message = "macOS 無法確認這份更新已通過 Apple 公證。"
         let report = try run("/usr/sbin/spctl", ["--assess", "--type", "execute", "-vv", app.path],
                              failure: message, report: true)

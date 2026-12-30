@@ -64,7 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hud = HUD(model)
         caret = SmartCaret(model, environment: caretEnvironment)
         model.onCaretAccess = { [weak self] in self?.caret.requestAccess() }
-        model.onDirectSelection = { [weak self] in self?.caret.trigger() }
+        model.onDirectSelection = { [weak self] in self?.caret.sourceSelected() }
         model.onInfo = { [weak self] in self?.onInfo() }
         model.onAppearance = { [weak self] in
             self?.hud.layout()

@@ -6,15 +6,17 @@
   <img src="Artwork/badge.png" width="104" alt="あㄅA 輸入切換浮窗，左側顯示輸入來源，右側顯示小麥注音的繁簡狀態">
 </p>
 
-**KanaBopoA** shows the current input source beside the text cursor or in a floating badge on macOS 14 and later. Switch with a click or an Fn shortcut. Optional McBopomofo integration lets you choose Traditional or Simplified Chinese output.
+**KanaBopoA** shows the current input source beside the text cursor or in a floating badge on Apple Silicon Macs running macOS 27 or later. Switch with a click or an Fn shortcut. Optional McBopomofo integration lets you choose Traditional or Simplified Chinese output.
 
 [使用說明](https://jerming.github.io/KanaBopoA/) · [隱私政策](https://jerming.github.io/KanaBopoA/privacy.html) · [問題與建議](https://github.com/Jerming/KanaBopoA/issues)
 
 ## 安裝與更新
 
-1. 在執行 macOS 14 以上版本的 Mac 上，下載 [KanaBopoA-1.3.1-Notarized.dmg](https://github.com/Jerming/KanaBopoA/releases/download/v1.3.1/KanaBopoA-1.3.1-Notarized.dmg)。
+1. 在執行 macOS 27 以上版本的 Apple Silicon Mac 上，下載 [KanaBopoA-1.3.2-Notarized.dmg](https://github.com/Jerming/KanaBopoA/releases/download/v1.3.2/KanaBopoA-1.3.2-Notarized.dmg)。
 2. 打開 DMG，把「あㄅA 輸入切換」拖到「應用程式」資料夾。退出磁碟映像檔，從「應用程式」啟動。
 3. 到 macOS「系統設定 → 鍵盤」加入常用的輸入來源。
+
+Intel Mac 或 macOS 26 及更早版本請保留 [1.3.1](https://github.com/Jerming/KanaBopoA/releases/tag/v1.3.1)。舊版檢查更新時仍可能列出不相容的新版。
 
 **手動檢查更新**時，點選單列的「あ ㄅ A」圖示，或用滑鼠右鍵點浮窗，選「檢查更新…」。App 這時才會向 GitHub 查詢正式版。確認更新後，App 會下載 DMG、核對檔案大小和 SHA-256，並驗證簽章與 Apple 公證。驗證通過後會自動取代原本的 App 並重新啟動。若公證版 DMG 還沒上傳，請稍後再檢查。
 
@@ -22,9 +24,11 @@
 
 在選單或「設定 → 顯示方式」中，**「文字游標提示」和「右上角浮窗」可以分別開關**。關掉浮窗後，選單列仍會保留圖示，方便你重新開啟。
 
-開啟「文字游標提示」後，點「開啟系統設定…」，在「隱私權與安全性 → 輔助使用」允許「あㄅA 輸入切換」。回到支援定位的文字欄位，提示會常駐在游標旁，隨輸入法顯示 **A**、**あ** 或小麥注音的 **繁／简**。密碼欄位和安全輸入期間會隱藏提示。
+開啟「文字游標提示」後，點「開啟系統設定…」，在「隱私權與安全性 → 輔助使用」允許「あㄅA 輸入切換」。回到支援定位的文字欄位，提示會常駐在游標旁，隨輸入法顯示 **A**、**あ** 或小麥注音的 **繁／简**。偵測到密碼欄位或安全輸入時會隱藏提示。
 
-若 App 未提供精確位置，提示會根據目前這段文字的外框、字元數和游標偏移量估算位置，或靠近小型輸入框邊緣。若仍無法定位，右上角浮窗仍可顯示輸入法。
+若 App 未提供精確位置，提示會根據目前這段文字的外框、字元數和游標偏移量估算位置，或靠近小型輸入框邊緣。
+
+如果 App 連文字框的位置都沒有提供，提示會停在最近點擊 I 字形指標的位置，或切換輸入法時系統短暫顯示標記的位置。這時提示不會逐字移動。捲動或切到其他 App 後會清除這個位置。
 
 如果只有部分 App 不顯示提示，可在「輔助使用」打開本程式的詳細資訊，確認 macOS 是否只允許存取指定的 App。浮窗和快捷鍵不需要「輔助使用」權限。
 
@@ -57,7 +61,7 @@
 
 ## 從原始碼建置
 
-需使用 macOS 14 以上版本和完整的 Xcode。下載或複製此儲存庫後，在專案根目錄執行以下指令。
+需使用 Apple Silicon Mac、macOS 27 以上版本及含 macOS 27 SDK 的 Xcode。下載或複製此儲存庫後，在專案根目錄執行以下指令。
 
 ```sh
 ./build.sh
@@ -77,7 +81,7 @@ open ".build/Build/Products/Release/あㄅA 輸入切換.app"
 
 ## 隱私與問題回報
 
-App 在本機處理輸入法狀態和游標定位。「文字游標提示」透過 macOS 輔助使用功能取得焦點、欄位類型、字元數、選取範圍和畫面座標，不讀取或記錄文字內容。手動檢查與下載更新時會連線到 GitHub，不會傳送輸入內容、游標位置或偏好設定。
+App 在本機處理輸入法狀態和游標定位。「文字游標提示」透過 macOS 輔助使用功能取得焦點、欄位類型、字元數、選取範圍和畫面座標，也會在需要時比對滑鼠點擊位置、指標形狀及前景 App 的視窗位置和大小。不截圖，不讀取或記錄文字內容。手動檢查與下載更新時會連線到 GitHub，不會傳送輸入內容、游標位置或偏好設定。
 
 「小麥繁簡」是選用功能。啟用後，App 會定期讀取小麥注音的 `ChineseConversionEnabled` 設定，只有你點擊繁簡按鈕或按下 Fn + 3、Fn + 4 時才會寫入。關閉整合後即停止讀寫，保留小麥注音最後的設定。
 
