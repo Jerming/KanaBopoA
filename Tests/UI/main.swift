@@ -272,6 +272,50 @@ func nativeGeometryTest() {
         }
     }
     print("PASS • native AX vs AppKit on blank, first, middle, end and multiline insertion points")
+
+    // Drive the real panel from the fixture's own AX element. Only the identity
+    // and input source are simulated, so this needs no cross-app permissions.
+    let previous = active
+    let previousTrust = model.caretTrusted
+    let tracker = SmartCaret(model, environment: .init(
+        frontPID: { editorPID }, secure: { false }, trusted: { true },
+        locate: { _ in CaretReader.read(element: editor) },
+        windows: { _ in fatalError("A native text view should not need a window estimate") }))
+    choices.append(integrated)
+    defer {
+        tracker.stop()
+        choices.removeLast()
+        active = previous
+        mock.refresh()
+        model.caretTrusted = previousTrust
+    }
+    view.string = "小古注音    abcdefghijklmn"
+    window.displayIfNeeded()
+    tracker.start(listen: false)
+    eventually("Fixture is ready") { model.caretTrusted }
+    for input in [choices[0], choices[1], integrated] {
+        active = input.id
+        mock.refresh()
+        tracker.inputChanged()
+        if input.isIntegrated {
+            tracker.nativeReport(Notification(name: SmartCaret.nativeVisibility, object: "unavailable"))
+        }
+        for index in [0, 9, 16] {
+            let range = NSRange(location: index, length: 0)
+            view.setSelectedRange(range)
+            let expected = view.firstRect(forCharacterRange: range, actualRange: nil)
+            tracker.editorChanged(selection: true)
+            eventually("Panel should follow insertion point at index \(index)") {
+                guard let panel = tracker.panel, panel.isVisible, tracker.displayedGlyph == model.info.caretGlyph
+                else { return false }
+                let box = panel.frame
+                let above = abs(box.minY - expected.maxY - 5) < 1
+                let below = abs(expected.minY - box.maxY - 5) < 1
+                return (above || below) && abs(box.minX - expected.minX - (above ? 8 : 24)) < 1
+            }
+        }
+    }
+    print("PASS • live AppKit panel at 9 AX insertion points across English, Japanese and Chinese fallback")
 }
 nativeGeometryTest()
 

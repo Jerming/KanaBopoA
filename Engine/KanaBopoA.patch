@@ -371,7 +371,7 @@
 +#   小古注音 ㄒㄧㄠˇ-ㄍㄨˇ-ㄓㄨˋ-ㄧㄣ
 --- a/Source/InputMethodController.swift
 +++ b/Source/InputMethodController.swift
-@@ -53,0 +54,11 @@
+@@ -53,0 +54,20 @@
 +    // IMK callbacks are not main-actor isolated. Defer all caret work until
 +    // after the input event, and keep activation and refreshes in FIFO order.
 +    @MainActor private lazy var inputCaret = InputCaret()
@@ -383,10 +383,19 @@
 +        }
 +    }
 +
-@@ -65,0 +77,2 @@
++    // Preserve the rectangle from the IMK callback, not its short-lived proxy.
++    private func recordInputCaret(_ frame: CGRect) {
++        DispatchQueue.main.async {
++            guard self.currentClient != nil else { return }
++            let index = Int(clamping: (self.state as? InputState.NotEmpty)?.cursorIndex ?? 0)
++            self.inputCaret.received(frame, cursorIndex: index)
++        }
++    }
++
+@@ -65,0 +86,2 @@
 +        NotificationCenter.default.addObserver(
 +            self, selector: #selector(refreshInputCaret(_:)), name: MenuAction.settingsDidSync, object: nil)
-@@ -153,0 +167,18 @@
+@@ -153,0 +176,18 @@
 +        let showSwitcher = switcherRunning
 +        if showSwitcher {
 +            // IMK forwards selectors, so don't rely on a represented object
@@ -405,7 +414,7 @@
 +            }
 +            menu.addItem(NSMenuItem.separator())
 +        }
-@@ -157,3 +188,5 @@
+@@ -157,3 +197,5 @@
 -        menu.addItem(
 -            withTitle: NSLocalizedString("Check for Updates…", comment: ""),
 -            action: #selector(checkForUpdate(_:)), keyEquivalent: "")
@@ -414,19 +423,26 @@
 +                withTitle: "小古注音切換設定…",
 +                action: #selector(showSwitcherSettings(_:)), keyEquivalent: "")
 +        }
-@@ -179,2 +212 @@
+@@ -179,2 +221,8 @@
 -
 -        (NSApp.delegate as? AppDelegate)?.checkForUpdate()
-+        DispatchQueue.main.async { self.inputCaret.activate(client as? IMKTextInput) }
-@@ -183,0 +216 @@
++        DispatchQueue.main.async {
++            guard self.currentClient != nil else { return }
++            self.inputCaret.activate { [weak self] in
++                guard let self, self.currentClient != nil else { return nil }
++                if let live = self.client() { return live }
++                return self.currentClient as? IMKTextInput
++            }
++        }
+@@ -183,0 +232 @@
 +        DispatchQueue.main.async { self.inputCaret.deactivate() }
-@@ -189,0 +223 @@
+@@ -189,0 +239 @@
 +        defer { refreshInputCaret() }
-@@ -208,0 +243 @@
+@@ -208,0 +259 @@
 +        defer { refreshInputCaret() }
-@@ -219,0 +255 @@
-+        defer { refreshInputCaret() }
-@@ -278,0 +315,24 @@
+@@ -262,0 +314 @@
++        recordInputCaret(textFrame)
+@@ -278,0 +331,24 @@
 +    private var switcherRunning: Bool {
 +        NSRunningApplication.runningApplications(withBundleIdentifier: SwitcherAction.domain)
 +            .contains { !$0.isTerminated }
@@ -451,23 +467,27 @@
 +            object: nil, userInfo: nil, deliverImmediately: true)
 +    }
 +
-@@ -283,0 +344 @@
+@@ -283,0 +360 @@
 +        defer { refreshInputCaret() }
-@@ -324,4 +384,0 @@
+@@ -324,4 +400,0 @@
 -    @objc func checkForUpdate(_ sender: Any?) {
 -        (NSApp.delegate as? AppDelegate)?.checkForUpdate(forced: true)
 -    }
 -
-@@ -348,0 +406,5 @@
+@@ -348,0 +422,5 @@
 +        Self.reloadSharedPhrases()
 +        checkUserFileIssues()
 +    }
 +
 +    static func reloadSharedPhrases() {
-@@ -355,2 +417 @@
+@@ -355,2 +433 @@
 -        McBopomofoInputMethodController.latestUserFileIssues = []
 -        checkUserFileIssues()
 +        latestUserFileIssues = []
+@@ -898,0 +976 @@
++        recordInputCaret(lineHeightRect)
+@@ -931,0 +1010 @@
++        recordInputCaret(lineHeightRect)
 --- a/Source/KeyHandler.mm
 +++ b/Source/KeyHandler.mm
 @@ -48,2 +48,2 @@
@@ -504,7 +524,7 @@
 +	<string>1.4.2</string>
 @@ -22 +24 @@
 -	<string>2510</string>
-+	<string>14</string>
++	<string>15</string>
 @@ -27 +29 @@
 -			<key>org.openvanilla.inputmethod.McBopomofo.Bopomofo</key>
 +			<key>local.jerming.inputmethod.KanaBopoA.Bopomofo</key>

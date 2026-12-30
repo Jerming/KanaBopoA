@@ -1,5 +1,5 @@
 import AppKit
-@preconcurrency import Carbon
+import Carbon
 import InputMethodKit
 
 /// Use the inline offset already passed to setMarkedText. The optional
@@ -116,20 +116,31 @@ struct InputCaretStatus {
     }
 }
 
+/// One slow request stops explicit IMK polling until a new activation. Frames
+/// already returned by the normal keyboard handler remain usable.
+struct InputCaretPolling {
+    static let limit = Duration.milliseconds(50)
+    private(set) var enabled = true
+
+    mutating func observe(_ duration: Duration) {
+        if duration >= Self.limit { enabled = false }
+    }
+}
+
 @MainActor
 final class InputCaret {
     private static weak var current: InputCaret?
     private var cursorIndex = 0
     private let notify: (String) -> Void
-    private weak var client: IMKTextInput?
+    private var client: (@MainActor () -> IMKTextInput?)?
     private var panel: InputCaretPanel?
     private var pending: Timer?
     private var tracking: Timer?
     private var retry: Timer?
     private var status = InputCaretStatus()
-    private let reader = DispatchQueue(label: "KanaBopoA.IMK.geometry", qos: .userInitiated)
-    private var request: UUID?
-    private var refreshAfterRead = false
+    private var polling = InputCaretPolling()
+    private var revision: UInt = 0
+    private var reading = false
     private var owner: pid_t?
     private var nextRead = ContinuousClock.now
     private var mouse = CGPoint.zero
@@ -141,7 +152,7 @@ final class InputCaret {
         self.notify = notify
     }
 
-    func activate(_ client: IMKTextInput?) {
+    func activate(_ client: (@MainActor () -> IMKTextInput?)?) {
         // Two controllers can activate before the previous session deactivates.
         let previous = Self.current
         Self.current = nil
@@ -149,6 +160,7 @@ final class InputCaret {
         Self.current = self
         cursorIndex = 0
         status = InputCaretStatus()
+        polling = InputCaretPolling()
         guard let client else { report(false); return }
         self.client = client
         refresh()
@@ -161,8 +173,7 @@ final class InputCaret {
     }
 
     private func stop() {
-        request = nil
-        refreshAfterRead = false
+        revision &+= 1
         client = nil
         owner = nil
         hide()
@@ -186,7 +197,7 @@ final class InputCaret {
 
     private func missingPosition() {
         hide()
-        guard let delay = status.retryDelay() else { return }
+        guard polling.enabled, let delay = status.retryDelay() else { return }
         let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.readPosition() }
         }
@@ -194,13 +205,40 @@ final class InputCaret {
         RunLoop.main.add(timer, forMode: .common)
     }
 
-    // Defer cross-process IMK calls until the key handler has returned. Coalesce a burst
-    // without continually postponing the first update during sustained typing.
+    // The keyboard, candidate and tooltip callbacks already have a rectangle.
+    // Discard pending polls. Do not call back into the client for a key event.
+    func received(_ rect: CGRect, cursorIndex: Int) {
+        guard Self.current === self else { return }
+        revision &+= 1
+        self.cursorIndex = cursorIndex
+        retry?.invalidate()
+        retry = nil
+        pending?.invalidate()
+        pending = nil
+        guard allowed(),
+              let point = InputCaretGeometry.origin(
+                  rect, screens: NSScreen.screens.map { ($0.frame, $0.visibleFrame) })
+        else { hide(); return }
+        present(at: point)
+    }
+
+    private func allowed() -> Bool {
+        guard Self.current === self, !IsSecureEventInputEnabled(),
+              let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+              owner == nil || owner == pid,
+              !NSRunningApplication.runningApplications(withBundleIdentifier: SwitcherAction.domain).isEmpty,
+              SwitcherAction.caret.checked() == true else { return false }
+        owner = pid
+        return true
+    }
+
+    // Activate and poll only from the main run loop, after the input callback.
+    // Always obtain the controller's current client instead of caching a proxy.
     func refresh(cursorIndex: Int? = nil) {
         guard Self.current === self, client != nil else { return }
         if let cursorIndex { self.cursorIndex = cursorIndex }
-        guard pending == nil else { return }
-        guard request == nil else { refreshAfterRead = true; return }
+        guard pending == nil, !reading else { return }
+        guard polling.enabled else { hide(); return }
         retry?.invalidate()
         retry = nil
         let timer = Timer(timeInterval: 0.035, repeats: false) { [weak self] _ in
@@ -213,46 +251,26 @@ final class InputCaret {
     private func readPosition() {
         pending = nil
         retry = nil
-        guard Self.current === self, request == nil else { return }
-        guard let client, !IsSecureEventInputEnabled(),
-              !NSRunningApplication.runningApplications(withBundleIdentifier: SwitcherAction.domain).isEmpty,
-              SwitcherAction.caret.checked() == true else { hide(); return }
-        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier
-        else { missingPosition(); return }
-        guard owner == nil || owner == pid else { hide(); return }
-        owner = pid
-        // A slow client must never block IMK's keyboard callbacks. Keep one
-        // outstanding request and discard stale replies after session changes.
-        let id = UUID()
-        request = id
-        let deadline = ContinuousClock.now + .milliseconds(180)
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(180)) { [weak self] in
-            guard let self, self.request == id else { return }
-            self.hide()
-        }
-        let index = cursorIndex
+        guard Self.current === self, !reading else { return }
+        guard polling.enabled, allowed() else { hide(); return }
+        reading = true
+        defer { reading = false }
+        let token = revision
         let screens = NSScreen.screens.map { (frame: $0.frame, visible: $0.visibleFrame) }
-        reader.async { [weak self] in
-            let origin = InputCaretGeometry.position(cursorIndex: index, screens: screens) { offset in
-                guard ContinuousClock.now < deadline, !IsSecureEventInputEnabled() else { return nil }
-                var rect = CGRect.zero
-                _ = client.attributes(forCharacterIndex: offset, lineHeightRectangle: &rect)
-                return rect
-            }
-            DispatchQueue.main.async {
-                guard let self, Self.current === self, self.request == id else { return }
-                self.request = nil
-                let changed = self.refreshAfterRead
-                self.refreshAfterRead = false
-                guard self.client === client, self.owner == pid, !IsSecureEventInputEnabled(),
-                      NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
-                      SwitcherAction.caret.checked() == true else { self.hide(); return }
-                guard ContinuousClock.now < deadline, let origin
-                else { self.missingPosition(); return }
-                self.present(at: origin)
-                if changed { self.refresh() }
-            }
+        let start = ContinuousClock.now
+        guard let proxy = client?() else { missingPosition(); return }
+        let point = InputCaretGeometry.position(cursorIndex: cursorIndex, screens: screens) { offset in
+            guard token == revision, ContinuousClock.now - start < InputCaretPolling.limit,
+                  !IsSecureEventInputEnabled() else { return nil }
+            var rect = CGRect.zero
+            _ = proxy.attributes(forCharacterIndex: offset, lineHeightRectangle: &rect)
+            return rect
         }
+        guard Self.current === self, revision == token else { return }
+        polling.observe(ContinuousClock.now - start)
+        guard polling.enabled, allowed() else { hide(); return }
+        guard let point else { missingPosition(); return }
+        present(at: point)
     }
 
     private func present(at origin: CGPoint) {
