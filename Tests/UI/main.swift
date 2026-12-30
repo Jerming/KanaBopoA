@@ -57,7 +57,6 @@ storage.set(true, forKey: "directKeys")
 precondition(Preferences(storage).mcIntegration)
 storage.set(false, forKey: "mcIntegration")
 precondition(!Preferences(storage).mcIntegration)
-storage.set(false, forKey: "tray")
 storage.set(true, forKey: "mcIntegration")
 let model = AppModel(storage: storage, engine: mock)
 model.includesInput = true
@@ -125,6 +124,15 @@ for title in ["輸出簡體中文", "使用半形標點符號", "聯想詞", "�
 }
 precondition(menu.item(withTitle: "使用者詞彙")?.submenu?.items.count == 3)
 print("PASS • unified menu, one source, options, phrase commands, settings")
+let initialHUD = model.prefs.showHUD
+let commandName = AppDelegate.switcherCommand
+controller.fromSystemMenu(Notification(name: commandName, object: "hud", userInfo: ["notAllowed": true]))
+controller.fromSystemMenu(Notification(name: commandName, object: "invalid"))
+precondition(model.prefs.showHUD == initialHUD)
+controller.fromSystemMenu(Notification(name: commandName, object: "hud"))
+precondition(model.prefs.showHUD != initialHUD)
+controller.fromSystemMenu(Notification(name: commandName, object: "hud"))
+precondition(model.prefs.showHUD == initialHUD)
 choices.removeLast()
 controller.fill(menu)
 func click(_ x: CGFloat) {
@@ -215,9 +223,6 @@ precondition(
     Placement.clamp(
         .init(x: -800, y: 2000), size: .init(width: 104, height: 46),
         to: .init(x: 0, y: 0, width: 1920, height: 1080)) == .init(x: 4, y: 1030))
-let keyIcon = KeyArt.trayIcon()
-try! NSBitmapImageRep(data: keyIcon.tiffRepresentation!)!.representation(using: .png, properties: [:])!.write(
-    to: output.appendingPathComponent("tray.png"))
 // Use the test process's own AppKit editor to exercise the actual AX range API.
 // This never requests trust, targets a different app or reads other windows.
 func nativeGeometryTest() {
@@ -273,12 +278,8 @@ precondition(BadgeInfo(nil, nil).caretGlyph == nil)
 precondition(BadgeInfo(choices[2], nil).caretGlyph == "ㄅ")
 precondition(BadgeInfo(choices[0], true).caretGlyph == "A")
 
-let omnibox = CGRect(x: 207, y: 52, width: 1878, height: 24)
-let urlAnchor = CaretGeometry(field: omnibox, offset: 0, count: 0).resolve(singleLine: true)
-precondition(urlAnchor == CGRect(x: 207, y: 52, width: 0, height: 24))
-precondition(CaretGeometry(field: .zero, offset: 0, count: 0).resolve(singleLine: true) == nil)
-print("PASS • Chrome blank omnibox geometry and password exclusions")
-
+precondition(BadgeInfo(integrated, true).caretGlyph == nil)
+precondition(BadgeInfo(integrated, false).caretGlyph == nil)
 // Editable, non-secure controls can expose different subsets of AX geometry.
 // These fixtures need neither a running browser nor access to the editor's text.
 func checkCaretGeometry() {
@@ -291,7 +292,6 @@ func checkCaretGeometry() {
     let neighbor = CGRect(x: 1094, y: 1341, width: 7, height: 17)
     let middle = CaretGeometry(field: field, offset: 7, count: 11)
     let end = CaretGeometry(field: field, offset: 11, count: 11)
-    let estimatedX = markedRun.minX + markedRun.width * 7 / 11
 
     func check(_ result: CGRect?, x: CGFloat, tolerance: CGFloat = 1, _ context: String) {
         guard let rect = result else { fatalError("No caret for " + context) }
@@ -300,122 +300,23 @@ func checkCaretGeometry() {
         precondition(field.contains(CGPoint(x: rect.minX, y: rect.midY)), context)
     }
 
-    check(middle.resolve(insertion: insertion, neighbor: neighbor, marker: marker, run: markedRun),
+    check(middle.resolve(insertion: insertion, neighbor: neighbor, marker: marker),
           x: insertion.minX, "Direct insertion")
-    check(middle.resolve(insertion: invalid, neighbor: neighbor, marker: marker, run: markedRun),
+    check(middle.resolve(insertion: invalid, neighbor: neighbor, marker: marker),
           x: marker.minX, "Narrow marker beats a neighboring glyph")
-    check(middle.resolve(insertion: invalid, neighbor: neighbor, marker: line, run: markedRun),
+    check(middle.resolve(insertion: invalid, neighbor: neighbor, marker: line),
           x: neighbor.minX, "Neighbor beats a proportional estimate")
-    check(end.resolve(neighbor: neighbor, marker: line, run: markedRun),
+    check(end.resolve(neighbor: neighbor, marker: line),
           x: neighbor.maxX, "Trailing edge of the last glyph")
-    let blank = CaretGeometry(field: field, offset: 0, count: 1).resolve(insertion: invalid, marker: line)
-    check(blank, x: line.minX, "Blank first line with a full-width marker")
-    precondition(blank?.height == line.height, "A wide marker should retain the measured line height")
-
-    check(CaretGeometry(field: field, offset: 0, count: 11).resolve(run: markedRun),
-          x: markedRun.minX, "Start of run")
-    check(middle.resolve(insertion: invalid, marker: line, run: markedRun),
-          x: estimatedX, "Middle of run")
-    check(end.resolve(insertion: invalid, marker: line, run: markedRun),
-          x: markedRun.maxX, "End of run")
-    let document = CaretGeometry(field: field, offset: 42, count: 68)
-    check(document.resolve(marker: line, run: markedRun, localOffset: 7, localCount: 11),
-          x: estimatedX, "Local range beats document range")
-    check(document.resolve(marker: line, run: markedRun, localOffset: 11, localCount: 11),
-          x: markedRun.maxX, "End of local run inside a larger document")
-
-    check(CaretGeometry(field: field, offset: 0, count: 0).resolve(),
-          x: field.minX, "Empty compact editor")
-    check(end.resolve(singleLine: true), x: field.maxX - 1, tolerance: 4, "Single-line field fallback")
-    check(end.resolve(), x: field.maxX - 1, tolerance: 4, "Compact multiline editor fallback")
-    let tallField = CGRect(x: field.minX, y: field.minY, width: field.width, height: 140)
-    let tallRun = CGRect(x: markedRun.minX, y: markedRun.minY, width: markedRun.width, height: 60)
-    if let rect = CaretGeometry(field: tallField, offset: 7, count: 11).resolve(run: tallRun) {
-        precondition(abs(rect.minX - estimatedX) > 1, "Do not interpolate across multiple lines")
-    }
-    let outside = marker.offsetBy(dx: field.width + 100, dy: 160)
-    for result in [middle.resolve(insertion: outside), middle.resolve(marker: outside),
-                   middle.resolve(neighbor: outside), middle.resolve(run: outside)] {
-        if let rect = result {
-            precondition(field.contains(CGPoint(x: rect.minX, y: rect.midY)), "Caret escaped the editor")
-        }
-    }
-    let noFrame = CaretGeometry(field: nil, offset: nil, count: nil)
-    precondition(noFrame.resolve() == nil)
-    precondition(noFrame.resolve(insertion: invalid, neighbor: invalid, marker: invalid, run: invalid) == nil)
-    print("PASS • direct, marker, neighbor, local run, field-edge and missing caret geometry")
+    precondition(middle.resolve(marker: markedRun) == nil)
+    precondition(middle.resolve() == nil && end.resolve() == nil)
+    precondition(CaretGeometry(field: field, offset: 0, count: 0).resolve() == nil)
+    precondition(CaretGeometry(field: nil, offset: 0, count: 0).resolve(insertion: invalid) == nil)
+    let outside = CGRect(x: field.maxX + 50, y: field.minY, width: 1, height: 22)
+    precondition(middle.resolve(insertion: outside, neighbor: outside, marker: outside) == nil)
+    print("PASS • no estimated position when editor geometry is absent")
 }
 checkCaretGeometry()
-
-// Window metadata has already been restricted to the active process.
-func checkInputHintGeometry() {
-    func window(_ id: UInt32, _ rect: CGRect, level: Int = 3) -> InputHintWindow {
-        InputHintWindow(id: id, rect: rect, level: level)
-    }
-    func expect(_ windows: [InputHintWindow], previous: Set<UInt32>, x: CGFloat, y: CGFloat) {
-        guard let point = InputHint.locate(windows, previous: previous) else {
-            fatalError("Missing input hint near (\(x), \(y))")
-        }
-        precondition(abs(point.x - x) < 0.01 && abs(point.y - y) < 0.01, "Unexpected hint at \(point)")
-    }
-
-    let frame = CGRect(x: 121, y: 497, width: 1269, height: 850)
-    let box = CGRect(x: 177, y: 510, width: 84, height: 77)
-    let surface = window(1, frame, level: 0)
-    let hint = window(2, box)
-    let other = window(3, box.offsetBy(dx: 170, dy: 40))
-    expect([hint, surface], previous: [1], x: 219, y: 522.32)
-    expect([surface, other, hint], previous: [1, 3], x: 219, y: 522.32)
-    // The lower edge extends one point beyond the surface, but the center is inside.
-    let full = window(4, CGRect(x: 0, y: 0, width: 2560, height: 1440), level: 3)
-    let bottom = window(5, CGRect(x: 882, y: 1364, width: 84, height: 77))
-    expect([full, bottom], previous: [4], x: 924, y: 1376.32)
-    for scale: CGFloat in [0.75, 1.25, 1.5] {
-        let scaled = CGRect(x: 177, y: 510, width: 84 * scale, height: 77 * scale)
-        expect([surface, window(2, scaled)], previous: [1], x: 177 + 42 * scale, y: 510 + 12.32 * scale)
-    }
-    // Inclusive size and aspect-ratio limits, then just outside each limit.
-    for (w, h) in [(54, 50), (148, 126), (64, 80), (112, 80)] {
-        let edge = CGRect(x: 177, y: 510, width: w, height: h)
-        expect([surface, window(2, edge)], previous: [1], x: edge.midX, y: 510 + CGFloat(h) * 0.16)
-    }
-    for (w, h) in [(53, 60), (149, 120), (60, 49), (104, 127), (63, 80), (113, 80)] {
-        let invalid = CGRect(x: 177, y: 510, width: w, height: h)
-        precondition(InputHint.locate([surface, window(2, invalid)], previous: [1]) == nil)
-    }
-    precondition(InputHint.locate([surface, hint], previous: [1, 2]) == nil)
-    for windows in [
-        [surface, hint, other], [surface], [hint],
-        [surface, window(2, box, level: 0)], [surface, window(2, box, level: 4)],
-        [window(1, frame, level: 2), hint],
-        [surface, window(2, CGRect(x: frame.maxX - 41, y: box.minY, width: 84, height: 77))],
-    ] {
-        precondition(InputHint.locate(windows, previous: [1]) == nil, "Ambiguous or ineligible input hint")
-    }
-    var state = InputHintState()
-    let first = CGPoint(x: 210, y: 520)
-    state.focus(123)
-    state.clicked(first)
-    precondition(state.resolve([surface])?.rect.midY == first.y)
-    state.switched()
-    precondition(state.resolve([surface, hint])?.rect.minX == 219)
-    precondition(state.resolve([surface])?.rect.minX == 219)
-    precondition(state.resolve([window(1, frame.offsetBy(dx: 2, dy: 5), level: 0)]) == nil)
-    state.clicked(first)
-    precondition(state.resolve([surface, hint]) != nil)
-    state.switched()
-    precondition(state.resolve([surface, hint])?.rect.minX == first.x)
-    state.clicked(nil)
-    precondition(state.resolve([surface, other]) == nil)
-    state.clicked(first)
-    state.focus(321)
-    precondition(state.resolve([surface]) == nil)
-    state.clicked(first)
-    precondition(state.resolve([other]) == nil)
-    precondition(InputHint.textPointer(.iBeam) && !InputHint.textPointer(.arrow))
-    print("PASS • input hint position, scaling, geometry limits, visibility, window levels and stale IDs")
-}
-checkInputHintGeometry()
 
 // Same locating logic for every app, input source and display arrangement.
 var placements = 0
@@ -431,7 +332,7 @@ for frame in [
                     for offset in [0, 2] {
                         let f = CGRect(x: frame.midX - w / 2, y: 800 - y - h, width: w, height: h)
                         precondition(CaretReader.allowed(role: role, subrole: nil, editable: false))
-                        let a = CaretGeometry(field: f, offset: offset, count: nil).resolve(singleLine: true)!
+                        let a = CGRect(x: f.minX + CGFloat(offset), y: f.minY, width: 0, height: h)
                         let anchor = CaretAnchor(rect: a, field: f)
                         let origin = anchor.origin(top: 800, screens: [frame], visible: [work])!
                         let result = CGRect(origin: origin, size: CaretArt.size)
@@ -482,7 +383,7 @@ for (show, smart) in [(false, false), (true, false), (false, true), (true, true)
     run(0.06)
     let savedState = Preferences(storage)
     precondition(savedState.showHUD == show && savedState.smartCaret == smart)
-    precondition(hud.panel.isVisible == show && (controller.tray != nil) == !show)
+    precondition(hud.panel.isVisible == show)
     controller.fill(menu)
     precondition(menu.item(withTitle: "右上角浮窗")?.state == (show ? .on : .off))
     precondition(menu.item(withTitle: "文字游標提示")?.state == (smart ? .on : .off))

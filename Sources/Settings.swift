@@ -126,7 +126,7 @@ struct SettingsView: View {
             Spacer()
             Button(model.updateStatus ?? "檢查更新…") {model.onUpdate?()}
                 .controlSize(.small).disabled(model.updateStatus != nil || model.inputBusy)
-            Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.4").font(
+            Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.4.2").font(
                 .system(size: 11, weight: .semibold, design: .rounded)
             ).padding(.vertical, 4).padding(
                 .horizontal, 9
@@ -187,7 +187,7 @@ struct SettingsView: View {
                 rule
                 row(
                     "character.cursor.ibeam", "文字游標提示",
-                    caption: "優先跟隨游標。無法定位時，保留最近點擊或切換的位置。"
+                    caption: "小古注音直接跟隨文字游標。若編輯器未提供位置，提示會隱藏。"
                 ) {
                     Toggle("文字游標提示", isOn: $model.prefs.smartCaret).labelsHidden()
                 }
@@ -196,8 +196,8 @@ struct SettingsView: View {
                         Image(systemName: "lock.shield").symbolRenderingMode(.monochrome)
                             .font(.system(size: 16, weight: .medium)).foregroundColor(tint).frame(width: 20)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(model.caretTrusted ? "提示停在原地？" : "定位游標需要「輔助使用」權限").font(.system(size: 12, weight: .semibold))
-                            Text(model.caretTrusted ? "部分 App 不提供游標座標。點一下輸入框或切換輸入法可重新定位。" : "請在「輔助使用」中開啟 小古注音。")
+                            Text(model.caretTrusted ? "其他輸入法" : "英日文等其他輸入法需要「輔助使用」").font(.system(size: 12, weight: .semibold))
+                            Text(model.caretTrusted ? "其他輸入法使用「輔助使用」提供的位置。沒有座標時會隱藏提示。" : "小古注音本身不需要此權限。")
                                 .font(.system(size: 11.5)).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -211,15 +211,10 @@ struct SettingsView: View {
                 }
             }
             tile {
-                row(
-                    "menubar.rectangle", "在選單列顯示圖示",
-                    caption: model.prefs.showHUD
-                        ? "按一下「あ ㄅ A」可切換輸入法或開啟設定。"
-                        : "關閉浮窗時會保留圖示，方便你隨時開啟設定。"
-                ) {
-                    // Keep the user's tray preference when the hidden HUD forces the menu to stay visible.
-                    Toggle("在選單列顯示圖示", isOn: model.prefs.showHUD ? $model.prefs.tray : .constant(true))
-                        .labelsHidden().disabled(!model.prefs.showHUD)
+                row("menubar.rectangle", "系統輸入法選單", caption: model.onboard
+                    ? "切到小古注音後，用 macOS 輸入法選單調整。也可以重新開啟 App 回到設定。"
+                    : "啟用小古注音後，就能從 macOS 輸入法選單調整浮窗和游標提示。") {
+                    Button("注音與繁簡") { model.settingsPage = 2 }.controlSize(.small)
                 }
             }
             if model.prefs.smartCaret {

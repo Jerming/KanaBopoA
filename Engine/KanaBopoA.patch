@@ -2,27 +2,31 @@
 +++ b/McBopomofo.xcodeproj/project.pbxproj
 @@ -9,0 +10 @@
 +		02D74516912343A98AA3902D /* Notices in Resources */ = {isa = PBXBuildFile; fileRef = 12D74516912343A98AA3902D /* Notices */; };
-@@ -56,0 +58 @@
+@@ -56,0 +58,2 @@
 +		CEF0A71010A1F41FAB425D51 /* MenuAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF0A71010A1F41FAB425D50 /* MenuAction.swift */; };
-@@ -129,0 +132 @@
++		CEF0A71010A1F41FAB425D61 /* InputCaret.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF0A71010A1F41FAB425D60 /* InputCaret.swift */; };
+@@ -129,0 +133 @@
 +		12D74516912343A98AA3902D /* Notices */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Notices; sourceTree = "<group>"; };
-@@ -206,0 +210 @@
+@@ -206,0 +211,2 @@
 +		CEF0A71010A1F41FAB425D50 /* MenuAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuAction.swift; sourceTree = "<group>"; };
-@@ -343,0 +348 @@
++		CEF0A71010A1F41FAB425D60 /* InputCaret.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputCaret.swift; sourceTree = "<group>"; };
+@@ -343,0 +350,2 @@
 +				CEF0A71010A1F41FAB425D50 /* MenuAction.swift */,
-@@ -410,0 +416 @@
++				CEF0A71010A1F41FAB425D60 /* InputCaret.swift */,
+@@ -410,0 +419 @@
 +				12D74516912343A98AA3902D /* Notices */,
-@@ -691,0 +698 @@
+@@ -691,0 +701 @@
 +				02D74516912343A98AA3902D /* Notices in Resources */,
-@@ -736,0 +744 @@
+@@ -736,0 +747,2 @@
 +				CEF0A71010A1F41FAB425D51 /* MenuAction.swift in Sources */,
-@@ -1102,2 +1110,3 @@
++				CEF0A71010A1F41FAB425D61 /* InputCaret.swift in Sources */,
+@@ -1102,2 +1114,3 @@
 -				PRODUCT_BUNDLE_IDENTIFIER = org.openvanilla.inputmethod.McBopomofo;
 -				PRODUCT_NAME = "$(TARGET_NAME)";
 +				PRODUCT_BUNDLE_IDENTIFIER = local.jerming.inputmethod.KanaBopoA;
 +				PRODUCT_NAME = KanaBopoAIME;
 +				PRODUCT_MODULE_NAME = McBopomofo;
-@@ -1156,2 +1165,3 @@
+@@ -1156,2 +1169,3 @@
 -				PRODUCT_BUNDLE_IDENTIFIER = org.openvanilla.inputmethod.McBopomofo;
 -				PRODUCT_NAME = "$(TARGET_NAME)";
 +				PRODUCT_BUNDLE_IDENTIFIER = local.jerming.inputmethod.KanaBopoA;
@@ -178,7 +182,7 @@
 -            UserDefaults.standard.synchronize()
 -        }
 -
-@@ -212 +70,38 @@
+@@ -212 +70,43 @@
 -        checkForUpdate()
 +        DistributedNotificationCenter.default().addObserver(
 +            self, selector: #selector(openEnginePreferences(_:)),
@@ -208,17 +212,22 @@
 +        case .userPhrases: openUserPhrases(nil)
 +        case .excludedPhrases: openExcludedPhrasesMcBopomofo(nil)
 +        case .reloadPhrases: McBopomofoInputMethodController.reloadSharedPhrases()
-+        case .syncSettings: UserDefaults.standard.synchronize()
++        case .syncSettings: syncInputSettings()
 +        }
 +    }
 +
 +    @objc private func syncConversion(_ notification: Notification) {
++        syncInputSettings()
++    }
++
++    private func syncInputSettings() {
 +        UserDefaults.standard.synchronize()
++        NotificationCenter.default.post(name: MenuAction.settingsDidSync, object: nil)
 +    }
 +
 +    @objc private func openEnginePreferences(_ notification: Notification) {
 +        DispatchQueue.main.async { [weak self] in self?.showPreferences() }
-@@ -221,90 +115,0 @@
+@@ -221,90 +120,0 @@
 -    }
 -
 -    @objc(checkForUpdate)
@@ -309,7 +318,7 @@
 -
 -    func nonModalAlertWindowControllerDidCancel(_ controller: NonModalAlertWindowController) {
 -        updateNextStepURL = nil
-@@ -344,0 +150 @@
+@@ -344,0 +155 @@
 +        guard MenuAction.isPhraseFile(url) else { return }
 --- a/Source/Base.lproj/InfoPlist.strings
 +++ b/Source/Base.lproj/InfoPlist.strings
@@ -362,23 +371,78 @@
 +#   小古注音 ㄒㄧㄠˇ-ㄍㄨˇ-ㄓㄨˋ-ㄧㄣ
 --- a/Source/InputMethodController.swift
 +++ b/Source/InputMethodController.swift
-@@ -157,3 +157,5 @@
+@@ -53,0 +54,11 @@
++    // IMK callbacks are not main-actor isolated. Defer all caret work until
++    // after the input event, and keep activation and refreshes in FIFO order.
++    @MainActor private lazy var inputCaret = InputCaret()
++
++    @objc private func refreshInputCaret(_ notification: Notification? = nil) {
++        DispatchQueue.main.async {
++            guard self.currentClient != nil else { return }
++            self.inputCaret.refresh()
++        }
++    }
++
+@@ -65,0 +77,2 @@
++        NotificationCenter.default.addObserver(
++            self, selector: #selector(refreshInputCaret(_:)), name: MenuAction.settingsDidSync, object: nil)
+@@ -153,0 +167,18 @@
++        let showSwitcher = switcherRunning
++        if showSwitcher {
++            // IMK forwards selectors, so don't rely on a represented object
++            // or a menu item tag surviving the process boundary.
++            for action in SwitcherAction.allCases {
++                let selector: Selector
++                switch action {
++                case .hud: selector = #selector(switcherHUD(_:))
++                case .caret: selector = #selector(switcherCaret(_:))
++                case .lock: selector = #selector(switcherLock(_:))
++                case .reset: selector = #selector(switcherReset(_:))
++                case .update: selector = #selector(switcherUpdate(_:))
++                }
++                let item = menu.addItem(withTitle: action.title, action: selector, keyEquivalent: "")
++                if let checked = action.checked() { item.state = checked.state }
++            }
++            menu.addItem(NSMenuItem.separator())
++        }
+@@ -157,3 +188,5 @@
 -        menu.addItem(
 -            withTitle: NSLocalizedString("Check for Updates…", comment: ""),
 -            action: #selector(checkForUpdate(_:)), keyEquivalent: "")
-+        if switcherRunning {
++        if showSwitcher {
 +            menu.addItem(
 +                withTitle: "小古注音切換設定…",
 +                action: #selector(showSwitcherSettings(_:)), keyEquivalent: "")
 +        }
-@@ -179,2 +180,0 @@
+@@ -179,2 +212 @@
 -
 -        (NSApp.delegate as? AppDelegate)?.checkForUpdate()
-@@ -278,0 +279,12 @@
++        DispatchQueue.main.async { self.inputCaret.activate(client as? IMKTextInput) }
+@@ -183,0 +216 @@
++        DispatchQueue.main.async { self.inputCaret.deactivate() }
+@@ -189,0 +223 @@
++        defer { refreshInputCaret() }
+@@ -208,0 +243 @@
++        defer { refreshInputCaret() }
+@@ -219,0 +255 @@
++        defer { refreshInputCaret() }
+@@ -278,0 +315,24 @@
 +    private var switcherRunning: Bool {
-+        NSRunningApplication.runningApplications(withBundleIdentifier: "local.jerming.TypeSwitchMini")
++        NSRunningApplication.runningApplications(withBundleIdentifier: SwitcherAction.domain)
 +            .contains { !$0.isTerminated }
 +    }
++
++    private func sendSwitcherAction(_ action: SwitcherAction) {
++        guard switcherRunning else { return }
++        DistributedNotificationCenter.default().postNotificationName(
++            SwitcherAction.name, object: action.rawValue, userInfo: nil, deliverImmediately: true)
++    }
++
++    @objc func switcherHUD(_ sender: Any?) { sendSwitcherAction(.hud) }
++    @objc func switcherCaret(_ sender: Any?) { sendSwitcherAction(.caret) }
++    @objc func switcherLock(_ sender: Any?) { sendSwitcherAction(.lock) }
++    @objc func switcherReset(_ sender: Any?) { sendSwitcherAction(.reset) }
++    @objc func switcherUpdate(_ sender: Any?) { sendSwitcherAction(.update) }
 +
 +    @objc func showSwitcherSettings(_ sender: Any?) {
 +        guard switcherRunning else { return }
@@ -387,18 +451,20 @@
 +            object: nil, userInfo: nil, deliverImmediately: true)
 +    }
 +
-@@ -324,4 +335,0 @@
+@@ -283,0 +344 @@
++        defer { refreshInputCaret() }
+@@ -324,4 +384,0 @@
 -    @objc func checkForUpdate(_ sender: Any?) {
 -        (NSApp.delegate as? AppDelegate)?.checkForUpdate(forced: true)
 -    }
 -
-@@ -348,0 +357,5 @@
+@@ -348,0 +406,5 @@
 +        Self.reloadSharedPhrases()
 +        checkUserFileIssues()
 +    }
 +
 +    static func reloadSharedPhrases() {
-@@ -355,2 +368 @@
+@@ -355,2 +417 @@
 -        McBopomofoInputMethodController.latestUserFileIssues = []
 -        checkUserFileIssues()
 +        latestUserFileIssues = []
@@ -435,10 +501,10 @@
 +	<string>小古注音</string>
 @@ -18 +20 @@
 -	<string>3.1.1</string>
-+	<string>1.4.1</string>
++	<string>1.4.2</string>
 @@ -22 +24 @@
 -	<string>2510</string>
-+	<string>11</string>
++	<string>12</string>
 @@ -27 +29 @@
 -			<key>org.openvanilla.inputmethod.McBopomofo.Bopomofo</key>
 +			<key>local.jerming.inputmethod.KanaBopoA.Bopomofo</key>

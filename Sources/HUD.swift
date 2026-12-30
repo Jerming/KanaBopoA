@@ -85,18 +85,6 @@ enum KeyArt {
             return true
         }
     }
-    static func trayIcon() -> NSImage {
-        let image = NSImage(size: NSSize(width: 42, height: 18), flipped: false) { _ in
-            for (s, x) in zip(["あ", "ㄅ", "A"], [7.0, 21.0, 35.0]) {
-                drawText(
-                    s, center: CGPoint(x: x, y: 9), font: font(for: s, size: s == "A" ? 13 : 13.5), color: .black)
-            }
-            return true
-        }
-        image.isTemplate = true
-        image.accessibilityDescription = "小古注音"
-        return image
-    }
 }
 
 enum Placement {

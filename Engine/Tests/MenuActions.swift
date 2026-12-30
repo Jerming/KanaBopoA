@@ -3,6 +3,19 @@ import Foundation
 @main
 enum MenuActionTest {
     static func main() throws {
+        let options = SwitcherAction.allCases
+        precondition(options.map(\.rawValue) == ["hud", "caret", "lock", "reset", "update"])
+        precondition(options.map(\.title) == ["右上角浮窗", "文字游標提示", "鎖定浮窗位置", "移回右上角", "檢查更新…"])
+        precondition(SwitcherAction.name.rawValue == "com.jerming.KanaBopoA.switcher.action")
+        precondition(SwitcherAction.domain == "local.jerming.TypeSwitchMini")
+        let stored = ["showHUD": false, "smartCaret": false, "locked": true]
+        let fresh = options.map { $0.checked { _ in nil } }
+        let changed = options.map { $0.checked { stored[$0] } }
+        precondition(fresh == [true, true, false, nil, nil])
+        precondition(changed == [false, false, true, nil, nil])
+        precondition(SwitcherAction(rawValue: "preferences") == nil)
+        print("PASS switcher menu titles, commands and checkmarks")
+
         for action in [MenuAction.userPhrases, .excludedPhrases, .reloadPhrases, .syncSettings] {
             let notification = Notification(name: MenuAction.name, object: action.rawValue)
             precondition(MenuAction(notification: notification) == action)

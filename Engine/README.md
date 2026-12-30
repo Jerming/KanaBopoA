@@ -42,6 +42,16 @@ out=$(mktemp -d /private/tmp/KanaBopoA-IME.XXXXXXXX)
 
 詞庫位置由引擎既有偏好設定決定。選單僅開啟一般文字檔，拒絕別名和連結。通知不包含輸入文字或詞庫內容。
 
+1.4.2 起，主程式執行時，原生注音選單也會顯示浮窗、游標提示與更新項目。勾選狀態從主程式的偏好設定讀取。只有使用者選取選單項目時，才以 `com.jerming.KanaBopoA.switcher.action` 通知主程式執行對應動作。
+
+| 選單項目 | 指令 | 主程式偏好設定 | 預設 |
+| --- | --- | --- | --- |
+| 右上角浮窗 | `hud` | `showHUD` | 開 |
+| 文字游標提示 | `caret` | `smartCaret` | 開 |
+| 鎖定浮窗位置 | `lock` | `locked` | 關 |
+| 移回右上角 | `reset` | — | — |
+| 檢查更新… | `update` | — | — |
+
 ## 授權與致謝
 
 [Notices](Notices) 保留小麥注音的 MIT 授權、上游致謝與第三方授權，隨元件一同放入 `Contents/Resources/Notices/`。其中包括 SQLite.swift、SwiftyOpenCC、OpenCC、libmarisa、darts-clone 及上游致謝所列的注音 IVS 字型讀音資料。

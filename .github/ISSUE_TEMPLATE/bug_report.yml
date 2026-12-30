@@ -12,14 +12,14 @@ body:
     attributes:
       label: 使用環境
       description: 請填寫 macOS 與「小古注音」的版本。若問題涉及游標提示，請提供發生問題的 App 名稱。請註明使用內建注音或原版小麥，以及兩者是否同時啟用。
-      placeholder: 例如 macOS 27.0、小古注音 1.4.1（11）、文字編輯、內建注音
+      placeholder: 例如 macOS 27.0、小古注音 1.4.2（12）、文字編輯、內建注音
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
       label: 如何重現問題？
-      description: 請說明操作前的輸入來源、用滑鼠點了哪裡或按了哪些鍵。若遇到選單問題，請註明使用「あㄅA」圖示、浮窗右鍵或 macOS 輸入法選單。
+      description: 請說明操作前的輸入來源、點了哪裡或按了哪些鍵。若無法開啟設定，請註明是從 macOS 輸入法選單、浮窗右鍵選單或再次開啟 App 進入。
       placeholder: |
         1. 目前使用英文輸入來源。
         2. 在「注音與繁簡」開啟「繁簡切換」。

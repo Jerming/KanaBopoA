@@ -30,7 +30,7 @@ echo "$sha256  McBopomofo.tar.gz" | /usr/bin/shasum -a 256 -c -
 cmp LICENSE.txt "$engine/Notices/McBopomofo.txt"
 cmp ACKNOWLEDGEMENTS.md "$engine/Notices/Acknowledgements.txt"
 cp -R "$engine/Notices" Source/
-cp "$engine/MenuAction.swift" Source/
+cp "$engine/MenuAction.swift" "$engine/InputCaret.swift" Source/
 project=McBopomofo.xcodeproj
 locks="$project/project.xcworkspace/xcshareddata/swiftpm"
 mkdir -p "$locks"

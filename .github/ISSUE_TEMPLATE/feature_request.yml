@@ -18,6 +18,6 @@ body:
     id: proposal
     attributes:
       label: 你希望如何操作？
-      description: 可以描述一個例子，說明你會怎麼用，以及希望看到的結果。
+      description: 可以舉例說明你會怎麼用，以及希望看到的結果。若建議新增操作，請指出希望從 macOS 輸入法選單、浮窗或快捷鍵使用。
     validations:
       required: true

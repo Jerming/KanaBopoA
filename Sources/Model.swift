@@ -15,11 +15,13 @@ struct BadgeInfo: Equatable {
     var name: String
     var simplified: Bool?
     var isBopomofo: Bool
+    var usesNativeCaret: Bool
     var conversion: String { simplified.map { $0 ? "简" : "繁" } ?? "⋯" }
     var modeName: String { simplified.map { $0 ? "簡體" : "繁體" } ?? "狀態未知" }
     var accessibility: String { simplified == nil ? "\(name)，繁簡設定" : "\(name)，\(modeName)" }
     init(_ choice: InputChoice?, _ simplified: Bool?) {
         let glyph = choice?.symbol ?? "–"
+        usesNativeCaret = choice?.isIntegrated == true
         isBopomofo = choice?.isMcBopomofo ?? false
         self.simplified = simplified
         letter = isBopomofo ? "ㄅ" : glyph == "英" ? "A" : (glyph == "日" ? "あ" : glyph)
@@ -43,7 +45,6 @@ struct Preferences {
     var sizeIndex: Int
     var opacity: Double
     var locked: Bool
-    var tray: Bool
     var mcIntegration: Bool
     var smartCaret: Bool
     var showHUD: Bool
@@ -64,7 +65,6 @@ struct Preferences {
         smartCaret = storage.object(forKey: "smartCaret") as? Bool ?? true
         showHUD = storage.object(forKey: "showHUD") as? Bool ?? true
         directKeys = storage.object(forKey: "directKeys") as? Bool ?? true
-        tray = storage.object(forKey: "tray") as? Bool ?? true
         clickSwitch = storage.object(forKey: "clickSwitch") as? Bool ?? true
         if let data = storage.data(forKey: "shortcut") {
             shortcut = try? JSONDecoder().decode(Shortcut.self, from: data)
@@ -79,7 +79,6 @@ struct Preferences {
         storage.set(showHUD, forKey:"showHUD")
         storage.set(mcIntegration, forKey: "mcIntegration")
         storage.set(directKeys, forKey: "directKeys")
-        storage.set(tray, forKey: "tray")
         storage.set(clickSwitch, forKey: "clickSwitch")
         if let shortcut, let data = try? JSONEncoder().encode(shortcut) {
             storage.set(data, forKey: "shortcut")
@@ -96,6 +95,13 @@ final class AppModel: ObservableObject {
     @Published var prefs: Preferences {
         didSet {
             prefs.save(to: storage)
+            if !testing && (oldValue.smartCaret != prefs.smartCaret ||
+                oldValue.showHUD != prefs.showHUD || oldValue.locked != prefs.locked) {
+                storage.synchronize()
+                DistributedNotificationCenter.default().postNotificationName(
+                    Notification.Name("com.jerming.KanaBopoA.engine.action"), object: "syncSettings",
+                    userInfo: nil, deliverImmediately: true)
+            }
             onAppearance?()
         }
     }

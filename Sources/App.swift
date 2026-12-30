@@ -4,7 +4,7 @@ import Darwin
 #if !TESTS
     @main
 #endif
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate {
     static let showNotification = Notification.Name("local.jerming.TypeSwitchMini.present")
     static func main() {
         let app = NSApplication.shared
@@ -31,7 +31,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private(set) var hud: HUD!
     private(set) var caret: SmartCaret!
     private(set) var settings: SettingsWindow?
-    private(set) var tray: NSStatusItem?
     private var started = false
     private var initialLaunch = true
     private var previous: NSRunningApplication?
@@ -67,6 +66,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DistributedNotificationCenter.default().addObserver(
             self, selector: #selector(openPreferences),
             name: Self.showNotification, object: nil, suspensionBehavior: .deliverImmediately)
+        DistributedNotificationCenter.default().addObserver(
+            self, selector: #selector(fromSystemMenu(_:)), name: Self.switcherCommand,
+            object: nil, suspensionBehavior: .deliverImmediately)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in self?.initialLaunch = false }
     }
     func configure(_ model: AppModel, testing: Bool = false, caretEnvironment: SmartCaret.Environment = .init()) {
@@ -78,7 +80,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.onInfo = { [weak self] in self?.onInfo() }
         model.onAppearance = { [weak self] in
             self?.hud.layout()
-            self?.syncTray()
             self?.hud.syncVisibility()
             self?.caret.syncPreferences()
         }
@@ -92,7 +93,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.onFlash = { [weak self] text in self?.hud.flash(text) }
         hud.badge.onMenu = { [weak self] event in self?.pop(event) }
         model.start(test: testing)
-        syncTray()
         hud.show()
         if !testing { caret.start() }
         started = true
@@ -115,33 +115,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DistributedNotificationCenter.default().removeObserver(self)
         caret.stop()
         model.stop()
-        if let tray { NSStatusBar.system.removeStatusItem(tray) }
     }
     private func onInfo() {
         hud.update()
         caret.inputChanged()
-        tray?.button?.toolTip = "小古注音 · " + model.info.accessibility
     }
-    private func syncTray() {
-        // Keep a way to reopen settings even with both displays turned off.
-        let needsTray = model.prefs.tray || !model.prefs.showHUD
-        if needsTray && tray == nil {
-            let bar = NSStatusBar.system.statusItem(withLength: 50)
-            if model.storage === UserDefaults.standard { bar.autosaveName = "TypeSwitchMini" }
-            bar.button?.image = KeyArt.trayIcon()
-            bar.button?.imagePosition = .imageOnly
-            bar.button?.toolTip = "小古注音 · " + model.info.accessibility
-            bar.button?.setAccessibilityLabel("小古注音")
-            let menu = NSMenu()
-            menu.delegate = self
-            bar.menu = menu
-            tray = bar
-        } else if !needsTray, let item = tray {
-            NSStatusBar.system.removeStatusItem(item)
-            tray = nil
+
+    static let switcherCommand = Notification.Name("com.jerming.KanaBopoA.switcher.action")
+
+    // IMK hosts the macOS menu. No menu bar item or coordinates are needed here.
+    @objc func fromSystemMenu(_ note: Notification) {
+        guard model.onboard, note.name == Self.switcherCommand, note.userInfo?.isEmpty != false,
+            let command = note.object as? String else { return }
+        switch command {
+        case "hud": toggleHUD()
+        case "caret": toggleCaret()
+        case "lock": lockPosition()
+        case "reset": reset()
+        case "update": checkForUpdates()
+        default: return
         }
     }
-    func menuNeedsUpdate(_ menu: NSMenu) { fill(menu) }
+
     func fill(_ menu: NSMenu) {
         model.engine.refresh()
         menu.removeAllItems()
@@ -200,7 +195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         row("右上角浮窗", #selector(toggleHUD)).state = model.prefs.showHUD ? .on : .off
         row("文字游標提示", #selector(toggleCaret)).state = model.prefs.smartCaret ? .on : .off
         if model.prefs.smartCaret && !model.caretTrusted {
-            _ = row("允許輔助使用…", #selector(authorizeCaret), "accessibility")
+            _ = row("其他輸入法的游標權限…", #selector(authorizeCaret), "accessibility")
         }
         if model.prefs.showHUD {
             let lock = row("鎖定浮窗位置", #selector(lockPosition))

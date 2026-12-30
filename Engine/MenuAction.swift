@@ -1,5 +1,38 @@
 import Foundation
 
+/// The input method only reads these flags. The switcher owns all changes.
+enum SwitcherAction: String, CaseIterable {
+    case hud, caret, lock, reset, update
+
+    static let domain = "local.jerming.TypeSwitchMini"
+    static let name = Notification.Name("com.jerming.KanaBopoA.switcher.action")
+
+    var title: String {
+        switch self {
+        case .hud: return "右上角浮窗"
+        case .caret: return "文字游標提示"
+        case .lock: return "鎖定浮窗位置"
+        case .reset: return "移回右上角"
+        case .update: return "檢查更新…"
+        }
+    }
+
+    func checked(read: (String) -> Bool? = SwitcherAction.readFlag) -> Bool? {
+        switch self {
+        case .hud: return read("showHUD") ?? true
+        case .caret: return read("smartCaret") ?? true
+        case .lock: return read("locked") ?? false
+        case .reset, .update: return nil
+        }
+    }
+
+    private static func readFlag(_ key: String) -> Bool? {
+        guard let value = CFPreferencesCopyAppValue(key as CFString, domain as CFString),
+            CFGetTypeID(value) == CFBooleanGetTypeID() else { return nil }
+        return value as? Bool
+    }
+}
+
 /// This channel is visible to other processes. Accept only a fixed command,
 /// never a path, a selector, a preference value or a user-provided argument.
 enum MenuAction: String, Sendable {
@@ -9,6 +42,7 @@ enum MenuAction: String, Sendable {
     case syncSettings
 
     static let name = Notification.Name("com.jerming.KanaBopoA.engine.action")
+    static let settingsDidSync = Notification.Name("KanaBopoAEngineSettingsDidSync")
 
     init?(notification: Notification) {
         guard notification.name == Self.name, notification.userInfo?.isEmpty != false,
