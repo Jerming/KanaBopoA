@@ -158,6 +158,35 @@ struct EditField: TailEditor {
         return String(value.dropLast()) + " "
     }
 
+    // A placeholder line break spans the empty line without drawing a
+    // character. A real one-character field can also have its caret at 0.
+    // Only trust the former when the editor reports all three rectangles.
+    static func emptyLineGeometry(_ start: CGRect, _ glyph: CGRect, _ end: CGRect) -> Bool {
+        glyph.width == 0 && glyph.height == 0 &&
+            start.height > 0 && end.height > 0 &&
+            abs(start.midY - end.midY) < min(start.height, end.height) / 2 &&
+            abs(start.midX - end.midX) > max(start.height, end.height)
+    }
+
+    func hasPlaceholder() -> Bool {
+        func box(_ location: Int, _ length: Int) -> CGRect? {
+            var range = CFRange(location: location, length: length)
+            var value: CFTypeRef?
+            var rect = CGRect.zero
+            guard !IsSecureEventInputEnabled(), let query = AXValueCreate(.cfRange, &range),
+                  AXUIElementCopyParameterizedAttributeValue(element, kAXBoundsForRangeParameterizedAttribute as CFString,
+                                                              query, &value) == .success,
+                  let value, CFGetTypeID(value) == AXValueGetTypeID(),
+                  AXValueGetValue(value as! AXValue, .cgRect, &rect),
+                  !rect.isNull, !rect.isInfinite else { return nil }
+            return rect
+        }
+        guard textArea, count == 1, selection == NSRange(location: 0, length: 0),
+              let glyph = box(0, 1), glyph.size == .zero,
+              let start = box(0, 0), let end = box(1, 0) else { return false }
+        return Self.emptyLineGeometry(start, glyph, end)
+    }
+
     func text(_ range: NSRange) -> String? {
         guard (1...InsertionRun.maxLength).contains(range.length), range.location >= 0, NSMaxRange(range) <= count,
               !IsSecureEventInputEnabled() else { return nil }
@@ -362,6 +391,10 @@ private final class RecoverySession: @unchecked Sendable {
 
     private var previous: AXUIElement?
     private var emptyLine = false
+    private var placeholder = false
+    private var pulsePending = false
+    private var nextIdleSample = 0.0
+    private var sampleFastUntil = 0.0
     private var run = InsertionRun()
     private var revision = 0
     private var retryScheduled = false
@@ -390,15 +423,38 @@ private final class RecoverySession: @unchecked Sendable {
     func change(reset: Bool, edited: Bool = false) {
         Self.queue.async { [weak self] in self?.sample(reset: reset, edited: edited) }
     }
+    // Some web views offer the focused field after activation, but emit
+    // neither a focus nor an edit notification. Keep a length-only baseline
+    // without queuing AX round trips behind a slow or blocked editor.
+    func pulse(recentKey: Bool) {
+        guard lock.withLock({
+            if stopped || pulsePending { return false }
+            pulsePending = true
+            return true
+        }) else { return }
+        Self.queue.async { [weak self] in
+            guard let self else { return }
+            defer { self.lock.withLock { self.pulsePending = false } }
+            let now = ProcessInfo.processInfo.systemUptime
+            let fast = recentKey || now < self.sampleFastUntil
+            guard fast || now >= self.nextIdleSample else { return }
+            self.nextIdleSample = now + 0.14
+            self.sample(reset: false, retry: fast)
+        }
+    }
     private func sample(reset: Bool, edited: Bool = false, retry: Bool = true) {
         guard live else { return }
         if reset || IsSecureEventInputEnabled() { previous = nil; revision += 1 }
         let focused = EditField.current(pid)
         if let focused, focused.selection.length > 0 { previous = nil; revision += 1; return }
         // A blank contenteditable often exposes a placeholder line break
-        // (caret 0, count 1). Preserve zero until the first 1/1 edit. Never
+        // (caret 0, count 1). Preserve zero until the first confirmed edit. Never
         // use the placeholder itself as text or operate on a non-tail range.
         if let field = focused, field.textArea, field.count == 1, field.selection.location == 0 {
+            let sameField = previous.map { CFEqual($0, field.element) } ?? false
+            if !emptyLine || !sameField {
+                placeholder = field.hasPlaceholder()
+            }
             revision += 1
             previous = field.element
             emptyLine = true
@@ -422,9 +478,9 @@ private final class RecoverySession: @unchecked Sendable {
         }
         // A caret movement across one pre-existing character also goes
         // from 0/1 to 1/1. It is not evidence of an insertion.
-        if emptyLine, field.count == 1, !edited, let previous, CFEqual(previous, field.element) { return }
-        defer { emptyLine = false }
-        if previous == nil || !CFEqual(previous!, field.element) || (emptyLine && field.count != 1) {
+        if emptyLine, !placeholder, field.count == 1, !edited, let previous, CFEqual(previous, field.element) { return }
+        defer { emptyLine = false; placeholder = false }
+        if previous == nil || !CFEqual(previous!, field.element) || (emptyLine && !placeholder && field.count != 1) {
             revision += 1
             previous = field.element
             run.reset(field.count)
@@ -433,7 +489,9 @@ private final class RecoverySession: @unchecked Sendable {
         }
         guard field.count != run.end else { return }
         revision += 1
-        run.observe(field.count, now: ProcessInfo.processInfo.systemUptime)
+        let now = ProcessInfo.processInfo.systemUptime
+        sampleFastUntil = now + 0.6
+        run.observe(field.count, now: now)
         guard run.eligible else { return }
         let stamp = revision
         schedule(field, stamp: stamp, retry: false)
@@ -574,18 +632,18 @@ final class LayoutRecovery: NSObject {
         pulse = nil
     }
 
-    // AX notifications can be missing or coalesced. Sample only geometry
-    // while the keyboard is active. No keyboard hook, key codes or key text.
+    // AX notifications and local key-down timestamps can both be absent.
+    // Sample geometry only. No keyboard hook, key codes or key text.
     private func startPulse() {
         guard pulse == nil else { return }
         let timer = Timer(timeInterval: 0.075, repeats: true) { [weak self] timer in
             MainActor.assumeIsolated {
                 guard let self else { timer.invalidate(); return }
                 if self.caps != CapsLock.isOn { self.refresh() }
-                guard !self.busy, let session = self.events?.session, !IsSecureEventInputEnabled(),
-                      CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) < 0.17
+                guard !self.busy, let session = self.events?.session, !IsSecureEventInputEnabled()
                 else { return }
-                session.change(reset: false)
+                session.pulse(recentKey: CGEventSource.secondsSinceLastEventType(
+                    .combinedSessionState, eventType: .keyDown) < 0.17)
             }
         }
         timer.tolerance = 0.012

@@ -82,6 +82,14 @@ precondition(!EditField.ordinary(kAXStaticTextRole, nil, false))
 precondition(EditField.keyText("ab\u{a0}c\u{a0}", textArea: true) == "ab\u{a0}c ")
 precondition(EditField.keyText("ab\u{a0}", textArea: false) == "ab\u{a0}")
 precondition(EditField.keyText("ab\u{200b}", textArea: true) == "ab\u{200b}")
+let lineStart = CGRect(x: 10, y: 10, width: 2, height: 23)
+let lineEnd = CGRect(x: 410, y: 11, width: 2, height: 24)
+precondition(EditField.emptyLineGeometry(lineStart, .zero, lineEnd))
+precondition(!EditField.emptyLineGeometry(lineStart, lineStart, lineEnd))
+precondition(!EditField.emptyLineGeometry(lineStart, .zero, lineStart))
+precondition(!EditField.emptyLineGeometry(lineStart, .zero, lineEnd.offsetBy(dx: 0, dy: 50)))
+precondition(!EditField.emptyLineGeometry(lineStart, CGRect(x: 10, y: 10, width: 13, height: 23),
+                                         lineStart.offsetBy(dx: 13, dy: 0)))
 // Validate the wire format without contacting an application.
 func acceptsRequest(_ value: String, start: Int = -1, length: Int = 0, age: Double = 0) -> Bool {
     NativeTransport.Request(editor: getpid() + 1111, stamp: ProcessInfo.processInfo.systemUptime - age,

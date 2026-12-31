@@ -15,7 +15,7 @@
 
 **guBopomofo** is an open-source Zhuyin (Bopomofo) IME for Apple Silicon Macs running macOS 27 or later. Built on [McBopomofo](https://github.com/openvanilla/McBopomofo), it shows the active mode beside the cursor. Pick a Traditional candidate (國) and commit its Simplified form (国). We used Codex to build and test the app. Typing happens locally on your Mac.
 
-## 4.1.8（34）｜打成 su3cla87，也能轉回「你好嗎」
+## 4.1.9（35）｜改善網頁文字框的誤打辨識
 
 兩項功能都在 **設定 → 注音與選字**，可以分別開關。下載前請先在 [GitHub Releases](https://github.com/Jerming/guBopomofo/releases/latest) 確認版本，4.0.2 及更早版本沒有這兩項設定。
 
@@ -30,7 +30,9 @@
 
 **忘了關 Caps Lock？** 在小古一般注音裡，打英文時可以照常用 Caps Lock。若誤打的 `su3cla87` 或 `SU3CLA87` 成功轉回「你好嗎」，小古會關閉 Caps Lock，下一個字就能接著打注音。從 U.S. 或 ABC 開始輸入、轉回日文或替換失敗時，鎖定狀態不變。復原會還原文字和大小寫，不會重新開啟 Caps Lock。
 
-**4.1.8 先寫入轉換結果，讀回確認新舊兩段文字，再移除原文。** 復原也用相同步驟。若編輯器拒絕寫入，就保留原文。若只有部分操作成功，可能會同時看到原文和轉換結果。
+如果編輯器沒有送出變更通知，小古會定時檢查前景欄位的字數和游標位置。遇到把空白行算成一個字的網頁，也會檢查該位置的顯示範圍，避免漏掉第一個音節。
+
+**先寫入轉換結果，讀回確認新舊兩段文字，再移除原文。** 復原也用相同步驟。若編輯器拒絕寫入，就保留原文。若只有部分操作成功，可能會同時看到原文和轉換結果。
 
 部分網頁編輯器回報寫入成功，文字卻沒有改變。小古會連續核對原文與游標。確認都沒變，且辨識出注音時，會暫時切到小古，透過 macOS 輸入法介面再試一次。失敗時，若仍停在原 App 且沒有繼續操作，小古會嘗試切回原輸入法。部分編輯器仍不支援自動轉換。
 
