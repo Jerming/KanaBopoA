@@ -5,6 +5,8 @@ project=$(CDPATH= cd "$(dirname "$0")" && pwd -P)
 build=$(mktemp -d "${TMPDIR:-/tmp}/KanaBopoA.tests.XXXXXXXX")
 trap 'rm -rf "$build"' EXIT
 
+"$project/Engine/feature-tests.sh"
+
 # The engine uses a fake input backend and reads a disposable preference file.
 # The shortcut suite does not register or send any keys.
 (

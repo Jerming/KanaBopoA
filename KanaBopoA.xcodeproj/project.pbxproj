@@ -10,6 +10,9 @@
 		FB121A040000000000000001 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000001 /* App.swift */; };
 		FB121A040000000000000015 /* KeyboardIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000015 /* KeyboardIndex.swift */; };
 		FB121A040000000000000019 /* UpdateReminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000019 /* UpdateReminders.swift */; };
+		FB121A040000000000000022 /* LayoutRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000022 /* LayoutRecovery.swift */; };
+		FB121A040000000000000021 /* LayoutWeights.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000021 /* LayoutWeights.swift */; };
+		FB121A040000000000000020 /* LayoutDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000020 /* LayoutDetector.swift */; };
 		FB121A040000000000000018 /* UpdateMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000018 /* UpdateMonitor.swift */; };
 		FB121A040000000000000017 /* TypingSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000017 /* TypingSections.swift */; };
 		FB121A040000000000000016 /* TypingPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000016 /* TypingPreferences.swift */; };
@@ -32,6 +35,9 @@
 		FB121A030000000000000001 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		FB121A030000000000000015 /* KeyboardIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardIndex.swift; sourceTree = "<group>"; };
 		FB121A030000000000000019 /* UpdateReminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateReminders.swift; sourceTree = "<group>"; };
+		FB121A030000000000000022 /* LayoutRecovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutRecovery.swift; sourceTree = "<group>"; };
+		FB121A030000000000000021 /* LayoutWeights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutWeights.swift; sourceTree = "<group>"; };
+		FB121A030000000000000020 /* LayoutDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutDetector.swift; sourceTree = "<group>"; };
 		FB121A030000000000000018 /* UpdateMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateMonitor.swift; sourceTree = "<group>"; };
 		FB121A030000000000000017 /* TypingSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TypingSections.swift; sourceTree = "<group>"; };
 		FB121A030000000000000016 /* TypingPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TypingPreferences.swift; sourceTree = "<group>"; };
@@ -82,6 +88,9 @@
 				FB121A030000000000000001 /* App.swift */,
 				FB121A030000000000000015 /* KeyboardIndex.swift */,
 				FB121A030000000000000019 /* UpdateReminders.swift */,
+				FB121A030000000000000022 /* LayoutRecovery.swift */,
+				FB121A030000000000000021 /* LayoutWeights.swift */,
+				FB121A030000000000000020 /* LayoutDetector.swift */,
 				FB121A030000000000000018 /* UpdateMonitor.swift */,
 				FB121A030000000000000017 /* TypingSections.swift */,
 				FB121A030000000000000016 /* TypingPreferences.swift */,
@@ -192,6 +201,9 @@
 				FB121A040000000000000001 /* App.swift in Sources */,
 				FB121A040000000000000015 /* KeyboardIndex.swift in Sources */,
 				FB121A040000000000000019 /* UpdateReminders.swift in Sources */,
+				FB121A040000000000000022 /* LayoutRecovery.swift in Sources */,
+				FB121A040000000000000021 /* LayoutWeights.swift in Sources */,
+				FB121A040000000000000020 /* LayoutDetector.swift in Sources */,
 				FB121A040000000000000018 /* UpdateMonitor.swift in Sources */,
 				FB121A040000000000000017 /* TypingSections.swift in Sources */,
 				FB121A040000000000000016 /* TypingPreferences.swift in Sources */,

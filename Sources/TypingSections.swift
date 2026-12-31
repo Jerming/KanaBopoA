@@ -4,6 +4,18 @@ extension SettingsView {
     var typingPage: some View {
         VStack(alignment: .leading, spacing: 16) {
             tile {
+                typingToggle("text.badge.checkmark", "標出疑似錯字", $typing.highlightTypos,
+                             caption: "組字時標出常見誤寫並建議正字，保留原文。")
+                rule
+                typingToggle("keyboard.badge.ellipsis", "自動轉回注音", $model.prefs.fixLayout,
+                             caption: "英文誤打 su3cla87 時，改為「你好嗎」並切到小古。使用本機模型和輔助使用，只檢查剛輸入的短串。")
+                if model.prefs.fixLayout {
+                    Text(model.layoutNotice ?? "支援 U.S.、ABC 的可編輯文字欄。停頓後辨識，可按「復原」。")
+                        .font(.system(size: 12)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true).padding(.leading, 47).padding(.bottom, 12)
+                }
+            }
+            tile {
                 row("keyboard", "注音鍵盤") {
                     Picker("注音鍵盤", selection: $typing.keyboardLayout) {
                         Text("標準").tag(0)
@@ -109,7 +121,7 @@ extension SettingsView {
 
             tile {
                 typingToggle("terminal", "詞彙變更時執行腳本", $typing.addPhraseHookEnabled,
-                             caption: "腳本會在詞庫資料夾執行，並接收變更的詞彙。請只選擇信任的腳本。")
+                             caption: "需自行指定可信任的個人腳本。腳本會在詞庫資料夾執行並收到變更的詞彙。")
                 if typing.addPhraseHookEnabled {
                     pathField("Shell 腳本路徑", $typing.addPhraseHookPath, choose: typing.chooseAddPhraseHook)
                 }

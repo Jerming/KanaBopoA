@@ -1,0 +1,135 @@
+"""Rebuild the bundled standard Zhuyin layout model. Offline, no user text.
+
+Run with Python 3.11 + NumPy 1.24.2 and the public McBopomofo 3.1.1 data.txt
+built by Engine/build.sh. Argument 1 is the path to the *compiled* dictionary
+from the archive (never a user phrase file), argument 2 is the generated Swift source.
+Model generation is not needed for normal builds or at run time.
+"""
+import json
+from pathlib import Path
+import random
+import re
+import string
+import sys
+
+import numpy as np
+
+if len(sys.argv) != 3:
+    raise SystemExit("usage: train.py <archive-Resources/data.txt> <Sources/LayoutWeights.swift>")
+
+SOURCE = Path(sys.argv[1])
+NOTICE = Path(__file__).resolve().parents[2] / "Engine/Notices/McBopomofo.txt"
+BPMF = 'ㄅㄆㄇㄈㄉㄊㄋㄌㄍㄎㄏㄐㄑㄒㄓㄔㄕㄖㄗㄘㄙㄧㄨㄩㄚㄛㄜㄝㄞㄟㄠㄡㄢㄣㄤㄥㄦˇˋˊ˙'
+GROUPS = ['1qaz2wsxedcrfv', '5tgbyhn', 'ujm', '8ik,9ol.0p;/-', '3467']
+KEYS = ''.join(GROUPS)
+ID = {key: i for i, group in enumerate(GROUPS) for key in group}
+assert len(set(KEYS)) == len(BPMF)
+conv = dict(zip(BPMF, KEYS))
+random.seed(402)
+rng = np.random.default_rng(402)
+
+# The same upstream data is used in the compiled IME. Skip punctuation, kana,
+# macros, and records that don't map one reading to one character.
+lines = SOURCE.read_text(encoding='utf-8').splitlines()
+if lines[0] != '# format org.openvanilla.mcbopomofo.sorted' or len(lines) < 100_000:
+    raise SystemExit('expected the compiled public dictionary')
+rows = []
+for line in lines:
+    if not line or line[0] not in conv:
+        continue
+    sequence, word, score = line.split()
+    readings = sequence.split('-')
+    if len(readings) != len(word) or not re.fullmatch('[一-鿿]{1,6}', word):
+        continue
+    codes = [''.join(conv[c] for c in reading) for reading in readings]
+    if all(codes):
+        rows.append((float(score), codes, word))
+rows.sort(key=lambda row: -row[0])
+
+# Keep one common default per pronunciation. Contextual ranking belongs to
+# the input method and is deliberately outside this layout classifier.
+vocab = {}
+for score, codes, word in rows:
+    if len(codes) == 1 or score >= -5.4:
+        vocab.setdefault(' '.join(codes), [word, round(score, 3)])
+
+positive = set()
+for _, codes, word in random.sample(rows, min(54000, len(rows))):
+    text = ''.join(codes)
+    if len(word) < 2 or not 4 <= len(text) <= 20:
+        continue
+    if random.random() < .32:
+        tones = [i for i, c in enumerate(text) if c in '3467']
+        if tones:
+            i = random.choice(tones)
+            text = text[:i] + text[i + 1:]
+    positive.add(text)
+
+# Negative examples: system word list and synthetic ASCII identifiers.
+eng = [s.lower() for s in Path('/usr/share/dict/words').read_text().splitlines()
+       if s.isascii() and s.isalpha() and 3 <= len(s) <= 12]
+negative = set(random.sample(eng, 16500))
+for _ in range(18500):
+    s = random.choice(eng)[:random.randint(2, 7)]
+    suffix = str(random.randint(1, 999))
+    extension = random.choice(eng)[:4]
+    random_id = ''.join(random.choices(string.ascii_lowercase + string.digits, k=random.randint(5, 12)))
+    negative.add(random.choice([s + suffix, s + suffix + extension, random_id]))
+
+# Keep the motivating cases out of the classifier's training data.
+hold = {'su3cla87', 'su3cl3a87', 'su3cl3', 'sushi', 'anime', 'tokyo', 'hello', 'v4.0.2', 'gpt4', 'abc123', 'macbook'}
+positive -= hold
+negative -= positive | hold
+
+
+def features(text):
+    groups = [5] + [ID[c] for c in text] + [5]
+    x = np.zeros(40, dtype=np.float32)
+    for i, j in zip(groups, groups[1:]):
+        x[i * 6 + j] += 1
+    x[36:] = [min(len(text) / 10, 2), sum(c.isdigit() for c in text) / len(text),
+              sum(c in 'aeiou' for c in text) / len(text), int(text[-1] in '3467')]
+    return x
+
+
+data = [(s, int(s in positive)) for s in sorted(positive | negative)]
+random.shuffle(data)
+x = np.array([features(s) for s, _ in data])
+y = np.array([label for _, label in data], dtype=np.float32)[:, None]
+n = int(len(data) * .9)
+params = [rng.normal(0, .20, (40, 16)).astype('f'), np.zeros(16, dtype='f'),
+          rng.normal(0, .22, (16, 1)).astype('f'), np.zeros(1, dtype='f')]
+a, b, c, d = params
+
+
+def forward(batch):
+    h = np.maximum(0, batch @ a + b)
+    return h, 1 / (1 + np.exp(-np.clip(h @ c + d, -40, 40)))
+
+
+for epoch in range(18):
+    for batch in np.array_split(rng.permutation(n), max(1, n // 192)):
+        t = x[batch]
+        h, p = forward(t)
+        diff = (p - y[batch]) / len(t)
+        g = (diff @ c.T) * (h > 0)
+        for w, grad in zip(params, [t.T @ g, g.sum(0), h.T @ diff, diff.sum(0)]):
+            w -= .18 * grad
+print('Synthetic held-out classification only, threshold 0.5:', np.mean((forward(x[n:])[1] >= .5) == y[n:]))
+# Allow diffs by pronunciation. The raw literal can only contain numbers,
+# standard-layout key sequences and Han characters (validated above).
+with Path(sys.argv[2]).open('w', encoding='utf-8') as output:
+    print('// Generated by Tests/LayoutDetector/train.py. Source: McBopomofo 3.1.1.', file=output)
+    print('/*', NOTICE.read_text().strip(), '*/', sep='\n', file=output)
+    print('nonisolated enum LayoutWeights {', file=output)
+    print('    static let json = #"""', file=output)
+    print('{"version":1,"nn":[', file=output)
+    for index, weights in enumerate(params):
+        values = weights.astype(float).round(6).flatten().tolist()
+        print(json.dumps(values, separators=(',', ':')), end=',\n' if index < 3 else '\n', file=output)
+    print('],"vocab":{', file=output)
+    entries = ['"' + key + '":' + json.dumps(value, ensure_ascii=False, separators=(',', ':'))
+               for key, value in sorted(vocab.items())]
+    print(',\n'.join(entries), file=output)
+    print('}}\n"""#\n}', file=output)
+print('Training examples:', n, 'pronunciations:', len(vocab))

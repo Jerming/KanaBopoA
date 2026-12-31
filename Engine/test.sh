@@ -13,8 +13,11 @@ products="$out/Derived/Build/Intermediates.noindex/ArchiveIntermediates/McBopomo
 tests=$(mktemp -d "$out/Tests.XXXXXXXX")
 xcrun swiftc -module-cache-path "$tests/Cache" -target arm64-apple-macosx27.0 \
     "$out"/Source.*/Source/MenuAction.swift "$out"/Source.*/Source/InputCaret.swift "$out"/Source.*/Source/SettingsRoute.swift \
-    "$engine/Tests/MenuActions.swift" "$engine/Tests/BadgeRendering.swift" -o "$tests/MenuActions"
+    "$engine/PhraseHook.swift" "$engine/Tests/MenuActions.swift" "$engine/Tests/BadgeRendering.swift" -o "$tests/MenuActions"
 "$tests/MenuActions" "$tests"
+xcrun swiftc -module-cache-path "$tests/Cache" -target arm64-apple-macosx27.0 \
+    "$engine/TypoHighlight.swift" "$engine/Tests/TypoHighlightTests.swift" -o "$tests/TypoHighlightTests"
+"$tests/TypoHighlightTests"
 # Foundation uses the main bundle's available languages even for external
 # bundles. Give the test executable the archived resources, never the IME ID.
 check="$tests/AboutResources.app/Contents"
@@ -46,3 +49,4 @@ cmake -S "$out"/Source.*/Source -B "$tests" -DENABLE_TEST=ON \
 cmake --build "$tests" --parallel 4
 cp "$resources/data.txt" "$tests/Engine/data.txt"
 ctest --test-dir "$tests" --output-on-failure --no-tests=error
+bash "$engine/Tests/Typing/run.sh" "$out"

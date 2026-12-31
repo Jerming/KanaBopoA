@@ -223,9 +223,19 @@ do {
         precondition(frame == panel.frame && w.window === panel)
         capture("settings-\(i)", panel.contentView!)
         if page == .typing {
-            settingsClick(696, 367)
+            precondition(MainActor.assumeIsolated { isolatedPreferences.highlightTypos } && !model.prefs.fixLayout)
+            settingsClick(696, 93)
+            precondition(!MainActor.assumeIsolated { isolatedPreferences.highlightTypos })
+            settingsClick(696, 93)
+            precondition(MainActor.assumeIsolated { isolatedPreferences.highlightTypos })
+            settingsClick(696, 157)
+            precondition(model.prefs.fixLayout && Preferences(storage).fixLayout)
+            capture("settings-recovery", panel.contentView!)
+            settingsClick(696, 157)
+            precondition(!model.prefs.fixLayout && !Preferences(storage).fixLayout)
+            settingsClick(696, 510)
             precondition(storage.object(forKey: "ChooseCandidateUsingSpaceKey") as? Bool == false)
-            settingsClick(696, 367)
+            settingsClick(696, 510)
             precondition(storage.object(forKey: "ChooseCandidateUsingSpaceKey") as? Bool == true)
         }
         if page == .display {

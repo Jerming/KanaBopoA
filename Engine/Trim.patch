@@ -1,0 +1,1073 @@
+--- a/McBopomofo.xcodeproj/project.pbxproj
++++ b/McBopomofo.xcodeproj/project.pbxproj
+@@ -47,3 +46,0 @@
+-		D402D66A3002779000CF3746 /* PreferencesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D402D6673002779000CF3746 /* PreferencesView.swift */; };
+-		D402D66C3002779000CF3746 /* PreferencesWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D402D6683002779000CF3746 /* PreferencesWindowController.swift */; };
+-		D402D66D3002779000CF3746 /* PreferencesModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D402D6663002779000CF3746 /* PreferencesModel.swift */; };
+@@ -61,0 +59 @@
++		CEF0A71010A1F41FAB425D91 /* PhraseHook.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF0A71010A1F41FAB425D90 /* PhraseHook.swift */; };
+@@ -79 +76,0 @@
+-		D476CB492827DB6300F48552 /* add-phrase-hook.sh in Resources */ = {isa = PBXBuildFile; fileRef = D476CB482827DB6300F48552 /* add-phrase-hook.sh */; };
+@@ -197,3 +193,0 @@
+-		D402D6663002779000CF3746 /* PreferencesModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreferencesModel.swift; sourceTree = "<group>"; };
+-		D402D6673002779000CF3746 /* PreferencesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreferencesView.swift; sourceTree = "<group>"; };
+-		D402D6683002779000CF3746 /* PreferencesWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreferencesWindowController.swift; sourceTree = "<group>"; };
+@@ -216,0 +211 @@
++		CEF0A71010A1F41FAB425D90 /* PhraseHook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhraseHook.swift; sourceTree = "<group>"; };
+@@ -233 +227,0 @@
+-		D476CB482827DB6300F48552 /* add-phrase-hook.sh */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.script.sh; path = "add-phrase-hook.sh"; sourceTree = "<group>"; };
+@@ -335 +328,0 @@
+-				D402D6693002779000CF3746 /* PreferencesUI */,
+@@ -357,0 +351 @@
++				CEF0A71010A1F41FAB425D90 /* PhraseHook.swift */,
+@@ -426 +419,0 @@
+-				D476CB482827DB6300F48552 /* add-phrase-hook.sh */,
+@@ -492,10 +484,0 @@
+-			sourceTree = "<group>";
+-		};
+-		D402D6693002779000CF3746 /* PreferencesUI */ = {
+-			isa = PBXGroup;
+-			children = (
+-				D402D6663002779000CF3746 /* PreferencesModel.swift */,
+-				D402D6673002779000CF3746 /* PreferencesView.swift */,
+-				D402D6683002779000CF3746 /* PreferencesWindowController.swift */,
+-			);
+-			path = PreferencesUI;
+@@ -708 +690,0 @@
+-				D476CB492827DB6300F48552 /* add-phrase-hook.sh in Resources */,
+@@ -756,0 +739 @@
++				CEF0A71010A1F41FAB425D91 /* PhraseHook.swift in Sources */,
+@@ -781,3 +763,0 @@
+-				D402D66A3002779000CF3746 /* PreferencesView.swift in Sources */,
+-				D402D66C3002779000CF3746 /* PreferencesWindowController.swift in Sources */,
+-				D402D66D3002779000CF3746 /* PreferencesModel.swift in Sources */,
+--- a/Source/AppDelegate.swift
++++ b/Source/AppDelegate.swift
+@@ -26,0 +27 @@
++import InfoCollector
+@@ -29 +30 @@
+-class AppDelegate: NSObject, NSApplicationDelegate {
++class AppDelegate: NSObject, NSApplicationDelegate, NonModalAlertWindowControllerDelegate {
+@@ -33 +33,0 @@
+-    private var preferencesWindowController: PreferencesWindowController?
+@@ -113 +113,9 @@
+-                _ = await PreferencesViewModel.createAndOpenSystemReport()
++                let report = await InfoCollector.generate() + Preferences.createReport()
++                let url = FileManager.default.temporaryDirectory
++                    .appendingPathComponent("SystemInfoReport-\(UUID().uuidString).txt")
++                do {
++                    try report.write(to: url, atomically: true, encoding: .utf8)
++                    NSWorkspace.shared.open(url)
++                } catch {
++                    NSLog("Failed to write the system report")
++                }
+@@ -151,6 +159,15 @@
+-            if self.preferencesWindowController == nil {
+-                self.preferencesWindowController = PreferencesWindowController()
+-            }
+-            self.preferencesWindowController?.showAndActivate()
+-        }
+-    }
++            NonModalAlertWindowController.shared.show(
++                title: "無法開啟小古注音設定",
++                content: "請從「應用程式」打開小古注音。若找不到主程式，請從 GitHub 下載並重新安裝。現有的注音輸入仍可使用。",
++                confirmButtonTitle: "前往下載頁", cancelButtonTitle: "取消",
++                cancelAsDefault: true, delegate: self)
++        }
++    }
++
++    func nonModalAlertWindowControllerDidConfirm(_ controller: NonModalAlertWindowController) {
++        if let url = URL(string: "https://github.com/Jerming/guBopomofo/releases/latest") {
++            NSWorkspace.shared.open(url)
++        }
++    }
++
++    func nonModalAlertWindowControllerDidCancel(_ controller: NonModalAlertWindowController) {}
+--- a/Source/Data/BPMFPunctuations.txt
++++ b/Source/Data/BPMFPunctuations.txt
+@@ -1747,573 +1746,0 @@
+-あ _kana_a 0.0
+-ぁ _kana_xa 0.0
+-ぁ _kana_la 0.0
+-い _kana_i 0.0
+-ぃ _kana_xi 0.0
+-ぃ _kana_li 0.0
+-ぃ _kana_lyi 0.0
+-ぃ _kana_xyi 0.0
+-いぇ _kana_ye 0.0
+-う _kana_u 0.0
+-う _kana_wu 0.0
+-う _kana_whu 0.0
+-ぅ _kana_xu 0.0
+-ぅ _kana_lu 0.0
+-うぁ _kana_wha 0.0
+-うぃ _kana_whi 0.0
+-うぃ _kana_wi 0.0
+-うぇ _kana_whe 0.0
+-うぇ _kana_we 0.0
+-うぉ _kana_who 0.0
+-え _kana_e 0.0
+-ぇ _kana_xe 0.0
+-ぇ _kana_le 0.0
+-ぇ _kana_lye 0.0
+-ぇ _kana_xye 0.0
+-お _kana_o 0.0
+-ぉ _kana_xo 0.0
+-ぉ _kana_lo 0.0
+-か _kana_ka 0.0
+-か _kana_ca 0.0
+-き _kana_ki 0.0
+-きゃ _kana_kya 0.0
+-きぃ _kana_kyi 0.0
+-きゅ _kana_kyu 0.0
+-きゅう _kana_kyuu 0.0
+-きぇ _kana_kye 0.0
+-きょ _kana_kyo 0.0
+-きょう _kana_kyou 0.0
+-く _kana_ku 0.0
+-く _kana_cu 0.0
+-く _kana_qu 0.0
+-くゃ _kana_qya 0.0
+-くゅ _kana_qyu 0.0
+-くょ _kana_qyo 0.0
+-くぁ _kana_qwa 0.0
+-くぁ _kana_qa 0.0
+-くぁ _kana_kwa 0.0
+-くぃ _kana_qwi 0.0
+-くぃ _kana_qi 0.0
+-くぃ _kana_qyi 0.0
+-くぅ _kana_qwu 0.0
+-くぇ _kana_qwe 0.0
+-くぇ _kana_qe 0.0
+-くぇ _kana_qye 0.0
+-くぉ _kana_qwo 0.0
+-くぉ _kana_qo 0.0
+-け _kana_ke 0.0
+-こ _kana_ko 0.0
+-こ _kana_co 0.0
+-が _kana_ga 0.0
+-ぎ _kana_gi 0.0
+-ぎゃ _kana_gya 0.0
+-ぎぃ _kana_gyi 0.0
+-ぎゅ _kana_gyu 0.0
+-ぎぇ _kana_gye 0.0
+-ぎょ _kana_gyo 0.0
+-ぎょう _kana_gyou 0.0
+-ぐ _kana_gu 0.0
+-ぐぁ _kana_gwa 0.0
+-ぐぃ _kana_gwi 0.0
+-ぐぅ _kana_gwu 0.0
+-ぐぇ _kana_gwe 0.0
+-ぐぉ _kana_gwo 0.0
+-げ _kana_ge 0.0
+-ご _kana_go 0.0
+-さ _kana_sa 0.0
+-し _kana_si 0.0
+-し _kana_shi 0.0
+-し _kana_ci 0.0
+-しゃ _kana_sya 0.0
+-しゃ _kana_sha 0.0
+-しぃ _kana_syi 0.0
+-しゅ _kana_syu 0.0
+-しゅ _kana_shu 0.0
+-しゅう _kana_syuu 0.0
+-しゅう _kana_shuu 0.0
+-しぇ _kana_sye 0.0
+-しぇ _kana_she 0.0
+-しょ _kana_syo 0.0
+-しょ _kana_sho 0.0
+-しょう _kana_syou 0.0
+-しょう _kana_shou 0.0
+-す _kana_su 0.0
+-すぁ _kana_swa 0.0
+-すぃ _kana_swi 0.0
+-すぅ _kana_swu 0.0
+-すぇ _kana_swe 0.0
+-すぉ _kana_swo 0.0
+-せ _kana_se 0.0
+-せ _kana_ce 0.0
+-そ _kana_so 0.0
+-ざ _kana_za 0.0
+-じ _kana_zi 0.0
+-じ _kana_ji 0.0
+-じゃ _kana_zya 0.0
+-じゃ _kana_ja 0.0
+-じゃ _kana_jya 0.0
+-じぃ _kana_zyi 0.0
+-じぃ _kana_jyi 0.0
+-じゅ _kana_zyu 0.0
+-じゅ _kana_ju 0.0
+-じゅ _kana_jyu 0.0
+-じゅう _kana_zyuu 0.0
+-じゅう _kana_juu 0.0
+-じゅう _kana_jyuu 0.0
+-じぇ _kana_zye 0.0
+-じぇ _kana_je 0.0
+-じぇ _kana_jye 0.0
+-じょ _kana_zyo 0.0
+-じょ _kana_jo 0.0
+-じょ _kana_jyo 0.0
+-じょう _kana_zyou 0.0
+-じょう _kana_jou 0.0
+-じょう _kana_jyou 0.0
+-ず _kana_zu 0.0
+-ぜ _kana_ze 0.0
+-ぞ _kana_zo 0.0
+-た _kana_ta 0.0
+-ち _kana_ti 0.0
+-ち _kana_chi 0.0
+-ちゃ _kana_tya 0.0
+-ちゃ _kana_cha 0.0
+-ちゃ _kana_cya 0.0
+-ちぃ _kana_tyi 0.0
+-ちぃ _kana_cyi 0.0
+-ちゅ _kana_tyu 0.0
+-ちゅ _kana_chu 0.0
+-ちゅ _kana_cyu 0.0
+-ちゅう _kana_tyuu 0.0
+-ちゅう _kana_chuu 0.0
+-ちゅう _kana_cyuu 0.0
+-ちぇ _kana_tye 0.0
+-ちぇ _kana_che 0.0
+-ちぇ _kana_cye 0.0
+-ちょ _kana_tyo 0.0
+-ちょ _kana_cho 0.0
+-ちょ _kana_cyo 0.0
+-ちょう _kana_tyou 0.0
+-ちょう _kana_chou 0.0
+-ちょう _kana_cyou 0.0
+-つ _kana_tsu 0.0
+-つ _kana_tu 0.0
+-っ _kana_ltu 0.0
+-っ _kana_xtu 0.0
+-っ _kana_ltsu 0.0
+-つぁ _kana_tsa 0.0
+-つぃ _kana_tsi 0.0
+-つぇ _kana_tse 0.0
+-つぉ _kana_tso 0.0
+-て _kana_te 0.0
+-てゃ _kana_tha 0.0
+-てぃ _kana_thi 0.0
+-てゅ _kana_thu 0.0
+-てぇ _kana_the 0.0
+-てょ _kana_tho 0.0
+-と _kana_to 0.0
+-とぁ _kana_twa 0.0
+-とぃ _kana_twi 0.0
+-とぅ _kana_twu 0.0
+-とぇ _kana_twe 0.0
+-とぉ _kana_two 0.0
+-だ _kana_da 0.0
+-ぢ _kana_di 0.0
+-ぢゃ _kana_dya 0.0
+-ぢぃ _kana_dyi 0.0
+-ぢゅ _kana_dyu 0.0
+-ぢぇ _kana_dye 0.0
+-ぢょ _kana_dyo 0.0
+-づ _kana_du 0.0
+-で _kana_de 0.0
+-でゃ _kana_dha 0.0
+-でぃ _kana_dhi 0.0
+-でゅ _kana_dhu 0.0
+-でぇ _kana_dhe 0.0
+-でょ _kana_dho 0.0
+-ど _kana_do 0.0
+-どぁ _kana_dwa 0.0
+-どぃ _kana_dwi 0.0
+-どぅ _kana_dwu 0.0
+-どぇ _kana_dwe 0.0
+-どぉ _kana_dwo 0.0
+-な _kana_na 0.0
+-に _kana_ni 0.0
+-にゃ _kana_nya 0.0
+-にぃ _kana_nyi 0.0
+-にゅ _kana_nyu 0.0
+-にゅう _kana_nyuu 0.0
+-にぇ _kana_nye 0.0
+-にょ _kana_nyo 0.0
+-にょう _kana_nyou 0.0
+-ぬ _kana_nu 0.0
+-ね _kana_ne 0.0
+-の _kana_no 0.0
+-は _kana_ha 0.0
+-ひ _kana_hi 0.0
+-ひゃ _kana_hya 0.0
+-ひぃ _kana_hyi 0.0
+-ひゅ _kana_hyu 0.0
+-ひゅう _kana_hyuu 0.0
+-ひぇ _kana_hye 0.0
+-ひょ _kana_hyo 0.0
+-ひょう _kana_hyou 0.0
+-ふ _kana_hu 0.0
+-ふ _kana_fu 0.0
+-ふゃ _kana_fya 0.0
+-ふゅ _kana_fyu 0.0
+-ふょ _kana_fyo 0.0
+-ふぁ _kana_fwa 0.0
+-ふぁ _kana_fa 0.0
+-ふぃ _kana_fwi 0.0
+-ふぃ _kana_fi 0.0
+-ふぃ _kana_fyi 0.0
+-ふぅ _kana_fwu 0.0
+-ふぇ _kana_fwe 0.0
+-ふぇ _kana_fe 0.0
+-ふぇ _kana_fye 0.0
+-ふぉ _kana_fwo 0.0
+-ふぉ _kana_fo 0.0
+-へ _kana_he 0.0
+-ほ _kana_ho 0.0
+-ば _kana_ba 0.0
+-び _kana_bi 0.0
+-びゃ _kana_bya 0.0
+-びぃ _kana_byi 0.0
+-びゅ _kana_byu 0.0
+-びゅう _kana_byuu 0.0
+-びぇ _kana_bye 0.0
+-びょ _kana_byo 0.0
+-びょう _kana_byou 0.0
+-ぶ _kana_bu 0.0
+-べ _kana_be 0.0
+-ぼ _kana_bo 0.0
+-ぱ _kana_pa 0.0
+-ぴ _kana_pi 0.0
+-ぴゃ _kana_pya 0.0
+-ぴぃ _kana_pyi 0.0
+-ぴゅ _kana_pyu 0.0
+-ぴゅう _kana_pyuu 0.0
+-ぴぇ _kana_pye 0.0
+-ぴょ _kana_pyo 0.0
+-ぴょう _kana_pyou 0.0
+-ぷ _kana_pu 0.0
+-ぺ _kana_pe 0.0
+-ぽ _kana_po 0.0
+-ま _kana_ma 0.0
+-み _kana_mi 0.0
+-みゃ _kana_mya 0.0
+-みぃ _kana_myi 0.0
+-みゅ _kana_myu 0.0
+-みゅう _kana_myuu 0.0
+-みぇ _kana_mye 0.0
+-みょ _kana_myo 0.0
+-みょう _kana_myou 0.0
+-む _kana_mu 0.0
+-め _kana_me 0.0
+-も _kana_mo 0.0
+-や _kana_ya 0.0
+-ゃ _kana_xya 0.0
+-ゃ _kana_lya 0.0
+-ゆ _kana_yu 0.0
+-ゅ _kana_xyu 0.0
+-ゅ _kana_lyu 0.0
+-よ _kana_yo 0.0
+-よう _kana_you 0.0
+-ょ _kana_xyo 0.0
+-ょ _kana_lyo 0.0
+-ら _kana_ra 0.0
+-り _kana_ri 0.0
+-りゃ _kana_rya 0.0
+-りぃ _kana_ryi 0.0
+-りゅ _kana_ryu 0.0
+-りゅう _kana_ryuu 0.0
+-りぇ _kana_rye 0.0
+-りょ _kana_ryo 0.0
+-りょう _kana_ryou 0.0
+-る _kana_ru 0.0
+-れ _kana_re 0.0
+-ろ _kana_ro 0.0
+-わ _kana_wa 0.0
+-ゎ _kana_xwa 0.0
+-ゎ _kana_lwa 0.0
+-ゐ _kana_wi 0.0
+-ゑ _kana_we 0.0
+-を _kana_wo 0.0
+-ん _kana_n' 0.0
+-ん _kana_n 0.0
+-ん _kana_nn 0.0
+-ん _kana_xn 0.0
+-ア _kana_a 0.0
+-ァ _kana_xa 0.0
+-イ _kana_i 0.0
+-ィ _kana_xi 0.0
+-ウ _kana_u 0.0
+-ヴぁ _kana_va 0.0
+-ヴァ _kana_va 0.0
+-ヴぃ _kana_vi 0.0
+-ヴィ _kana_vi 0.0
+-ヴ _kana_vu 0.0
+-ヴぇ _kana_ve 0.0
+-ヴェ _kana_ve 0.0
+-ヴぉ _kana_vo 0.0
+-ヴォ _kana_vo 0.0
+-ヴゃ _kana_vya 0.0
+-ヴャ _kana_vya 0.0
+-ヴぃ _kana_vyi 0.0
+-ヴィ _kana_vyi 0.0
+-ヴゅ _kana_vyu 0.0
+-ヴュ _kana_vyu 0.0
+-ヴョ _kana_vyo 0.0
+-ゥ _kana_xu 0.0
+-エ _kana_e 0.0
+-ェ _kana_xe 0.0
+-オ _kana_o 0.0
+-ォ _kana_xo 0.0
+-カ _kana_ka 0.0
+-キ _kana_ki 0.0
+-キャ _kana_kya 0.0
+-キィ _kana_kyi 0.0
+-キュ _kana_kyu 0.0
+-キュウ _kana_kyuu 0.0
+-キェ _kana_kye 0.0
+-キョ _kana_kyo 0.0
+-キョウ _kana_kyou 0.0
+-今日 _kana_kyou 0.0
+-ク _kana_ku 0.0
+-クャ _kana_qya 0.0
+-クュ _kana_qyu 0.0
+-クョ _kana_qyo 0.0
+-クァ _kana_qwa 0.0
+-クァ _kana_qa 0.0
+-クァ _kana_kwa 0.0
+-クィ _kana_qwi 0.0
+-クィ _kana_qi 0.0
+-クィ _kana_qyi 0.0
+-クゥ _kana_qwu 0.0
+-クェ _kana_qwe 0.0
+-クェ _kana_qe 0.0
+-クェ _kana_qye 0.0
+-クォ _kana_qwo 0.0
+-クォ _kana_qo 0.0
+-ケ _kana_ke 0.0
+-コ _kana_ko 0.0
+-ガ _kana_ga 0.0
+-ギ _kana_gi 0.0
+-グ _kana_gu 0.0
+-ゲ _kana_ge 0.0
+-ゴ _kana_go 0.0
+-サ _kana_sa 0.0
+-シ _kana_si 0.0
+-シ _kana_shi 0.0
+-シャ _kana_sya 0.0
+-シャ _kana_sha 0.0
+-シュ _kana_syi 0.0
+-シュ _kana_syu 0.0
+-シュ _kana_shu 0.0
+-シュウ _kana_syiu 0.0
+-シュウ _kana_syuu 0.0
+-シュウ _kana_shuu 0.0
+-シェ _kana_sye 0.0
+-シェ _kana_she 0.0
+-ショ _kana_syo 0.0
+-ショ _kana_sho 0.0
+-ショウ _kana_syou 0.0
+-ショウ _kana_shou 0.0
+-ス _kana_su 0.0
+-スァ _kana_swa 0.0
+-スィ _kana_swi 0.0
+-スゥ _kana_swu 0.0
+-スェ _kana_swe 0.0
+-スォ _kana_swo 0.0
+-セ _kana_se 0.0
+-ソ _kana_so 0.0
+-ザ _kana_za 0.0
+-ジ _kana_zi 0.0
+-ジ _kana_ji 0.0
+-ジャ _kana_zya 0.0
+-ジャ _kana_ja 0.0
+-ジャ _kana_jya 0.0
+-ジィ _kana_zyi 0.0
+-ジィ _kana_jyi 0.0
+-ジュ _kana_zyu 0.0
+-ジュ _kana_ju 0.0
+-ジュ _kana_jyu 0.0
+-ジュウ _kana_zyuu 0.0
+-ジュウ _kana_juu 0.0
+-ジュウ _kana_jyuu 0.0
+-ジェ _kana_zye 0.0
+-ジェ _kana_je 0.0
+-ジェ _kana_jye 0.0
+-ジョ _kana_zyo 0.0
+-ジョ _kana_jo 0.0
+-ジョ _kana_jyo 0.0
+-ジョウ _kana_zyou 0.0
+-ジョウ _kana_jou 0.0
+-ジョウ _kana_jyou 0.0
+-ズ _kana_zu 0.0
+-ゼ _kana_ze 0.0
+-ゾ _kana_zo 0.0
+-タ _kana_ta 0.0
+-チ _kana_ti 0.0
+-チ _kana_chi 0.0
+-チャ _kana_tya 0.0
+-チャ _kana_cha 0.0
+-チャ _kana_cya 0.0
+-チィ _kana_tyi 0.0
+-チィ _kana_cyi 0.0
+-チュ _kana_tyu 0.0
+-チュ _kana_chu 0.0
+-チュ _kana_cyu 0.0
+-チュウ _kana_tyuu 0.0
+-チュウ _kana_chuu 0.0
+-チュウ _kana_cyuu 0.0
+-チェ _kana_tye 0.0
+-チェ _kana_chu 0.0
+-チェ _kana_cyu 0.0
+-チョウ _kana_tyou 0.0
+-チョウ _kana_chou 0.0
+-チョウ _kana_cyou 0.0
+-ツ _kana_tsu 0.0
+-ッ _kana_xtu 0.0
+-ッ _kana_ltu 0.0
+-ッ _kana_ltsu 0.0
+-ツァ _kana_tsa 0.0
+-ツィ _kana_tsi 0.0
+-ツェ _kana_tse 0.0
+-ツォ _kana_tso 0.0
+-テ _kana_te 0.0
+-テャ _kana_tha 0.0
+-ティ _kana_thi 0.0
+-テュ _kana_thu 0.0
+-テェ _kana_the 0.0
+-テョ _kana_tho 0.0
+-ト _kana_to 0.0
+-トァ _kana_twa 0.0
+-トィ _kana_twi 0.0
+-トゥ _kana_twu 0.0
+-トェ _kana_twe 0.0
+-トォ _kana_two 0.0
+-ダ _kana_da 0.0
+-ヂ _kana_di 0.0
+-ヂャ _kana_dya 0.0
+-ヂィ _kana_dyi 0.0
+-ヂュ _kana_dyu 0.0
+-ヂェ _kana_dye 0.0
+-ヂョ _kana_dyo 0.0
+-ヅ _kana_du 0.0
+-デ _kana_de 0.0
+-デャ _kana_dha 0.0
+-ディ _kana_dhi 0.0
+-デュ _kana_dhu 0.0
+-デェ _kana_dhe 0.0
+-デョ _kana_dho 0.0
+-ド _kana_do 0.0
+-ドァ _kana_dwa 0.0
+-ドィ _kana_dwi 0.0
+-ドゥ _kana_dwu 0.0
+-ドェ _kana_dwe 0.0
+-ドォ _kana_dwo 0.0
+-ナ _kana_na 0.0
+-ニ _kana_ni 0.0
+-ニャ _kana_nya 0.0
+-ニィ _kana_nyi 0.0
+-ニュ _kana_nyu 0.0
+-ニュウ _kana_nyuu 0.0
+-ニェ _kana_nye 0.0
+-ニョウ _kana_nyou 0.0
+-ヌ _kana_nu 0.0
+-ネ _kana_ne 0.0
+-ノ _kana_no 0.0
+-ハ _kana_ha 0.0
+-ヒ _kana_hi 0.0
+-ヒャ _kana_hya 0.0
+-ヒィ _kana_hyi 0.0
+-ヒュ _kana_hyu 0.0
+-ヒュウ _kana_hyuu 0.0
+-ヒェ _kana_hye 0.0
+-ヒョウ _kana_hyou 0.0
+-フ _kana_hu 0.0
+-フ _kana_fu 0.0
+-フャ _kana_fya 0.0
+-フュ _kana_fyu 0.0
+-フょ _kana_fyo 0.0
+-ファ _kana_fwa 0.0
+-ファ _kana_fa 0.0
+-フィ _kana_fwi 0.0
+-フィ _kana_fi 0.0
+-フィ _kana_fyi 0.0
+-フゥ _kana_fwu 0.0
+-フェ _kana_fwe 0.0
+-フェ _kana_fe 0.0
+-フェ _kana_fye 0.0
+-フォ _kana_fwo 0.0
+-フォ _kana_fo 0.0
+-ヘ _kana_he 0.0
+-ホ _kana_ho 0.0
+-バ _kana_ba 0.0
+-ビ _kana_bi 0.0
+-ビャ _kana_bya 0.0
+-ビィ _kana_byi 0.0
+-ビュ _kana_byu 0.0
+-ビュウ _kana_byuu 0.0
+-ビェ _kana_bye 0.0
+-ビョウ _kana_byo 0.0
+-ブ _kana_bu 0.0
+-ベ _kana_be 0.0
+-ボ _kana_bo 0.0
+-パ _kana_pa 0.0
+-ピ _kana_pi 0.0
+-プ _kana_pu 0.0
+-ペ _kana_pe 0.0
+-ポ _kana_po 0.0
+-マ _kana_ma 0.0
+-ミ _kana_mi 0.0
+-ミャ _kana_mya 0.0
+-ミィ _kana_myi 0.0
+-ミュ _kana_myu 0.0
+-ミュウ _kana_myuu 0.0
+-ミェ _kana_mye 0.0
+-ミョウ _kana_myou 0.0
+-ム _kana_mu 0.0
+-メ _kana_me 0.0
+-モ _kana_mo 0.0
+-ヤ _kana_ya 0.0
+-ャ _kana_xya 0.0
+-ャ _kana_lya 0.0
+-ユ _kana_yu 0.0
+-ュ _kana_xyu 0.0
+-ュ _kana_lyu 0.0
+-ヨ _kana_yo 0.0
+-ヨウ _kana_you 0.0
+-ョ _kana_xyo 0.0
+-ョ _kana_lyo 0.0
+-ラ _kana_ra 0.0
+-リ _kana_ri 0.0
+-リャ _kana_rya 0.0
+-リィ _kana_ryi 0.0
+-リュ _kana_ryu 0.0
+-リュウ _kana_ryuu 0.0
+-リェ _kana_rye 0.0
+-リョ _kana_ryo 0.0
+-リョウ _kana_ryou 0.0
+-ル _kana_ru 0.0
+-レ _kana_re 0.0
+-ロ _kana_ro 0.0
+-ワ _kana_wa 0.0
+-ヮ _kana_xwa 0.0
+-ヮ _kana_lwa 0.0
+-ヰ _kana_wi 0.0
+-ヱ _kana_we 0.0
+-ヲ _kana_wo 0.0
+-ン _kana_n 0.0
+-ン _kana_nn 0.0
+-ン _kana_n' 0.0
+-ン _kana_xn 0.0
+-ヴ _kana_vu 0.0
+-ヵ _kana_xka 0.0
+-ヵ _kana_lka 0.0
+-ヶ _kana_xke 0.0
+-ヶ _kana_lke 0.0
+-ー _kana_- 0.0
+-々 _kana_dou 0.0
+-〃 _kana_dou 0.0
+-仝 _kana_dou 0.0
+--- a/Source/InputState.swift
++++ b/Source/InputState.swift
+@@ -132,6 +131,0 @@
+-            (
+-                NSLocalizedString("Quick Text Transform", comment: ""),
+-                {
+-                    .IcuTransform(string: "", candidates: [])
+-                }
+-            ),
+@@ -242,31 +235,0 @@
+-    }
+-
+-    @objc(InputStateIcuTransform)
+-    class IcuTransform: InputState, CandidateProvider {
+-        var candidateCount: Int {
+-            candidates.count
+-        }
+-        func candidate(at index: Int) -> String {
+-            candidates[index]
+-        }
+-
+-        func reading(at index: Int) -> String? {
+-            candidates[index]
+-        }
+-
+-        @objc private(set) var string: String
+-        @objc private(set) var candidates: [String]
+-
+-        @objc init(string: String, candidates: [String]) {
+-            self.string = string
+-            self.candidates = candidates
+-        }
+-
+-        override var description: String {
+-            "<InputState.IcuTransform, string:\(string)>"
+-        }
+-
+-        @objc public var composingBuffer: String {
+-            return "[文字轉換] \(string)"
+-        }
+-
+--- a/Source/KeyHandler.mm
++++ b/Source/KeyHandler.mm
+@@ -351,12 +350,0 @@
+-                return YES;
+-            }
+-            [self _handleCandidateState:state input:input stateCallback:stateCallback errorCallback:errorCallback];
+-        }
+-        return YES;
+-    }
+-
+-    if ([state isKindOfClass:[InputStateIcuTransform class]]) {
+-        BOOL result = [self _handleIcuTansformState:state input:input stateCallback:stateCallback errorCallback:errorCallback];
+-        if (!result) {
+-            InputStateIcuTransform *icuTransformState = (InputStateIcuTransform *)state;
+-            if (!icuTransformState.candidates.count) {
+@@ -1712,11 +1699,0 @@
+-        if ([state isKindOfClass:[InputStateIcuTransform class]]) {
+-            InputStateIcuTransform *transformState = (InputStateIcuTransform *)state;
+-            NSUInteger index = gCurrentCandidateController ? gCurrentCandidateController.selectedCandidateIndex : 0;
+-            NSString *candidate = [transformState.candidates objectAtIndex:index];
+-            InputStateCommitting *committing = [[InputStateCommitting alloc] initWithPoppedText:candidate];
+-            stateCallback(committing);
+-            InputStateEmpty *empty = [[InputStateEmpty alloc] init];
+-            stateCallback(empty);
+-            return YES;
+-        }
+-
+@@ -1947,2 +1924 @@
+-        [state isKindOfClass:[InputStateNumber class]] ||
+-        [state isKindOfClass:[InputStateIcuTransform class]]) {
++        [state isKindOfClass:[InputStateNumber class]]) {
+@@ -2057,30 +2032,0 @@
+-- (NSArray<NSString *> *)_candidatesForIcuTransformString:(NSString *)string
+-{
+-    if (string.length == 0) {
+-        return @[];
+-    }
+-
+-    NSArray *transforms = @[
+-        NSStringTransformLatinToHiragana,
+-        NSStringTransformLatinToKatakana,
+-        NSStringTransformLatinToHangul,
+-        NSStringTransformLatinToThai,
+-        NSStringTransformLatinToGreek,
+-        @"Latin-Cyrillic",
+-        NSStringTransformLatinToArabic,
+-        NSStringTransformLatinToHebrew,
+-        @"Latin-Devanagari",
+-    ];
+-
+-    NSMutableArray *array = [[NSMutableArray alloc] init];
+-    for (NSString *transform in transforms) {
+-        NSString *transformed = [string stringByApplyingTransform:transform reverse:NO];
+-        if (transformed && ![transformed isEqualToString:string] && ![array containsObject:transformed ]) {
+-            [array addObject:transformed];
+-        }
+-    }
+-
+-    return array;
+-}
+-
+-
+@@ -2143,73 +2088,0 @@
+-        stateCallback(newState);
+-        return YES;
+-    }
+-    return NO;
+-}
+-
+-- (BOOL)_handleIcuTansformState:(InputState *)state
+-                     input:(KeyHandlerInput *)input
+-             stateCallback:(void (^)(InputState *))stateCallback
+-             errorCallback:(void (^)(void))errorCallback
+-{
+-    InputStateIcuTransform *icuTransformState = (InputStateIcuTransform *)state;
+-    UniChar charCode = input.charCode;
+-    BOOL cancelKey = (charCode == 27);
+-    if (cancelKey) {
+-        InputStateEmpty *empty = [[InputStateEmpty alloc] init];
+-        stateCallback(empty);
+-        return YES;
+-    }
+-    if ((charCode == 8) || input.isDelete) {
+-        NSString *string = icuTransformState.string;
+-        if (string.length > 0) {
+-            string = [string substringToIndex:string.length - 1];
+-        } else {
+-            errorCallback();
+-            return YES;
+-        }
+-
+-        NSArray *candidates = [self _candidatesForIcuTransformString:string];
+-        InputStateIcuTransform *newState = [[InputStateIcuTransform alloc] initWithString:string candidates:candidates];
+-        stateCallback(newState);
+-        return YES;
+-    }
+-
+-    // We are determining whether the input is a candidate selection key. For
+-    // instance, when a user is inputting "RAMEN", the candidate window may
+-    // display:
+-    //
+-    // - Shift + 1: らねぶ
+-    // - Shift + 2: ラマン...
+-    //
+-    // If the user triggers "Shift + 1" in this context, the method should
+-    // return NO and defer handling to
+-    // `_handleCandidateState:input:stateCallback:errorCallback:`.
+-
+-    if (input.isShiftHold) {
+-        NSString* match = input.inputTextIgnoringModifiers;
+-        VTCandidateController *gCurrentCandidateController = [self.delegate candidateControllerForKeyHandler:self];
+-        NSInteger index = NSNotFound;
+-
+-        for (NSUInteger j = 0, c = gCurrentCandidateController.keyLabels.count; j < c; j++) {
+-            VTCandidateKeyLabel *label = gCurrentCandidateController.keyLabels[j];
+-            if ([match compare:label.key options:NSCaseInsensitiveSearch] == NSOrderedSame) {
+-                index = j;
+-                break;
+-            }
+-        }
+-        if (index != NSNotFound) {
+-            return NO;
+-        }
+-    }
+-
+-    // This handler is expected to process ASCII characters only.
+-    if (charCode < 128 && isprint(charCode)) {
+-        if (icuTransformState.string.length > 100) {
+-            errorCallback();
+-            return YES;
+-        }
+-        NSString *appended = [NSString stringWithFormat:@"%@%c",
+-                              icuTransformState.string,
+-                              charCode];
+-        NSArray *candidates = [self _candidatesForIcuTransformString:appended];
+-        InputStateIcuTransform *newState = [[InputStateIcuTransform alloc] initWithString:appended candidates:candidates];
+--- a/Source/InputMethodController.swift
++++ b/Source/InputMethodController.swift
+@@ -522,2 +521,0 @@
+-        case let newState as InputState.IcuTransform:
+-            handle(state: newState, previous: previous, client: client)
+@@ -572,2 +570 @@
+-            is InputState.Number,
+-            is InputState.IcuTransform:
++            is InputState.Number:
+@@ -763,4 +759,0 @@
+-        handleSpecialInputWithCandidateWindow(state: state, composingBuffer: state.composingBuffer, candidateCount: state.candidateCount, client: client)
+-    }
+-
+-    private func handle(state: InputState.IcuTransform, previous: InputState, client: Any?) {
+@@ -899,2 +892 @@
+-                is InputState.Number,
+-                is InputState.IcuTransform:
++                is InputState.Number:
+@@ -968,2 +960 @@
+-            is InputState.Number,
+-            is InputState.IcuTransform:
++            is InputState.Number:
+--- a/Source/InputMethodController+CandidateControllerDelegate.swift
++++ b/Source/InputMethodController+CandidateControllerDelegate.swift
+@@ -172,4 +171,0 @@
+-        case let state as InputState.IcuTransform:
+-            let candidate = state.candidate(at: Int(index))
+-            let committing = InputState.Committing(poppedText: candidate)
+-            handle(state: committing, client: client)
+--- a/Source/Preferences.swift
++++ b/Source/Preferences.swift
+@@ -96,16 +95,0 @@
+-        }
+-        set {
+-            container.set(newValue, forKey: key)
+-        }
+-    }
+-}
+-
+-@propertyWrapper
+-struct UserDefaultWithFunction<Value> {
+-    let key: String
+-    let defaultValueFunction: () -> Value
+-    var container: UserDefaults = .standard
+-
+-    var wrappedValue: Value {
+-        get {
+-            container.object(forKey: key) as? Value ?? defaultValueFunction()
+@@ -260,2 +243,0 @@
+-        Preferences.addPhraseHookEnabled = Preferences.addPhraseHookEnabled
+-        Preferences.addPhraseHookPath = Preferences.addPhraseHookPath
+@@ -551,6 +532,0 @@
+-    static func defaultAddPhraseHookPath() -> String {
+-        let bundle = Bundle.main
+-        let hookPath = bundle.path(forResource: "add-phrase-hook", ofType: "sh")
+-        return hookPath!
+-    }
+-
+@@ -560,2 +536 @@
+-    @UserDefaultWithFunction(
+-        key: kAddPhraseHookPath, defaultValueFunction: defaultAddPhraseHookPath)
++    @UserDefault(key: kAddPhraseHookPath, defaultValue: "")
+@@ -571 +546 @@
+-    @UserDefault(key: kBig5InputEnabledKey, defaultValue: true)
++    @UserDefault(key: kBig5InputEnabledKey, defaultValue: false)
+--- a/Source/InputMethodController+KeyHandlerDelegate.swift
++++ b/Source/InputMethodController+KeyHandlerDelegate.swift
+@@ -46,33 +46 @@
+-        if !Preferences.addPhraseHookEnabled {
+-            return
+-        }
+-
+-        func run(_ script: String, arguments: [String]) {
+-            let process = Process()
+-            process.launchPath = script
+-            process.arguments = arguments
+-            // Some user may sign the git commits with gpg, and gpg is often
+-            // installed by homebrew, so we add the path of homebrew here.
+-            process.environment = ["PATH": "/opt/homebrew/bin:/usr/bin:/usr/local/bin:/bin"]
+-
+-            let path = LanguageModelManager.dataFolderPath
+-            if #available(macOS 10.13, *) {
+-                process.currentDirectoryURL = URL(fileURLWithPath: path)
+-            } else {
+-                FileManager.default.changeCurrentDirectoryPath(path)
+-            }
+-
+-            #if DEBUG
+-                let pipe = Pipe()
+-                process.standardError = pipe
+-            #endif
+-            process.launch()
+-            process.waitUntilExit()
+-            #if DEBUG
+-                let read = pipe.fileHandleForReading
+-                let data = read.readDataToEndOfFile()
+-                let s = String(data: data, encoding: .utf8)
+-                NSLog("result \(String(describing: s))")
+-            #endif
+-        }
+-
++        guard Preferences.addPhraseHookEnabled else { return }
+@@ -80,3 +48,3 @@
+-
+-        DispatchQueue.global().async {
+-            run("/bin/sh", arguments: [script, text])
++        let directory = LanguageModelManager.dataFolderPath
++        DispatchQueue.global(qos: .utility).async {
++            PhraseHook.run(script: script, directory: directory, text: text)
+--- a/Source/Base.lproj/Localizable.strings
++++ b/Source/Base.lproj/Localizable.strings
+@@ -258 +257,0 @@
+-"Quick Text Transform" = "Quick Text Transform";
+--- a/Source/en.lproj/Localizable.strings
++++ b/Source/en.lproj/Localizable.strings
+@@ -260 +259,0 @@
+-"Quick Text Transform" = "Quick Text Transform";
+--- a/Source/zh-Hant.lproj/Localizable.strings
++++ b/Source/zh-Hant.lproj/Localizable.strings
+@@ -258 +257,0 @@
+-"Quick Text Transform" = "日韓多語拼音轉換";
+--- a/McBopomofoTests/KeyHandlerBopomofoTests.swift
++++ b/McBopomofoTests/KeyHandlerBopomofoTests.swift
+@@ -243,86 +243,6 @@
+-    func testIcuTransformAppendsPrintableInputAndBuildsCandidates() {
+-        let input = KeyHandlerInput(
+-            inputText: "a", keyCode: 0, charCode: charCode("a"), flags: [], isVerticalMode: false)
+-        var state: InputState = InputState.IcuTransform(string: "", candidates: [])
+-        let result = handler.handle(input: input, state: state) { newState in
+-            state = newState
+-        } errorCallback: {
+-            XCTFail("ICU transform input should not fail")
+-        }
+-
+-        XCTAssertTrue(result)
+-        XCTAssertTrue(state is InputState.IcuTransform, "\(state)")
+-        guard let state = state as? InputState.IcuTransform else {
+-            return
+-        }
+-        XCTAssertEqual(state.string, "a")
+-        XCTAssertTrue(state.candidates.contains("あ"))
+-        XCTAssertTrue(state.candidates.contains("ア"))
+-        XCTAssertFalse(state.candidates.contains("a"))
+-    }
+-
+-    func testIcuTransformDeletesLastCharacterAndRefreshesCandidates() {
+-        let input = KeyHandlerInput(
+-            inputText: "", keyCode: 0, charCode: 8, flags: [], isVerticalMode: false)
+-        var state: InputState = InputState.IcuTransform(string: "ka", candidates: [])
+-        let result = handler.handle(input: input, state: state) { newState in
+-            state = newState
+-        } errorCallback: {
+-            XCTFail("ICU transform delete should not fail")
+-        }
+-
+-        XCTAssertTrue(result)
+-        XCTAssertTrue(state is InputState.IcuTransform, "\(state)")
+-        guard let state = state as? InputState.IcuTransform else {
+-            return
+-        }
+-        XCTAssertEqual(state.string, "k")
+-        XCTAssertTrue(state.candidates.contains("κ"))
+-        XCTAssertFalse(state.candidates.contains("か"))
+-    }
+-
+-    func testIcuTransformDeleteEmptyStringReportsError() {
+-        let input = KeyHandlerInput(
+-            inputText: "", keyCode: 0, charCode: 8, flags: [], isVerticalMode: false)
+-        var state: InputState = InputState.IcuTransform(string: "", candidates: [])
+-        var didReportError = false
+-        let result = handler.handle(input: input, state: state) { newState in
+-            state = newState
+-        } errorCallback: {
+-            didReportError = true
+-        }
+-
+-        XCTAssertTrue(result)
+-        XCTAssertTrue(didReportError)
+-        XCTAssertEqual((state as? InputState.IcuTransform)?.string, "")
+-    }
+-
+-    func testIcuTransformEscapeCancelsInput() {
+-        let input = KeyHandlerInput(
+-            inputText: "", keyCode: 0, charCode: 27, flags: [], isVerticalMode: false)
+-        var state: InputState = InputState.IcuTransform(string: "ka", candidates: [])
+-        let result = handler.handle(input: input, state: state) { newState in
+-            state = newState
+-        } errorCallback: {
+-            XCTFail("ICU transform escape should not fail")
+-        }
+-
+-        XCTAssertTrue(result)
+-        XCTAssertTrue(state is InputState.Empty, "\(state)")
+-    }
+-
+-    func testIcuTransformIgnoresNonPrintableInput() {
+-        let input = KeyHandlerInput(
+-            inputText: "", keyCode: 0, charCode: 0, flags: [], isVerticalMode: false)
+-        var state: InputState = InputState.IcuTransform(string: "ka", candidates: [])
+-        var didChangeState = false
+-        let result = handler.handle(input: input, state: state) { newState in
+-            state = newState
+-            didChangeState = true
+-        } errorCallback: {
+-            XCTFail("ICU transform non-printable input should not fail")
+-        }
+-
+-        XCTAssertTrue(result)
+-        XCTAssertFalse(didChangeState)
+-        XCTAssertEqual((state as? InputState.IcuTransform)?.string, "ka")
++    func testFeatureChoices() {
++        let menu = InputState.SelectingFeature()
++        XCTAssertEqual(menu.candidateCount, 3)
++        XCTAssertTrue(menu.nextState(by: 0) is InputState.Big5)
++        XCTAssertTrue(menu.nextState(by: 1) is InputState.SelectingDateMacro)
++        XCTAssertTrue(menu.nextState(by: 2) is InputState.Number)
+--- a/Source/add-phrase-hook.sh
++++ /dev/null
+@@ -1,16 +0,0 @@
+-#!/bin/sh
+-
+-# Initialze the git repository.
+-if [ ! -d .git ]; then
+-    git init -b master
+-fi
+-git checkout master
+-
+-# Commit changed files.
+-git add .
+-PHRASE_TEXT=$1
+-git commit -m "Add ${PHRASE_TEXT}"
+-
+-# Push to remote repository.
+-git pull --rebase origin master
+-git push origin master

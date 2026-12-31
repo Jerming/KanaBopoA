@@ -387,6 +387,8 @@ final class InputEngine: NSObject {
         if changed { onChange?() }
     }
 
+    func isCurrent(_ id: String) -> Bool { active && backend.currentID() == id }
+
     /// Prefer observed selection over the requested ID if macOS rejected a change.
     @discardableResult func select(_ id: String) -> Bool {
         guard active, sources.contains(where: { $0.id == id }) else { return false }

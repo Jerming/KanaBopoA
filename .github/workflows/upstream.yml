@@ -1,0 +1,24 @@
+name: Verify McBopomofo integration
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  upstream:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Recreate the locked upstream tree and reject regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I -B Tools/upstream_guard.py --check
+          python3 -I -B Tools/test_upstream_guard.py
+          archive="$RUNNER_TEMP/mcbopomofo.tar.gz"
+          rev=$(python3 -I -c 'import json; print(json.load(open("Engine/upstream.lock.json"))["revision"])')
+          [[ "$rev" =~ ^[0-9a-f]{40}$ ]]
+          curl -q -fsS --retry 2 --proto '=https' "https://codeload.github.com/openvanilla/McBopomofo/tar.gz/$rev" -o "$archive"
+          python3 -I -B Engine/upstream.py --check "$archive"
+          python3 -I -B Engine/Tests/upstream_test.py "$archive"

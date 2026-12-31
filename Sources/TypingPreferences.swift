@@ -17,8 +17,6 @@ final class TypingPreferences: ObservableObject {
     static let suggestedCandidateKeys = ["123456789", "asdfghjkl", "asdfzxcvb"]
     private static let usLayout = "com.apple.keylayout.US"
     private static let defaultFolder = URL.applicationSupportDirectory.appending(path: "KanaBopoA/Engine").path
-    private static let defaultHook = URL.libraryDirectory
-        .appending(path: "Input Methods/KanaBopoAIME.app/Contents/Resources/add-phrase-hook.sh").path
     private let domain: CFString
     private let isLive: Bool
 
@@ -254,17 +252,28 @@ final class TypingPreferences: ObservableObject {
     }
 
     var addPhraseHookPath: String {
-        get { read("AddPhraseHookPath", Self.defaultHook) }
+        get {
+            let path = read("AddPhraseHookPath", "")
+            return Self.validHookPath(path) ? path : ""
+        }
         set {
             let path = (newValue as NSString).expandingTildeInPath
-            // Relative paths are evaluated by the engine in its phrase
-            // folder. The first argument to /bin/sh must not be an option.
-            guard !path.hasPrefix("-"), !path.utf8.contains(0) else {
+            guard path.isEmpty || Self.validHookPath(path) else {
                 error = "請選擇腳本檔案或輸入有效的腳本路徑。"
                 return
             }
             write("AddPhraseHookPath", path)
         }
+    }
+
+    private static func validHookPath(_ path: String) -> Bool {
+        path.hasPrefix("/") && !path.utf8.contains(0)
+            && !(path as NSString).standardizingPath.lowercased().hasSuffix(".app/contents/resources/add-phrase-hook.sh")
+    }
+
+    var highlightTypos: Bool {
+        get { read("HighlightTypos", true) }
+        set { write("HighlightTypos", newValue) }
     }
 
     func chooseAddPhraseHook() {
@@ -290,7 +299,7 @@ final class TypingPreferences: ObservableObject {
     }
 
     var big5InputEnabled: Bool {
-        get { read("Big5InputEnabled", true) }
+        get { read("Big5InputEnabled", false) }
         set { write("Big5InputEnabled", newValue) }
     }
 

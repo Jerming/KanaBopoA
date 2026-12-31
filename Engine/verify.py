@@ -26,8 +26,8 @@ values = {
     "CFBundleDisplayName": "小古注音",
     "CFBundleName": "小古注音",
     "LSMinimumSystemVersion": "27.0",
-    "CFBundleShortVersionString": "4.0.2",
-    "CFBundleVersion": "25",
+    "CFBundleShortVersionString": "4.1.0",
+    "CFBundleVersion": "26",
 }
 for key, expected in values.items():
     require(plist.get(key) == expected, f"Unexpected {key}")
@@ -74,7 +74,13 @@ for entry in app.rglob("*"):
         data = entry.read_bytes()
         require(b"/Users/" not in data and b"/private/var/folders/" not in data,
                 f"Local build path in {entry.name}")
+require(not (resources / "add-phrase-hook.sh").exists(), "Unexpected bundled Git script")
+for name in ["data.txt", "data-plain-bpmf.txt"]:
+    require(b"_kana_" not in (resources / name).read_bytes(), f"Unused kana data in {name}")
 binary = executable.read_bytes()
+for token in (b"InputStateIcuTransform", b"PreferencesWindowController", b"PreferencesViewModel"):
+    require(token not in binary, "Legacy component in engine: " + token.decode())
+require(b"TypoHighlight" in binary and b"InputStateBig5" in binary, "Missing typing features")
 require(b"showAbout:" in binary and b"orderFrontStandardAboutPanel:" not in binary,
         "Unexpected About action")
 require(b"showPreferences:" in binary and b"openUnifiedSettings:" in binary and
@@ -86,4 +92,4 @@ for channel in (b"com.jerming.KanaBopoA.engine.action", b"local.jerming.TypeSwit
                 b"com.jerming.KanaBopoA.switcher.action", b"com.jerming.KanaBopoA.engine.caret",
                 b"com.jerming.KanaBopoA.engine.preferences", b"com.jerming.KanaBopoA.engine.conversionChanged"):
     require(channel in binary, f"Missing channel {channel!r}")
-print("Verified 小古注音 4.0.2 (25), macOS 27 arm64, dictionaries, unified settings, menus and notices")
+print("Verified 小古注音 4.1.0 (26), macOS 27 arm64, dictionaries, unified settings, menus and notices")

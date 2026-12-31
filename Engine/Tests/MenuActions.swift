@@ -147,6 +147,7 @@ enum MenuActionTest {
         let fm = FileManager.default
         let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         try BadgeRendering.test(in: root)
+        try checkPhraseHooks(in: root)
         let file = root.appendingPathComponent("data.txt")
         let link = root.appendingPathComponent("alias.txt")
         let hard = root.appendingPathComponent("hard.txt")
@@ -187,5 +188,38 @@ enum MenuActionTest {
             precondition(attempts == 1 && result == canLaunch)
         }
         print("PASS unified settings route, trust checks, startup race and local recovery")
+    }
+
+    private static func checkPhraseHooks(in root: URL) throws {
+        let fm = FileManager.default
+        let directory = root.appendingPathComponent("詞彙 測試", isDirectory: true)
+        let old = directory.appendingPathComponent("KanaBopoAIME.app/Contents/Resources/add-phrase-hook.sh")
+        let script = directory.appendingPathComponent("自訂 腳本.sh")
+        let alias = directory.appendingPathComponent("alias.sh")
+        let result = directory.appendingPathComponent("result.txt")
+        try fm.createDirectory(at: old.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let source = Data(#"printf '%s' "$0|$1|$#" > result.txt"#.utf8)
+        try source.write(to: old, options: .withoutOverwriting)
+        try source.write(to: script, options: .withoutOverwriting)
+        try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: old.path)
+        try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: script.path)
+        try fm.createSymbolicLink(at: alias, withDestinationURL: script)
+        for invalid in ["", "-c", "self.sh", directory.path, alias.path, old.path,
+                        script.path + "\0anything", script.path + ".missing"] {
+            precondition(PhraseHook.openScript(invalid) == nil)
+        }
+        precondition(PhraseHook.isRetired(old.path.uppercased()))
+        PhraseHook.run(script: old.path, directory: directory.path, text: "測試")
+        precondition(!fm.fileExists(atPath: result.path))
+        let phrase = "測試 $0 ; \"\n另起一行"
+        PhraseHook.run(script: script.path, directory: directory.path, text: phrase)
+        let output = try String(contentsOf: result, encoding: .utf8)
+        precondition(output == "\(script.path)|\(phrase)|1")
+        try fm.setAttributes([.posixPermissions: 0o620], ofItemAtPath: script.path)
+        precondition(PhraseHook.openScript(script.path) == nil)
+        try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: script.path)
+        try fm.linkItem(at: script, to: directory.appendingPathComponent("hard.sh"))
+        precondition(PhraseHook.openScript(script.path) == nil)
+        print("PASS explicit custom phrase script, argument boundaries and retired hook rejection")
     }
 }

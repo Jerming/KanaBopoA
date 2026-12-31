@@ -12,10 +12,10 @@ func testTypingPreferences() {
     precondition(prefs.candidateKeys == "123456789" && prefs.candidateListTextSize == 16)
     precondition(prefs.keyboardLayout == 0 && prefs.basisKeyboardLayout == "com.apple.keylayout.US")
     precondition(prefs.shiftEnterEnabled && prefs.chooseCandidateUsingSpace && prefs.beepUponInputError)
-    precondition(prefs.big5InputEnabled && !prefs.escToCleanInputBuffer && !prefs.useHorizontalCandidateList)
+    precondition(!prefs.big5InputEnabled && !prefs.escToCleanInputBuffer && !prefs.useHorizontalCandidateList)
     precondition(!prefs.halfWidthPunctuationEnabled && !prefs.chineseConversionEnabled && !prefs.associatedPhrasesEnabled)
     precondition(!prefs.useCustomUserPhraseLocation && !prefs.addPhraseHookEnabled)
-    precondition(prefs.addPhraseHookPath.hasSuffix("/KanaBopoAIME.app/Contents/Resources/add-phrase-hook.sh"))
+    precondition(prefs.addPhraseHookPath.isEmpty && prefs.highlightTypos)
     precondition(prefs.effectiveUserPhraseLocation.hasSuffix("/KanaBopoA/Engine"))
     precondition(defaults.persistentDomain(forName: domain)?.isEmpty ?? true)
 
@@ -50,7 +50,8 @@ func testTypingPreferences() {
     prefs.shiftEnterEnabled = false
     prefs.escToCleanInputBuffer = true
     prefs.beepUponInputError = false
-    prefs.big5InputEnabled = false
+    prefs.big5InputEnabled = true
+    prefs.highlightTypos = false
     prefs.repeatedPunctuationToSelectCandidateEnabled = true
     prefs.showBopomofoFontAnnotationSupportItemInInputMenu = true
     prefs.halfWidthPunctuationEnabled = true
@@ -61,8 +62,11 @@ func testTypingPreferences() {
     precondition(defaults.persistentDomain(forName: domain)?["CustomUserPhraseLocation"] == nil)
     prefs.customUserPhraseLocation = " " + draftFolder.path + " "
     prefs.addPhraseHookPath = "./sample.sh"
+    precondition(prefs.error != nil && prefs.addPhraseHookPath.isEmpty)
+    prefs.addPhraseHookPath = "/A.app/Contents/Resources/add-phrase-hook.sh"
+    precondition(prefs.error != nil && prefs.addPhraseHookPath.isEmpty)
     prefs.addPhraseHookPath = "-c"
-    precondition(prefs.error != nil && prefs.addPhraseHookPath == "./sample.sh")
+    precondition(prefs.error != nil && prefs.addPhraseHookPath.isEmpty)
     prefs.addPhraseHookPath = draftFolder.appendingPathComponent("test.sh").path
     prefs.addPhraseHookEnabled = true
     precondition(prefs.error == nil)
@@ -78,7 +82,7 @@ func testTypingPreferences() {
         "ChooseCandidateUsingSpaceKey": false, "SelectPhraseAfterCursorAsCandidate": true,
         "MoveCursorAfterSelectingCandidate": true, "UseHorizontalCandidateList": true,
         "ShiftEnterEnabled": false, "EscToCleanInputBuffer": true, "BeepUponInputError": false,
-        "Big5InputEnabled": false, "RepeatedPunctuationToSelectCandidateEnabled": true,
+        "HighlightTypos": false, "Big5InputEnabled": true, "RepeatedPunctuationToSelectCandidateEnabled": true,
         "ShowBopomofoFontAnnotationSupportItemInInputMenu": true,
         "HalfWidthPunctuationEnable": true, "AssociatedPhrasesEnabled": true, "ChineseConversionEnabled": true,
         "UseCustomUserPhraseLocation": true, "CustomUserPhraseLocation": draftFolder.path,
