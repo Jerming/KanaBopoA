@@ -618,10 +618,10 @@
 +	<string>小古注音</string>
 @@ -18 +20 @@
 -	<string>3.1.1</string>
-+	<string>4.1.6</string>
++	<string>4.1.7</string>
 @@ -22 +24 @@
 -	<string>2510</string>
-+	<string>32</string>
++	<string>33</string>
 @@ -27 +29 @@
 -			<key>org.openvanilla.inputmethod.McBopomofo.Bopomofo</key>
 +			<key>local.jerming.inputmethod.KanaBopoA.Bopomofo</key>
@@ -879,3 +879,13 @@
 @@ -8 +8 @@
 -#   小麥注音 ㄒㄧㄠˇ-ㄇㄞˋ-ㄓㄨˋ-ㄧㄣ
 +#   小古注音 ㄒㄧㄠˇ-ㄍㄨˇ-ㄓㄨˋ-ㄧㄣ
+--- a/Packages/OpenCCBridge/Sources/OpenCCBridge/OpenCCBridge.swift
++++ b/Packages/OpenCCBridge/Sources/OpenCCBridge/OpenCCBridge.swift
+@@ -49 +49,2 @@
+-        t2s?.convert(string)
++        guard let result = t2s?.convert(string), !result.isEmpty else { return string }
++        return result
+@@ -57 +58,2 @@
+-        s2t?.convert(string)
++        guard let result = s2t?.convert(string), !result.isEmpty else { return string }
++        return result

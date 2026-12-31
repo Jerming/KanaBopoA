@@ -27,33 +27,6 @@ enum CapsLock {
     }
 }
 
-// macOS can allow accessibility for selected apps without allowing
-// keyboard event delivery. Never request broader access automatically.
-enum RecoveryAccess: String {
-    case unavailable, directOnly, directAndUnicode
-
-    init(trusted: Bool, postEvents: Bool) {
-        self = !trusted ? .unavailable : (postEvents ? .directAndUnicode : .directOnly)
-    }
-
-    static var current: Self {
-        let trusted = AXIsProcessTrusted()
-        return Self(trusted: trusted, postEvents: trusted && CGPreflightPostEventAccess())
-    }
-
-    var notice: String? {
-        switch self {
-        case .unavailable: return "請在 macOS 隱私權設定中允許小古注音使用輔助使用功能。"
-        case .directOnly: return "macOS 只允許直接替換文字。部分網頁編輯器無法自動轉換。"
-        case .directAndUnicode: return nil
-        }
-    }
-
-    static func allowsEditing(selection: Bool, text: Bool, explicitlyEditable: Bool, postEvents: Bool) -> Bool {
-        selection && (text || (explicitlyEditable && postEvents))
-    }
-}
-
 enum RecoverySource {
     static func accepts(_ current: InputChoice?, capsLock: Bool) -> Bool {
         guard let current else { return false }
@@ -124,8 +97,6 @@ struct EditField: TailEditor {
     let pid: pid_t
     let element: AXUIElement
     let textArea: Bool
-    let explicitlyEditable: Bool
-    let supportsDirectWrite: Bool
     let selection: NSRange
     let count: Int
 
@@ -174,13 +145,7 @@ struct EditField: TailEditor {
         guard AXValueGetValue(values[0] as! AXValue, .cfRange, &selected),
               selected.location >= 0, selected.length >= 0, selected.location <= n,
               selected.length <= n - selected.location else { return nil }
-        // Freeze the first transport for this snapshot. A changed settable
-        // attribute after selection must never send a second Unicode event.
-        var canSet: DarwinBoolean = false
-        let direct = AXUIElementIsAttributeSettable(field, kAXSelectedTextAttribute as CFString, &canSet)
         return Self(pid: pid, element: field, textArea: kind[0] as? String == kAXTextAreaRole,
-                    explicitlyEditable: kind[4] as? Bool == true,
-                    supportsDirectWrite: direct == .success && canSet.boolValue,
                     selection: NSRange(location: selected.location, length: selected.length), count: n)
     }
 
@@ -222,39 +187,12 @@ struct EditField: TailEditor {
     }
 
     var isWritable: Bool {
-        return RecoveryAccess.allowsEditing(selection: writable(kAXSelectedTextRangeAttribute), text: supportsDirectWrite,
-            explicitlyEditable: explicitlyEditable, postEvents: !supportsDirectWrite && explicitlyEditable && CGPreflightPostEventAccess())
+        writable(kAXSelectedTextRangeAttribute) && writable(kAXSelectedTextAttribute)
     }
 
     func write(_ value: String) -> Bool {
-        if !supportsDirectWrite {
-            return explicitlyEditable && insertUnicode(value)
-        }
         return !IsSecureEventInputEnabled() &&
             AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, value as CFString) == .success
-    }
-
-    // Some rich editors acknowledge AXSelectedText without applying it.
-    // One printable Unicode payload to the verified process only. No paste,
-    // shortcut, deletion, Return, global event stream or per-key sequence.
-    func insertUnicode(_ value: String) -> Bool {
-        let units = Array(value.utf16)
-        guard (1...InsertionRun.maxLength).contains(units.count),
-              value.unicodeScalars.allSatisfy({ (32...126).contains($0.value) ||
-                  (0x3000...0x30ff).contains($0.value) || (0x3400...0x9fff).contains($0.value) ||
-                  [0xff01, 0xff1f].contains($0.value) }),
-              let down = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true),
-              let up = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false) else { return false }
-        for event in [down, up] {
-            event.flags = []
-            event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
-        }
-        guard !IsSecureEventInputEnabled(), AXIsProcessTrusted(), CGPreflightPostEventAccess(),
-              NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
-              CGEventSource.flagsState(.combinedSessionState).intersection([.maskControl, .maskCommand, .maskAlternate, .maskShift]).isEmpty else { return false }
-        down.postToPid(pid)
-        up.postToPid(pid)
-        return true
     }
 
     func refreshed() -> Self? {
@@ -273,46 +211,79 @@ protocol TailEditor {
     func matches(_ expected: NSRange) -> Bool
     func select(_ range: NSRange) -> Bool
     func write(_ value: String) -> Bool
-    var supportsDirectWrite: Bool { get }
-    func insertUnicode(_ value: String) -> Bool
     func refreshed() -> Self?
 }
 
 extension TailEditor {
     var atEnd: Bool { selection.length == 0 && selection.location == count }
 
+    // An AX setter may delete its selection and then fail to insert. Only
+    // write nonempty text at an empty caret. Never select the original until
+    // the same editor has independently returned both complete ranges.
     func replace(_ old: String, with new: String, while valid: () -> Bool) -> Bool {
         let length = old.utf16.count
-        guard atEnd, length > 0, length <= count else { return false }
+        let size = new.utf16.count
+        guard atEnd, length > 0, length <= min(count, InsertionRun.maxLength),
+              (1...InsertionRun.maxLength).contains(size), old != new,
+              count <= Int(Int32.max) - size else { return false }
         let span = NSRange(location: count - length, length: length)
-        guard isWritable, matches(selection), text(span) == old, valid(), select(span) else { return false }
-        guard matches(span), text(span) == old, valid(), write(new)
-        else {
-            if matches(span) { _ = select(selection) }
-            return false
+        let appended = NSRange(location: count, length: size)
+        let stagedEnd = NSRange(location: NSMaxRange(appended), length: 0)
+        let result = NSRange(location: span.location, length: size)
+        let end = NSRange(location: NSMaxRange(result), length: 0)
+        let delays = [0.0, 0.006, 0.012, 0.024]
+
+        guard isWritable, matches(selection), text(span) == old, valid(),
+              matches(selection), valid(), write(new) else { return false }
+
+        func both(_ field: Self) -> Bool {
+            field.count == stagedEnd.location && field.text(span) == old && field.text(appended) == new
         }
-        let changed = NSRange(location: span.location, length: new.utf16.count)
-        // Read back, never assume that a successful API call changed text.
-        // Return nil when focus, selection or contents have diverged.
-        func confirmed() -> Bool? {
-            for delay in [0.0, 0.006, 0.012, 0.018] {
+        func verifyAppend() -> Self? {
+            for delay in delays {
                 if delay > 0 { Thread.sleep(forTimeInterval: delay) }
-                guard let after = refreshed() else { return nil }
-                if after.count == NSMaxRange(changed), after.text(changed) == new {
-                    if after.selection == changed { _ = after.select(NSRange(location: after.count, length: 0)) }
-                    return true
+                guard let field = refreshed() else { return nil }
+                if both(field) {
+                    guard field.selection == stagedEnd || field.selection == appended else { return nil }
+                    return field
                 }
-                guard after.count == count, after.selection == span, after.text(span) == old else { return nil }
+                guard field.count == count, field.selection == selection, field.text(span) == old else { return nil }
             }
-            return false
+            return nil
         }
-        guard let applied = confirmed() else { return false }
-        if applied { return true }
-        // Try the alternate transport only on a proven no-op. No second
-        // attempt after a timeout, partial commit, changed focus or new edit.
-        guard matches(span), text(span) == old else { return false }
-        if supportsDirectWrite, valid(), insertUnicode(new), confirmed() == true { return true }
-        if matches(span), text(span) == old { _ = select(selection) }
+        guard let staged = verifyAppend(), valid(), staged.isWritable,
+              staged.matches(staged.selection), both(staged), valid() else { return false }
+
+        // If selection is delayed or deletion fails, release only our own
+        // verified selection. Never undo a user's edit or replay text.
+        var finished = false
+        defer {
+            if !finished, let pending = refreshed(), both(pending),
+               pending.selection == span, pending.matches(span) {
+                _ = pending.select(stagedEnd)
+            }
+        }
+        guard staged.select(span), staged.matches(span), both(staged), valid(),
+              staged.matches(span), valid(), staged.write("") else { return false }
+
+        // Deleting the original normally leaves the caret before the new
+        // text. Do not switch input sources until the caret is clear.
+        for delay in delays {
+            if delay > 0 { Thread.sleep(forTimeInterval: delay) }
+            guard let field = refreshed() else { return false }
+            if field.count == end.location, field.text(result) == new {
+                if field.selection != end {
+                    let start = NSRange(location: span.location, length: 0)
+                    guard field.selection == start || field.selection == result,
+                          field.matches(field.selection), field.select(end) else { return false }
+                }
+                guard let final = refreshed(), final.count == end.location, final.selection == end,
+                      final.text(result) == new, valid() else { return false }
+                finished = true
+                return true
+            }
+            guard both(field), field.selection == span else { return false }
+        }
         return false
     }
 }
@@ -478,9 +449,14 @@ private final class RecoverySession: @unchecked Sendable {
 
     static func apply(pid: pid_t, target: AXUIElement, length: Int, raw: String, word: String,
                       session: RecoverySession?, result: @escaping @MainActor (Bool) -> Void) {
+        let started = ProcessInfo.processInfo.systemUptime
         queue.async {
             func valid() -> Bool {
+                let elapsed = ProcessInfo.processInfo.systemUptime - started
                 let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:.keyDown)
+                guard elapsed < 1, idle >= elapsed, !IsSecureEventInputEnabled(),
+                      CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:.leftMouseDown) >= elapsed,
+                      NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return false }
                 guard let session else { return true }
                 return session.live && idle >= InsertionRun.quiet && session.run.end == length
                     && session.run.settled(at: ProcessInfo.processInfo.systemUptime)
@@ -600,11 +576,10 @@ final class LayoutRecovery: NSObject {
             if model.layoutNotice != nil { model.layoutNotice = nil }
             return
         }
-        let access = RecoveryAccess.current
-        let trusted = access != .unavailable
+        let trusted = AXIsProcessTrusted()
         caps = CapsLock.isOn
         if trusted { startPulse() } else { stopPulse() }
-        let notice = access.notice
+        let notice = trusted ? nil : "請在 macOS 隱私權設定中允許小古注音使用輔助使用功能。"
         if model.layoutNotice != notice { model.layoutNotice = notice }
         if !trusted && NSApp.isActive && !requestedAccess {
             requestedAccess = true
@@ -647,9 +622,13 @@ final class LayoutRecovery: NSObject {
         RecoverySession.apply(pid:pid, target:field, length:length, raw:raw, word:word, session:session) { [weak self] ok in
             guard let self else { return }
             self.busy = false
-            guard ok, self.events?.session === session, self.model.prefs.fixLayout,
+            guard self.events?.session === session, self.model.prefs.fixLayout,
                   self.model.engine.isCurrent(source), !IsSecureEventInputEnabled(),
                   NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
+            guard ok else {
+                self.model.onFlash?("未完成轉換，請確認文字")
+                return
+            }
             let switched = source == target.id || self.model.engine.select(target.id)
             let expected = switched ? target.id : source
             let label = switched

@@ -235,13 +235,29 @@ def check(src, read=read_text):
            'kAXEnabledAttribute,"AXEditable"]),ordinary(kind[0]as?String,kind[1]as?String,kind[2]as?Bool==true),'
            'kind[3]as?Bool!=false,kind[4]as?Bool!=false,!IsSecureEventInputEnabled(),'
            'letvalues=attributes([kAXSelectedTextRangeAttribute,kAXNumberOfCharactersAttribute])',
-           "kAXStringForRangeParameterizedAttribute", "guardisWritable,matches(selection),text(span)==old,valid(),select(span)",
-           "guardmatches(span),text(span)==old,valid(),write(new)", "AXUIElementIsAttributeSettable",
+           "kAXStringForRangeParameterizedAttribute", "AXUIElementIsAttributeSettable",
+           "guardatEnd,length>0,length<=min(count,InsertionRun.maxLength)",
+           "guardisWritable,matches(selection),text(span)==old,valid(),matches(selection),valid(),write(new)",
+           "field.count==stagedEnd.location&&field.text(span)==old&&field.text(appended)==new",
+           "guardletstaged=verifyAppend(),valid(),staged.isWritable,staged.matches(staged.selection),both(staged),valid()",
+           'guardstaged.select(span),staged.matches(span),both(staged),valid(),staged.matches(span),valid(),staged.write("")',
+           "final.count==end.location,final.selection==end,final.text(result)==new,valid()",
+           "guardokelse{self.model.onFlash?",
            "!IsSecureEventInputEnabled()&&AXUIElementSetAttributeValue(element,kAXSelectedTextAttribute",
            "LayoutDetector.bundled()",
            "detector.detect(raw)", "model.engine.select(target.id)", "undoChange()", "field.atEnd",
            forbidden=("NSPasteboard", "kAXValueAttribute", "CGEvent.tapCreate", "NSEvent.addGlobalMonitor",
                       "URLSession", "NSLog(", "print("))
+    transaction = recovery[recovery.find("funcreplace(_old:String"):recovery.find("enumRecoveredText:")]
+    require(transaction.count("select(span)") == 1 and transaction.count('write("")') == 1
+            and transaction.find("write(new)") < transaction.find("verifyAppend(),valid()")
+            < transaction.find("staged.select(span)") < transaction.find('staged.write("")')
+            < transaction.find("final.text(result)==new") and ".postToPid(" not in recovery,
+            "recovery privacy: append and verify both ranges before removing the original")
+    bridge = code(read(src / "Packages/OpenCCBridge/Sources/OpenCCBridge/OpenCCBridge.swift"))
+    for converter in ("t2s", "s2t"):
+        expect("nonempty conversion", bridge, "guardletresult=" + converter +
+               "?.convert(string),!result.isEmptyelse{returnstring}returnresult")
     expect("Japanese recovery", recovery, "RomajiDetector.detect(raw)", "match.target(in:model.engine)",
            'engine.sources.first{$0.id=="com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese"}',
            "self.showUndo(pid:pid,source:expected,label:label)", "model.engine.current?.id!=undoSource")

@@ -24,52 +24,55 @@ precondition(window.makeFirstResponder(text) && !window.isVisible && !app.isActi
 // text view that never becomes key or interacts with other applications.
 struct NativeEditor: TailEditor {
     let view: NSTextView
-    let count: Int
-    let selection: NSRange
+    private(set) var count: Int
+    private(set) var selection: NSRange
     var focus: () -> Bool = { true }
+    var beforeRefresh: () -> Void = {}
+    var onRead: (NSRange) -> Bool = { _ in true }
+    var onSelection: (NSRange) -> Void = { _ in }
     var afterSelection: () -> Void = {}
-    var acceptWithoutWriting = false
-    var supportsDirectWrite = true
-    var fallback: (String) -> Bool = { _ in fatalError("unexpected secondary delivery") }
-    func insertUnicode(_ value: String) -> Bool { fallback(value) }
+    var onWrite: ((String) -> Bool)?
     init(_ view: NSTextView) {
         self.view = view
         count = view.accessibilityNumberOfCharacters()
         selection = view.accessibilitySelectedTextRange()
     }
     var isWritable: Bool { view.isEditable }
-    func refreshed() -> Self? { focus() ? Self(view) : nil }
-    func text(_ range: NSRange) -> String? { view.accessibilityString(for: range) }
+    func refreshed() -> Self? {
+        guard focus() else { return nil }
+        beforeRefresh()
+        var snapshot = self  // Retain all faults across transaction phases.
+        snapshot.count = view.accessibilityNumberOfCharacters()
+        snapshot.selection = view.accessibilitySelectedTextRange()
+        return snapshot
+    }
+    func text(_ range: NSRange) -> String? {
+        guard focus(), onRead(range) else { return nil }
+        return view.accessibilityString(for: range)
+    }
     func matches(_ expected: NSRange) -> Bool {
         guard let current = refreshed() else { return false }
         return current.count == count && current.selection == expected
     }
     func select(_ range: NSRange) -> Bool {
+        precondition(focus())
+        if range.length > 0 { onSelection(range) }
         view.setAccessibilitySelectedTextRange(range)
         if range.length > 0 { afterSelection() }
         return true
     }
     func write(_ value: String) -> Bool {
         precondition(isWritable && focus())
-        if !supportsDirectWrite { return insertUnicode(value) }
-        if !acceptWithoutWriting { view.setAccessibilitySelectedText(value) }
+        if !value.isEmpty {
+            precondition(view.accessibilitySelectedTextRange() ==
+                         NSRange(location: view.accessibilityNumberOfCharacters(), length: 0))
+        }
+        if let onWrite { return onWrite(value) }
+        view.setAccessibilitySelectedText(value)
         return true
     }
 }
 
-precondition(RecoveryAccess(trusted: false, postEvents: true) == .unavailable)
-precondition(RecoveryAccess(trusted: true, postEvents: false) == .directOnly)
-precondition(RecoveryAccess(trusted: true, postEvents: true).notice == nil)
-for select in [false, true] {
-    for post in [false, true] {
-        precondition(RecoveryAccess.allowsEditing(selection: select, text: true,
-                                                 explicitlyEditable: false, postEvents: post) == select)
-        precondition(!RecoveryAccess.allowsEditing(selection: select, text: false,
-                                                  explicitlyEditable: false, postEvents: post))
-        precondition(RecoveryAccess.allowsEditing(selection: select, text: false,
-                                                 explicitlyEditable: true, postEvents: post) == (select && post))
-    }
-}
 precondition(EditField.ordinary(kAXTextAreaRole, nil, false))
 precondition(EditField.ordinary(kAXTextFieldRole, "AXStandardTextField", false))
 precondition(!EditField.ordinary(kAXTextFieldRole, kAXSecureTextFieldSubrole, false))
@@ -195,32 +198,103 @@ for prefix in ["", "前綴！", "𠮷 👩🏽‍💻 中\n"] {
         precondition(text.string == prefix + input && NativeEditor(text).atEnd)
     }
 }
-// Rich editors can acknowledge the AX write while ignoring its value.
-// A fallback must prove the original selection was untouched, once.
+// Never expose the old suffix as a selection until both strings are present.
+// Check the same ordering for recovery and undo, including UTF-16 offsets.
+let prefix = "🧑🏽‍💻 前文𠮷。"
+for (old, new) in [(raw, word), (word, raw)] {
+    let original = prefix + old
+    let staged = original + new
+    let suffix = NSRange(location: prefix.utf16.count, length: old.utf16.count)
+    reset(original)
+    var ordered = NativeEditor(text)
+    var writes = [String]()
+    var selected = [NSRange]()
+    ordered.onSelection = { span in
+        precondition(text.string == staged && span == suffix && writes == [new])
+        selected.append(span)
+    }
+    ordered.onWrite = { value in
+        if value.isEmpty {
+            precondition(text.string == staged && text.accessibilitySelectedTextRange() == suffix)
+        } else {
+            precondition(text.string == original && value == new)
+        }
+        writes.append(value)
+        text.setAccessibilitySelectedText(value)
+        return true
+    }
+    precondition(ordered.replace(old, with: new, while: { true }))
+    precondition(writes == [new, ""] && selected == [suffix])
+    precondition(text.string == prefix + new && NativeEditor(text).atEnd)
+
+    // A setter can acknowledge without writing, delete only the selection,
+    // reject the request, or insert a truncated or equally long wrong value.
+    for failure in ["ignored", "deleteOnly", "refused", "partial", "wrong"] {
+        reset(original)
+        var editor = NativeEditor(text)
+        var attempts = 0
+        editor.onSelection = { _ in fatalError("selected the original before verifying the insertion") }
+        editor.onWrite = { value in
+            attempts += 1
+            precondition(value == new && attempts == 1)
+            switch failure {
+            case "deleteOnly": text.setAccessibilitySelectedText("")
+            case "refused": return false
+            case "partial": text.setAccessibilitySelectedText(String(new.dropLast()))
+            case "wrong": text.setAccessibilitySelectedText(String(repeating: "x", count: new.utf16.count))
+            default: break
+            }
+            return true
+        }
+        precondition(!editor.replace(old, with: new, while: { true }))
+        precondition(attempts == 1 && text.string.hasPrefix(original))
+        if failure != "partial" && failure != "wrong" { precondition(text.string == original) }
+    }
+
+    // Rejection and silent no-op during cleanup leave both segments intact.
+    for acknowledged in [false, true] {
+        reset(original)
+        var editor = NativeEditor(text)
+        var deletes = 0
+        editor.onWrite = { value in
+            if !value.isEmpty { text.setAccessibilitySelectedText(value); return true }
+            precondition(text.string == staged && text.accessibilitySelectedTextRange() == suffix)
+            deletes += 1
+            return acknowledged
+        }
+        precondition(!editor.replace(old, with: new, while: { true }))
+        precondition(deletes == 1 && text.string == staged && NativeEditor(text).atEnd)
+    }
+}
+
+// A delayed editor may report the old snapshot first. Never repeat the append.
 reset(raw)
-var web = NativeEditor(text)
-web.acceptWithoutWriting = true
-var deliveries = 0
-web.fallback = { newText in
-    precondition(text.accessibilitySelectedText() == raw)
-    deliveries += 1
-    text.setAccessibilitySelectedText(newText)
+var delayed = NativeEditor(text)
+var waiting = false
+var polls = 0
+var delivered = 0
+delayed.onWrite = { value in
+    if value.isEmpty { text.setAccessibilitySelectedText(""); return true }
+    delivered += 1
+    waiting = true
     return true
 }
-precondition(web.replace(raw, with: word, while: { true }))
-precondition(deliveries == 1 && text.string == word && NativeEditor(text).atEnd)
+delayed.beforeRefresh = {
+    if waiting {
+        polls += 1
+        if polls == 2 { waiting = false; text.setAccessibilitySelectedText(word) }
+    }
+}
+precondition(delayed.replace(raw, with: word, while: { true }))
+precondition(delivered == 1 && text.string == word && NativeEditor(text).atEnd)
+
+// No range readback, no cleanup. A failed read must not be treated as empty.
 reset(raw)
-web.fallback = { _ in deliveries += 1; return false }
-precondition(!web.replace(raw, with: word, while: { true }))
-precondition(deliveries == 2 && text.string == raw && NativeEditor(text).atEnd)
-web.supportsDirectWrite = false
-web.fallback = { _ in deliveries += 1; return true } // successful event, no change
-precondition(!web.replace(raw, with: word, while: { true }))
-precondition(deliveries == 3 && text.string == raw && NativeEditor(text).atEnd)
-web.supportsDirectWrite = true
-var checks = 0
-precondition(!web.replace(raw, with: word, while: { checks += 1; return checks <= 2 }))
-precondition(deliveries == 3 && text.string == raw && NativeEditor(text).atEnd)
+var unreadable = NativeEditor(text)
+unreadable.onRead = { _ in text.string == raw }
+unreadable.onSelection = { _ in fatalError("cannot verify staged text") }
+precondition(!unreadable.replace(raw, with: word, while: { true }))
+precondition(text.string == raw + word)
 reset(raw)
 let initial = NativeEditor(text)
 text.isEditable = false
@@ -232,23 +306,37 @@ precondition(!NativeEditor(text).replace(raw, with: word, while: { true }))
 text.setSelectedRange(NSRange(location: 1, length: 2))
 precondition(!NativeEditor(text).replace(raw, with: word, while: { true }))
 reset(raw)
-var calls = 0
-precondition(!initial.replace(raw, with: word, while: { calls += 1; return calls == 1 }))
+precondition(!initial.replace(raw, with: word, while: { false }))
 precondition(text.string == raw && NativeEditor(text).atEnd)
-var stale = NativeEditor(text)
-var focused = true
-stale.focus = { focused }
-stale.afterSelection = { focused = false }
-precondition(!stale.replace(raw, with: word, while: { true }))
-precondition(text.string == raw)
-reset(raw)
-var raced = NativeEditor(text)
-raced.afterSelection = {
-    text.string = "abcdefgh"
-    text.setSelectedRange(NSRange(location: 0, length: 8))
+precondition(!initial.replace(raw, with: word, while: { text.string == raw }))
+precondition(text.string == raw + word)
+for duringSelection in [false, true] {
+    reset(raw)
+    var stale = NativeEditor(text)
+    var focused = true
+    stale.focus = { focused }
+    stale.onWrite = { value in
+        precondition(value == word)
+        text.setAccessibilitySelectedText(value)
+        if !duringSelection { focused = false }
+        return true
+    }
+    stale.afterSelection = { focused = false }
+    precondition(!stale.replace(raw, with: word, while: { true }))
+    precondition(!focused && text.string == raw + word)
 }
-precondition(!raced.replace(raw, with: word, while: { true }))
-precondition(text.string == "abcdefgh")
+// Either side can change while selection is taking effect, even when the
+// character count and selection still look exactly right.
+for replaced in ["abcdefgh" + word, raw + "新內容"] {
+    reset(raw)
+    var raced = NativeEditor(text)
+    raced.afterSelection = {
+        text.string = replaced
+        text.setSelectedRange(NSRange(location: 0, length: raw.utf16.count))
+    }
+    precondition(!raced.replace(raw, with: word, while: { true }))
+    precondition(text.string == replaced)
+}
 reset(word)
 let undo = NativeEditor(text)
 reset("新內容")

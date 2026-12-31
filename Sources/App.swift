@@ -2,7 +2,6 @@ import AppKit
 import UserNotifications
 import Carbon
 import Darwin
-import OSLog
 
 #if !TESTS
     @main
@@ -139,12 +138,6 @@ import OSLog
         hud.show()
         if !testing {
             caret.start()
-            if model.prefs.fixLayout {
-                // Startup capability only. Never log the field, application or user input.
-                let access = RecoveryAccess.current
-                Logger(subsystem: "local.jerming.TypeSwitchMini", category: "InputAccess")
-                    .notice("Layout replacement capability: \(access.rawValue, privacy: .public)")
-            }
             layoutRecovery = LayoutRecovery(model)
             layoutRecovery?.refresh()
         }

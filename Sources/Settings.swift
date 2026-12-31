@@ -144,7 +144,7 @@ struct SettingsView: View {
                     .resizable().frame(width: 41, height: 41).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("小古注音").font(.system(size: 16, weight: .semibold))
-                    Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "4.1.6")
+                    Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "4.1.7")
                         .font(.system(size: 12, design: .rounded)).foregroundStyle(.secondary)
                 }
             }.padding(.horizontal, 9).padding(.bottom, 24)
