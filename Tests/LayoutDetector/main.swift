@@ -9,7 +9,18 @@ let positive = [
     "su3cla87": "你好嗎", "su3cl3a87": "你好嗎", "su3cl3": "你好",
     "vu,4vu,4su3": "謝謝你", "g4ru,4": "世界", "284ru8cl3": "大家好",
     "su3cl3g4ru,4": "你好世界", "y94ru04": "再見", "hk4g4": "測試",
-    "5j/ jp6": "中文", "gj bj4z83": "輸入法", "gjbj4z83": "輸入法", "vu,4vu,4": "謝謝"
+    "5j/ jp6": "中文", "gj bj4z83": "輸入法", "gjbj4z83": "輸入法", "vu,4vu,4": "謝謝",
+    "ao6m/48 ": "沒用啊", "ao6m/48": "沒用啊", "ao6m/48!": "沒用啊！",
+    "D9 xk7a87?": "開了嗎？", "d9 xk7a87?": "開了嗎？", "Su3cl3.": "你好。",
+    "Su3cla87?": "你好嗎？", "Vu,4vu,4su3!": "謝謝你！", "Y94ru04.": "再見。",
+    "vm,6vul4gk6ak7g6c.4d9 cjo4?": "學校什麼時候開會？",  // 26 keys plus punctuation
+    "ji3dk3u3u4fu3d04gj ?": "我可以一起看書？",  // 3 singletons plus 2 multi-character entries
+    "ji3dk3u3u4fu3d04gj?": "我可以一起看書？",
+    "Okay su3cl3": "Okay 你好", "hi gj bj4z83": "hi 輸入法", "OK su3cl3!": "OK 你好！",
+    "Thanks su3cl3 g4ru,4!": "Thanks 你好 世界！", "Oh su3cl3 vu,4vu,4su3!": "Oh 你好 謝謝你！",
+    "Hey su3cl3 ii6su3cl3g4ru,4?": "Hey 你好 哦你好世界？",
+    "su3cl3 i6su3cl3g4ru,4?": "你好 哦你好世界？", "ii6su3cl3g4ru,4?": "哦你好世界？",
+    "Thankyou y94ru04 ii6vu,4vu,4y94ru04?": "Thankyou 再見 哦謝謝再見？"
 ]
 for (token, word) in positive {
     let hit = detector.detect(token)
@@ -24,7 +35,29 @@ let exact = detector.detect("su3cl3a87")!
 precondition(exact.missing.isEmpty && exact.reading == repair.reading)
 precondition(abs(exact.score - 0.999865663992127) < 1e-6)
 
+let firstTone = detector.detect("ao6m/48 ")!
+precondition(firstTone.reading == "ㄇㄟˊ　ㄩㄥˋ　ㄚ" && firstTone.score >= 0.985)
+precondition(detector.detect("ao6m/48")?.reading == firstTone.reading)
+precondition(detector.detect("D9 xk7a87?")?.reading == "ㄎㄞ　ㄌㄜ˙　ㄇㄚ˙")
+precondition(detector.detect("D9 xk7a87?")?.score == detector.detect("d9 xk7a87")?.score)
+let mixed = detector.detect("Hey su3cl3 ii6su3cl3g4ru,4?")!
+precondition(mixed.reading == "ㄋㄧˇ　ㄏㄠˇ ㄛˊ　ㄋㄧˇ　ㄏㄠˇ　ㄕˋ　ㄐㄧㄝˋ")
+precondition(mixed.score >= 0.995 && mixed.missing.isEmpty)
+
 let negative = [
+    "git su3cl3", "echo su3cl3", "sudo su3cl3", "rm su3cl3", "nl su3cl3", "fm su3cl3", "ul su3cl3",
+    "nice su3cl3", "yes su3cl3", "curl su3cl3", "let su3cl3", "if su3cl3", "foo su3cl3",
+    "hello su3cl3.com", "hi https://example.com/su3cl3?", "hey su3cl3 id@example.com",
+    "Hi id42 su3cl3", "wow su3cl3 gpt4", "thanks su3cl3 x86_64", "Hello su3cl3 -v",
+    "Thanks su3cl3 ghp_a1b2c3d4", "Okay su3cl3 su3cl3 su3cl3", "Hi  su3cl3", "hI su3cl3",
+    "ok su3cl3  su3cl3", "Hi su3cl3 /su3cl3", "hi su3cl3 su3cl3.com", "hi su3cl3 hi",
+    "Hi su3cl3 i6", "Hey su3cl3 ii6su3cl3?", "Hey su3cl3 iii6su3cl3g4ru,4?",
+    "wow ii6su3cla87", "hi ao6m/48 ", "Hey su3cl3 su3cla87?", "Hi su3cl3 su3cl3??",
+    "Thankyou y94ru04 ii6vu,4vu,4y94ru04?!", "Hey y94ru04 ii6vu,4vu,4y94ru04?!",
+    "SU3CL3?", "D9 xK7a87?", "Su3cL3", "Su3cl3.com", "https://example.com/su3cl3?",
+    "Su3cl3@site.tw", "v4.3.6?", "Go1234!", "Gpt4?", "ABC123?", "git/Su3cl3!", "Su3cl3??",
+    "Su3cl3.?", "D9  xk7a87?", "ao6m/48  ", "ao6m/48  ?", "su3cl3u", "Su3cl3 ?", "ao6m/48?!",
+    "vm,6vul4gk6ak7g6c.4d9 cjo4??", "vm,6vul4gk6ak7g6c.4d9 cjo48", "vm,6vul4gk6ak7g6c.4d9 cjo48?",
     "", "su3", "su3cl", "su3cla8", "su3cl3 ", " su3cl3", "su3 cl3", "su3  cl3", "su3cL3",
     "5j/  jp6", "中文su3cla87", "👋su3cl3", "su3cl3\n", "su3cl3\t", "a\u{301}su3cl3",
     "gpt4", "gpt4o", "abc123", "sushi", "anime", "tokyo", "Tokyo", "sakura", "nihongo",
@@ -50,13 +83,19 @@ func randomIndex(_ n: Int) -> Int {
 let alphabet = Array("abcdefghijklmnopqrstuvwxyz0123456789".utf8)
 let count = 250_000
 var hits = 0
-for _ in 0..<count {
+var sentenceHits = 0
+var mixedHits = 0
+for i in 0..<count {
     let length = randomIndex(10) + 5
     let token = String(decoding: (0..<length).map { _ in alphabet[randomIndex(alphabet.count)] }, as: UTF8.self)
     if detector.detect(token) != nil { hits += 1 }
+    let sentence = token.prefix(1).uppercased() + token.dropFirst() + ["?", "!", "."][i % 3]
+    if detector.detect(sentence) != nil { sentenceHits += 1 }
+    if detector.detect("Hey su3cl3 " + sentence) != nil { mixedHits += 1 }
 }
 precondition(hits <= 5, "synthetic token regressions: \(hits)")
-
+precondition(sentenceHits <= 5, "punctuated synthetic token regressions: \(sentenceHits)")
+precondition(mixedHits <= 5, "mixed synthetic token regressions: \(mixedHits)")
 var converted = 0
 let inference = clock.measure {
     for _ in 0..<1_000 {
@@ -67,4 +106,6 @@ let inference = clock.measure {
 }
 precondition(converted == positive.count * 1_000)
 print("PASS • LayoutDetector: \(positive.count) readings, \(negative.count) controls, \(hits)/\(count) synthetic hits")
+print("Capitalized synthetic inputs with punctuation: \(sentenceHits)/\(count) hits")
+print("One known group followed by synthetic inputs: \(mixedHits)/\(count) hits")
 print("Model load: \(load), mean positive inference: \(inference / converted)")

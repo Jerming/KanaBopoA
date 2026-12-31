@@ -108,7 +108,7 @@ def check(src, read=read_text):
     target_sources(code(read(ROOT / "KanaBopoA.xcodeproj/project.pbxproj")), "KanaBopoA", """
         App.swift Model.swift TypingPreferences.swift TypingSections.swift InputEngine.swift
         SmartCaret.swift GlobalShortcut.swift Settings.swift BundledInput.swift UpdatePackage.swift
-        LayoutWeights.swift LayoutDetector.swift LayoutRecovery.swift""", HOST, host)
+        LayoutWeights.swift LayoutDetector.swift LayoutRecovery.swift RomajiDetector.swift""", HOST, host)
 
     meta = plistlib.loads(read(source / "McBopomofo-Info.plist").encode())
     main = plistlib.loads(read(ROOT / "Info.plist").encode())
@@ -242,6 +242,11 @@ def check(src, read=read_text):
            "detector.detect(raw)", "model.engine.select(target.id)", "undoChange()", "field.atEnd",
            forbidden=("NSPasteboard", "kAXValueAttribute", "CGEvent.tapCreate", "NSEvent.addGlobalMonitor",
                       "URLSession", "NSLog(", "print("))
+    expect("Japanese recovery", recovery, "RomajiDetector.detect(raw)", "match.target(in:model.engine)",
+           'engine.sources.first{$0.id=="com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese"}',
+           "self.showUndo(pid:pid,source:expected,label:label)", "model.engine.current?.id!=undoSource")
+    expect("local romaji", app("RomajiDetector"), "funcdetect(",
+           forbidden=("NSPasteboard", "URLSession", "NSLog(", "print("))
     payload = read(host / "LayoutWeights.swift").split('#"""', 1)
     require(len(payload) == 2 and '"""#' in payload[1], "Missing local model")
     weights = json.loads(payload[1].split('"""#', 1)[0])

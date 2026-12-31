@@ -9,6 +9,8 @@ compile() {
 }
 compile -O Sources/LayoutDetector.swift Sources/LayoutWeights.swift Tests/LayoutDetector/main.swift -o "$out/Detector"
 "$out/Detector"
+compile Sources/RomajiDetector.swift Tests/RomajiDetector/main.swift -o "$out/Romaji"
+"$out/Romaji"
 compile Engine/TypoHighlight.swift Engine/Tests/TypoHighlightTests.swift -o "$out/Highlight"
 "$out/Highlight"
 # The app stays inactive. A local NSTextView exercises the production

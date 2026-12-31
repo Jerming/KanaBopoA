@@ -7,10 +7,10 @@ extension SettingsView {
                 typingToggle("text.badge.checkmark", "標出疑似錯字", $typing.highlightTypos,
                              caption: "組字時標出常見誤寫並建議正字，保留原文。")
                 rule
-                typingToggle("keyboard.badge.ellipsis", "自動轉回注音", $model.prefs.fixLayout,
-                             caption: "英文誤打 su3cla87 時，改為「你好嗎」並切到小古。使用本機模型和輔助使用，只檢查剛輸入的短串。")
+                typingToggle("keyboard.badge.ellipsis", "自動轉回注音或日文", $model.prefs.fixLayout,
+                             caption: "英文誤打 su3cla87 可轉回「你好嗎」，aiueo 可轉回「あいうえお」。透過輔助使用在本機辨識。")
                 if model.prefs.fixLayout {
-                    Text(model.layoutNotice ?? "支援 U.S.、ABC 的可編輯文字欄。停頓後辨識，可按「復原」。")
+                    Text(model.layoutNotice ?? "支援 U.S. 和 ABC，需先加入 macOS 日文羅馬字輸入法才能切到日文。")
                         .font(.system(size: 12)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true).padding(.leading, 47).padding(.bottom, 12)
                 }

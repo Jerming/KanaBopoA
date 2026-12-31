@@ -113,6 +113,10 @@ def main(src):
     change(recovery, "detector.detect(raw)", "ignored(raw)", "recovery privacy")
     change(recovery, "", "NSPasteboard.general.clearContents()", "recovery privacy")
     change(app / "App.swift", "layoutRecovery?.refresh()", "()", "recovery wiring")
+    change(recovery, "RomajiDetector.detect(raw)", "nil", "Japanese recovery")
+    change(recovery, "Kotoeri.RomajiTyping.Japanese", "Other", "Japanese recovery")
+    change(recovery, "match.target(in: model.engine)", "model.engine.conversionTarget", "Japanese recovery")
+    change(app / "RomajiDetector.swift", "", "URLSession.shared", "local romaji")
     print(f"Verified clean integration and rejected {passed} source regressions")
 
 

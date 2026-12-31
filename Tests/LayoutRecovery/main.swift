@@ -62,6 +62,30 @@ for unsafe in ["@", ":", "/", "-", "_", ".", "a", "4", "#"] {
     precondition(!InsertionRun.boundary(unsafe))
 }
 let detector = try LayoutDetector.bundled()
+// Japanese needs an enabled native Romaji source. Avoid substituting an
+// arbitrary third-party Japanese input method or changing Chinese mode.
+let us = InputChoice(id: "com.apple.keylayout.US", name: "U.S.", symbol: "英")
+let ja = InputChoice(id: "com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese", name: "日本語", symbol: "日")
+let other = InputChoice(id: "test.jp", name: "日本語", symbol: "日")
+let zh = InputChoice(id: InputChoice.integratedDomain + ".KanaBopoA.Bopomofo", name: "小古", symbol: "注")
+var sources = [us, other, zh]
+let engine = InputEngine(backend: .init(enabledSources: { sources }, currentID: { us.id },
+                                        select: { _ in fatalError("no actual selection in a lookup test") },
+                                        readSimplified: { nil }))
+engine.start()
+let hiragana = RecoveredText.detect("aiueo", using: detector, standard: false, simplified: true)
+precondition(hiragana == .japanese("あいうえお"))
+precondition(hiragana?.target(in: engine) == nil)
+sources.append(ja)
+engine.refresh()
+precondition(hiragana?.target(in: engine)?.id == ja.id)
+let cn = RecoveredText.detect("su3cla87", using: detector, standard: true, simplified: true)
+precondition(cn == .zhuyin("你好吗") && cn?.target(in: engine)?.id == zh.id)
+precondition(RecoveredText.detect("su3cla87", using: detector, standard: false, simplified: true) == nil)
+for text in ["to", "no", "go", "hello", "https://example.com/aiueo", "sushi", "Tokyo"] {
+    precondition(RecoveredText.detect(text, using: detector, standard: true, simplified: false) == nil)
+}
+engine.stop()
 let raw = "su3cla87"
 let word = detector.detect(raw)!.word
 precondition(word == "你好嗎")
@@ -79,17 +103,27 @@ precondition(!run.eligible && run.start == 12)
 run.observe(11, now: 6.1) // deletion
 precondition(run.start == 11 && !run.eligible)
 for i in 12...38 { run.observe(i, now: Double(i)) }
-precondition(!run.eligible && run.range.length == 27)
+precondition(run.eligible && run.range.length == 27)
+precondition(!run.settled(at: 38.05) && run.settled(at: 38.31) && !run.settled(at: 40))
+let longLine = String(repeating: "a", count: 26) + "?"
+precondition(InsertionRun.token(longLine, afterBoundary: true) == longLine)
+for i in 39...47 { run.observe(i, now: Double(i)) }
+let prefixed = "greeting " + longLine
+precondition(run.eligible && run.range.length == 36)
+precondition(InsertionRun.token(prefixed, afterBoundary: true) == prefixed)
+run.observe(48, now: 48)
+precondition(!run.eligible && run.range.length == 37)
+precondition(InsertionRun.token(prefixed + "?", afterBoundary: true) == nil)
 
 func reset(_ content: String) {
     text.string = content
     text.setSelectedRange(NSRange(location: content.utf16.count, length: 0))
 }
 for prefix in ["", "前綴！", "𠮷 👩🏽‍💻 中\n"] {
-    for output in [word, simplified!] {
+    for (input, output) in [(raw, word), (raw, simplified!), ("aiueo", "あいうえお")] {
         reset(prefix)
         run.reset(text.accessibilityNumberOfCharacters())
-        for (i, char) in raw.enumerated() {
+        for (i, char) in input.enumerated() {
             text.insertText(String(char), replacementRange: NSRange(location: NSNotFound, length: 0))
             run.observe(text.accessibilityNumberOfCharacters(), now: Double(i) * 0.1)
         }
@@ -97,12 +131,12 @@ for prefix in ["", "前綴！", "𠮷 👩🏽‍💻 中\n"] {
             text.accessibilityString(for: NSRange(location: run.start - 1, length: 1)) ?? "")
         precondition(run.eligible && boundary)
         let editor = NativeEditor(text)
-        precondition(InsertionRun.token(editor.text(run.range)!, afterBoundary: boundary) == raw)
-        precondition(editor.replace(raw, with: output, while: { true }))
+        precondition(InsertionRun.token(editor.text(run.range)!, afterBoundary: boundary) == input)
+        precondition(editor.replace(input, with: output, while: { true }))
         let modified = NativeEditor(text)
         precondition(text.string == prefix + output && modified.atEnd)
-        precondition(modified.replace(output, with: raw, while: { true }))
-        precondition(text.string == prefix + raw && NativeEditor(text).atEnd)
+        precondition(modified.replace(output, with: input, while: { true }))
+        precondition(text.string == prefix + input && NativeEditor(text).atEnd)
     }
 }
 reset(raw)

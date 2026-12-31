@@ -18,6 +18,7 @@ PROTECTED = ("Engine/upstream.lock.json", "Engine/upstream.py", "Engine/contract
 REQUIRED = ("AGENTS.md", "Engine/KanaBopoA.patch", "Engine/Trim.patch", "Engine/TypoHighlight.patch",
             "Engine/TypoHighlight.swift", "Engine/PhraseHook.swift", "Sources/LayoutRecovery.swift",
             "Sources/LayoutDetector.swift", "Sources/LayoutWeights.swift", "Sources/InputEngine.swift",
+            "Sources/RomajiDetector.swift", "Tests/RomajiDetector/main.swift",
             "Tests/LayoutRecovery/main.swift", "Tests/LayoutDetector/main.swift", "Engine/Tests/Typing/Probe.m")
 HOOKS = ("pre-commit", "pre-merge-commit", "pre-push")
 APPROVED = {}  # replaced only in the copies installed in .git/hooks

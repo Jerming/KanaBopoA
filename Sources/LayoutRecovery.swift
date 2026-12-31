@@ -5,6 +5,8 @@ import Carbon
 /// Lengths only until a pause, never a document snapshot or a key stream.
 /// Require a run of actual insertions at the end of the same text control.
 struct InsertionRun {
+    // An optional 8-letter prefix and space, 26 layout keys and punctuation.
+    static let maxLength = 36
     private(set) var start = 0
     private(set) var end = 0
     private var additions = 0
@@ -28,7 +30,12 @@ struct InsertionRun {
         time = now
     }
 
-    var eligible: Bool { additions >= 3 && (5...26).contains(end - start) }
+    // Limit delayed work by actual edits, not by the global keyboard clock.
+    // Remote keyboards and accessibility clients can update the editor
+    // without resetting the local session's key-down timestamp.
+    func settled(at now: Double) -> Bool { eligible && (0.24...1.45).contains(now - time) }
+
+    var eligible: Bool { additions >= 3 && (5...Self.maxLength).contains(end - start) }
     var range: NSRange { NSRange(location: start, length: end - start) }
 
     static func token(_ inserted: String, afterBoundary: Bool) -> String? {
@@ -36,7 +43,7 @@ struct InsertionRun {
         // an address, identifier, command or long Latin string.
         guard afterBoundary else { return nil }
         let token = inserted.drop { $0 == " " || $0 == "\n" || $0 == "\t" }
-        guard token.utf8.count >= 5, token.utf8.count <= 26 else { return nil }
+        guard token.utf8.count >= 5, token.utf8.count <= Self.maxLength else { return nil }
         return String(token)
     }
 
@@ -63,9 +70,18 @@ struct EditField: TailEditor {
               NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return nil }
         let app = AXUIElementCreateApplication(pid)
         var item: CFTypeRef?
-        guard AXUIElementSetMessagingTimeout(app, 0.045) == .success,
-              AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &item) == .success,
-              let item, CFGetTypeID(item) == AXUIElementGetTypeID() else { return nil }
+        guard AXUIElementSetMessagingTimeout(app, 0.045) == .success else { return nil }
+        let status = AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &item)
+        if status == .noValue || status == .attributeUnsupported {
+            var window: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &window) == .success,
+                  let window, CFGetTypeID(window) == AXUIElementGetTypeID() else { return nil }
+            let focused = window as! AXUIElement
+            guard AXUIElementSetMessagingTimeout(focused, 0.045) == .success,
+                  AXUIElementCopyAttributeValue(focused, kAXFocusedUIElementAttribute as CFString, &item) == .success
+            else { return nil }
+        } else if status != .success { return nil }
+        guard let item, CFGetTypeID(item) == AXUIElementGetTypeID() else { return nil }
         let field = item as! AXUIElement
         var owner: pid_t = 0
         guard AXUIElementGetPid(field, &owner) == .success, owner == pid,
@@ -94,7 +110,7 @@ struct EditField: TailEditor {
     }
 
     func text(_ range: NSRange) -> String? {
-        guard (1...26).contains(range.length), range.location >= 0, NSMaxRange(range) <= count,
+        guard (1...InsertionRun.maxLength).contains(range.length), range.location >= 0, NSMaxRange(range) <= count,
               !IsSecureEventInputEnabled() else { return nil }
         var span = CFRange(location: range.location, length: range.length)
         var result: CFTypeRef?
@@ -171,6 +187,42 @@ extension TailEditor {
     }
 }
 
+/// Only replace text if the matching system input source is already enabled.
+/// Japanese uses macOS Romaji typing, independent of the Chinese converter.
+enum RecoveredText: Equatable, Sendable {
+    case zhuyin(String)
+    case japanese(String)
+
+    var word: String {
+        switch self {
+        case .zhuyin(let value), .japanese(let value): return value
+        }
+    }
+    var label: String {
+        switch self {
+        case .zhuyin: return "已轉回注音"
+        case .japanese: return "已轉回日文"
+        }
+    }
+    func target(in engine: InputEngine) -> InputChoice? {
+        switch self {
+        case .zhuyin:
+            guard let target = engine.conversionTarget, target.isIntegrated, !target.isPlain else { return nil }
+            return target
+        case .japanese:
+            return engine.sources.first { $0.id == "com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese" }
+        }
+    }
+    static func detect(_ raw: String, using detector: LayoutDetector?, standard: Bool, simplified: Bool) -> Self? {
+        if let kana = RomajiDetector.detect(raw) { return .japanese(kana) }
+        guard standard, let detector, let match = detector.detect(raw) else { return nil }
+        let word = simplified ? match.word.applyingTransform(
+            StringTransform("Traditional-Simplified"), reverse: false) : match.word
+        guard let word, !word.isEmpty else { return nil }
+        return .zhuyin(word)
+    }
+}
+
 // One worker owns all AX round trips and model loading. Never block the
 // shortcut or IMK paths on a busy editor.
 private final class RecoverySession: @unchecked Sendable {
@@ -186,7 +238,7 @@ private final class RecoverySession: @unchecked Sendable {
     private var revision = 0
     private static let queue = DispatchQueue(label:"guBopomofo.recovery", qos:.userInitiated)
     private static let detector = try? LayoutDetector.bundled()
-    typealias Ready = @MainActor (String,String,AXUIElement,Int) -> Void
+    typealias Ready = @MainActor (String, RecoveredText, AXUIElement, Int) -> Void
     let ready: Ready
     init(pid: pid_t, source: String, ready: @escaping Ready) {
         self.pid = pid; self.source = source; self.ready = ready
@@ -212,28 +264,28 @@ private final class RecoverySession: @unchecked Sendable {
         run.observe(field.count, now: ProcessInfo.processInfo.systemUptime)
         guard run.eligible else { return }
         let stamp = revision
-        Self.queue.asyncAfter(deadline: .now() + .milliseconds(480)) { [weak self] in
+        Self.queue.asyncAfter(deadline: .now() + .milliseconds(300)) { [weak self] in
             guard let self, self.live, self.revision == stamp else { return }
             self.check(field)
         }
     }
     private func check(_ field: EditField) {
         let keysIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:.keyDown)
-        guard (0.35...1.45).contains(keysIdle), field.isWritable, field.matches(field.selection),
-              let detector = Self.detector else { return }
+        guard run.settled(at: ProcessInfo.processInfo.systemUptime), keysIdle >= 0.19,
+              field.isWritable, field.matches(field.selection) else { return }
         guard live, let added = field.text(run.range) else { return }
         let before = run.start == 0 || added.first?.isWhitespace == true
             || InsertionRun.boundary(field.text(NSRange(location:run.start-1,length:1)) ?? "")
-        guard let raw = InsertionRun.token(added,afterBoundary:before), let match = detector.detect(raw),
+        guard let raw = InsertionRun.token(added, afterBoundary: before),
               live, !IsSecureEventInputEnabled() else { return }
         let domain = InputChoice.integratedDomain as CFString
-        guard (CFPreferencesCopyAppValue("KeyboardLayout" as CFString,domain) as? Int ?? 0) == 0 else { return }
-        let simplified = CFPreferencesCopyAppValue("ChineseConversionEnabled" as CFString,domain) as? Bool ?? false
-        let word = simplified ? match.word.applyingTransform(StringTransform("Traditional-Simplified"),reverse:false) : match.word
-        guard let word, !word.isEmpty else { return }
+        let standard = (CFPreferencesCopyAppValue("KeyboardLayout" as CFString, domain) as? Int ?? 0) == 0
+        let simplified = CFPreferencesCopyAppValue("ChineseConversionEnabled" as CFString, domain) as? Bool ?? false
+        guard let match = RecoveredText.detect(raw, using: Self.detector, standard: standard,
+                                               simplified: simplified) else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self, self.live else { return }
-            self.ready(raw, word, field.element, field.count)
+            self.ready(raw, match, field.element, field.count)
         }
     }
 
@@ -242,7 +294,9 @@ private final class RecoverySession: @unchecked Sendable {
         queue.async {
             func valid() -> Bool {
                 let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:.keyDown)
-                return session == nil || (session?.live == true && (0.35...1.6).contains(idle))
+                guard let session else { return true }
+                return session.live && idle >= 0.19 && session.run.end == length
+                    && session.run.settled(at: ProcessInfo.processInfo.systemUptime)
             }
             let field = EditField.current(pid)
             let ok = valid() && field.map {
@@ -291,6 +345,7 @@ final class LayoutRecovery: NSObject {
     private var undoPanel: NSPanel?
     private var undoEdit: (() -> Void)?
     private var undoPID: pid_t?
+    private var undoSource: String?
     private var busy = false
     private var requestedAccess = false
     private var observer: NSObjectProtocol?
@@ -335,22 +390,34 @@ final class LayoutRecovery: NSObject {
         guard trusted, let pid, pid != getpid(), let source = english(),
               model.engine.conversionTarget?.isPlain == false else {
             events?.stop(); events = nil
-            if !busy && !model.info.usesNativeCaret { dismiss() }
+            if !busy && model.engine.current?.id != undoSource { dismiss() }
             return
         }
         guard events?.session.pid != pid || events?.session.source != source else { return }
         events?.stop()
         dismiss()
-        let session = RecoverySession(pid:pid,source:source) { [weak self] raw, word, field, length in
-            self?.apply(pid:pid, source:source, raw:raw, word:word, field:field, length:length)
+        let session = RecoverySession(pid:pid,source:source) { [weak self] raw, match, field, length in
+            self?.apply(pid:pid, source:source, raw:raw, match:match, field:field, length:length)
         }
         events = LayoutEvents(session)
     }
 
-    private func apply(pid:pid_t, source:String, raw:String, word:String, field:AXUIElement, length:Int) {
+    private func apply(pid: pid_t, source: String, raw: String, match: RecoveredText, field: AXUIElement, length: Int) {
         guard !busy, let session = events?.session, session.pid == pid, session.source == source,
-              let target = model.engine.conversionTarget, target.isIntegrated, !target.isPlain,
+              let target = match.target(in: model.engine),
               model.prefs.fixLayout, !model.inputBusy, model.engine.isCurrent(source) else { return }
+        // Leave an English greeting and its formatting intact. The selected
+        // suffix alone is compared, replaced and held for undo.
+        var raw = raw
+        var word = match.word
+        if let space = raw.firstIndex(of: " ") {
+            let prefix = raw[...space]
+            if word.hasPrefix(prefix) {
+                raw.removeFirst(prefix.count)
+                word.removeFirst(prefix.count)
+            }
+        }
+        guard !raw.isEmpty, !word.isEmpty else { return }
         busy = true
         RecoverySession.apply(pid:pid, target:field, length:length, raw:raw, word:word, session:session) { [weak self] ok in
             guard let self else { return }
@@ -359,9 +426,10 @@ final class LayoutRecovery: NSObject {
                   self.model.engine.isCurrent(source), !IsSecureEventInputEnabled(),
                   NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
             let switched = self.model.engine.select(target.id)
-            self.showUndo(pid:pid, switched:switched) { [weak self] in
+            let expected = switched ? target.id : source
+            let label = switched ? match.label : "已轉換文字，切換失敗"
+            self.showUndo(pid: pid, source: expected, label: label) { [weak self] in
                 guard let self, !self.busy else { return }
-                let expected = switched ? target.id : source
                 guard self.model.engine.isCurrent(expected), self.model.prefs.fixLayout else { return }
                 self.busy = true
                 RecoverySession.apply(pid:pid, target:field, length:length-raw.utf16.count+word.utf16.count,
@@ -377,11 +445,11 @@ final class LayoutRecovery: NSObject {
         }
     }
 
-    private func showUndo(pid:pid_t,switched:Bool, action:@escaping () -> Void) {
+    private func showUndo(pid: pid_t, source: String, label: String, action: @escaping () -> Void) {
         dismiss()
         guard let frame = NSScreen.main?.visibleFrame else { return }
         let view = NSStackView(views: [
-            NSTextField(labelWithString:switched ? "已轉回注音" : "已轉換文字，切換失敗"),
+            NSTextField(labelWithString: label),
             NSButton(title:"復原", target:self, action:#selector(undoChange))
         ])
         view.spacing = 14
@@ -396,7 +464,7 @@ final class LayoutRecovery: NSObject {
         panel.contentView = view
         panel.setFrameOrigin(NSPoint(x:frame.maxX-size.width-22,y:frame.maxY-size.height-76))
         panel.orderFrontRegardless()
-        undoPanel = panel; undoEdit = action; undoPID = pid
+        undoPanel = panel; undoEdit = action; undoPID = pid; undoSource = source
         expiry = Timer.scheduledTimer(withTimeInterval:6,repeats:false) { [weak self] _ in
             MainActor.assumeIsolated { self?.dismiss() }
         }
@@ -408,7 +476,7 @@ final class LayoutRecovery: NSObject {
     }
     private func dismiss() {
         expiry?.invalidate()
-        expiry = nil; undoEdit = nil; undoPID = nil
+        expiry = nil; undoEdit = nil; undoPID = nil; undoSource = nil
         undoPanel?.orderOut(nil); undoPanel = nil
     }
 }
