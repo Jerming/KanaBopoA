@@ -126,7 +126,7 @@ struct SettingsView: View {
             Spacer()
             Button(model.updateStatus ?? "檢查更新…") {model.onUpdate?()}
                 .controlSize(.small).disabled(model.updateStatus != nil || model.inputBusy || model.awaitingConsent)
-            Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.4.8").font(
+            Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.4.9").font(
                 .system(size: 11, weight: .semibold, design: .rounded)
             ).padding(.vertical, 4).padding(
                 .horizontal, 9

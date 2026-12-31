@@ -18,4 +18,6 @@ let credits = bundle.url(forResource: "Credits", withExtension: "rtf")!
 let rtf = try String(contentsOf: credits, encoding: .ascii)
 precondition(rtf.contains("https://github.com/Jerming/KanaBopoA"))
 precondition(rtf.contains("https://github.com/openvanilla/McBopomofo"))
+precondition(rtf.contains(#"HYPERLINK "https://jp.candyhouse.co""#))
+precondition(rtf.contains("Sponsored by CANDY HOUSE"))
 print("PASS \(language) · \(title) · \(names.count) notices and localized credits")

@@ -12,7 +12,7 @@
 
 ## 安裝與更新
 
-1. 在執行 macOS 27 以上版本的 Apple Silicon（arm64）Mac 上，下載 [小古注音 1.4.8（21）](https://github.com/Jerming/KanaBopoA/releases/download/v1.4.8/KanaBopoA-1.4.8-Notarized.dmg)。
+1. 在執行 macOS 27 以上版本的 Apple Silicon（arm64）Mac 上，下載 [小古注音 1.4.9（22）](https://github.com/Jerming/KanaBopoA/releases/download/v1.4.9/KanaBopoA-1.4.9-Notarized.dmg)。
 2. 打開 DMG，把圖示為「あㄅA」的 App 拖到「應用程式」資料夾。從「應用程式」打開小古注音。
 3. 首次開啟時，小古會自動安裝注音並向 macOS 申請啟用。**系統詢問是否允許使用「小古注音」時，請同意。**
 

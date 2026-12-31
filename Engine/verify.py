@@ -26,8 +26,8 @@ values = {
     "CFBundleDisplayName": "小古注音",
     "CFBundleName": "小古注音",
     "LSMinimumSystemVersion": "27.0",
-    "CFBundleShortVersionString": "1.4.8",
-    "CFBundleVersion": "21",
+    "CFBundleShortVersionString": "1.4.9",
+    "CFBundleVersion": "22",
 }
 for key, expected in values.items():
     require(plist.get(key) == expected, f"Unexpected {key}")
@@ -46,7 +46,10 @@ for locale in ("Base", "en", "zh-Hant"):
     credits = metadata.with_name("Credits.rtf").read_bytes()
     require(b'https://github.com/Jerming/KanaBopoA"' in credits and
             b'https://github.com/openvanilla/McBopomofo"' in credits and
-            credits.count(b"HYPERLINK") == 2, f"Unexpected {locale} credits")
+            credits.count(b"HYPERLINK") == 3, f"Unexpected {locale} credits")
+    sponsor = br'"https://jp.candyhouse.co"}}{\fldrslt Sponsored by CANDY HOUSE}'
+    require(credits.rpartition(b"HYPERLINK")[2].lstrip().startswith(sponsor),
+            f"Unexpected {locale} sponsor link or label")
     for key in ("CFBundleName", "CFBundleDisplayName", domain):
         require(names.get(key) == "小古注音", f"Unexpected {locale} {key}")
     # TIS adds the input method's final component when forming its source ID.
@@ -73,4 +76,4 @@ for channel in (b"com.jerming.KanaBopoA.engine.action", b"local.jerming.TypeSwit
                 b"com.jerming.KanaBopoA.switcher.action", b"com.jerming.KanaBopoA.engine.caret",
                 b"com.jerming.KanaBopoA.engine.preferences", b"com.jerming.KanaBopoA.engine.conversionChanged"):
     require(channel in binary, f"Missing channel {channel!r}")
-print("Verified 小古注音 1.4.8 (21), macOS 27 arm64, dictionaries, menus and notices")
+print("Verified 小古注音 1.4.9 (22), macOS 27 arm64, dictionaries, menus and notices")

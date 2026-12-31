@@ -27,6 +27,7 @@ private struct AboutContent: View {
     @State private var showingLicenses = false
     private let upstream = URL(string: "https://github.com/openvanilla/McBopomofo")!
     private let project = URL(string: "https://github.com/Jerming/KanaBopoA")!
+    private let sponsor = URL(string: "https://jp.candyhouse.co")!
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -50,9 +51,19 @@ private struct AboutContent: View {
             HStack(spacing: 12) {
                 Image(nsImage: NSApp.applicationIconImage).resizable()
                     .frame(width: 52, height: 52).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("小古注音").font(.system(size: 21, weight: .semibold))
-                    Text(version).font(.system(size: 12)).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .firstTextBaseline, spacing: 9) {
+                        Text("小古注音").font(.system(size: 21, weight: .semibold))
+                        Text(version).font(.system(size: 12)).foregroundStyle(.secondary)
+                    }
+                    Link(destination: sponsor) {
+                        HStack(spacing: 4) {
+                            Text(verbatim: "Sponsored by CANDY HOUSE")
+                            Image(systemName: "arrow.up.right").imageScale(.small).accessibilityHidden(true)
+                        }
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .help(sponsor.absoluteString)
                 }
                 Spacer()
                 Link("小古注音原始碼", destination: project).font(.system(size: 12))
