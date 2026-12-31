@@ -78,22 +78,45 @@ static IMKInputController *controller(void) {
 
 // Construct a key value and pass it directly to the controller. No NSApp or
 // system event queue receives it. Neither activation nor menu() is called.
-static void type(IMKInputController *ime, ProbeClient *target, NSString *text, unsigned short code) {
-    NSEvent *key = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0
-        timestamp:0 windowNumber:0 context:nil characters:text charactersIgnoringModifiers:text
+static void typeKey(IMKInputController *ime, ProbeClient *target, NSString *text, unsigned short code,
+                    NSEventModifierFlags flags) {
+    NSEvent *key = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:flags
+        timestamp:0 windowNumber:0 context:nil characters:text charactersIgnoringModifiers:text.lowercaseString
         isARepeat:NO keyCode:code];
     check([ime handleEvent:key client:target], "key not handled");
+}
+
+static void type(IMKInputController *ime, ProbeClient *target, NSString *text, unsigned short code) {
+    typeKey(ime, target, text, code, 0);
+}
+
+// Caps Lock must pass ordinary text through. The host can then inspect a
+// complete, high-confidence sequence without guessing on individual keys.
+static void capsEnglish(BOOL uppercase) {
+    configure(NO, NO, YES);
+    IMKInputController *ime = controller();
+    ProbeClient *client = [ProbeClient new];
+    NSString *letters = @"hello su3cl3a87";
+    unsigned short codes[] = {4, 14, 37, 37, 31, 49, 1, 32, 20, 8, 37, 20, 0, 28, 26};
+    for (NSUInteger i = 0; i < letters.length; i++) {
+        NSString *expected = [letters substringWithRange:NSMakeRange(i, 1)];
+        typeKey(ime, client, uppercase ? expected.uppercaseString : expected, codes[i], NSEventModifierFlagCapsLock);
+        check([client.sent isEqual:expected] && !client.marked.length, "Caps Lock must commit lowercase letters and digits");
+        client.sent = nil;
+    }
+    printf("PASS Caps Lock %s → raw lowercase English, spaces and tone digits\n", uppercase ? "uppercase" : "lowercase");
 }
 
 static void country(BOOL simplified) {
     configure(simplified, NO, YES);
     IMKInputController *ime = controller();
     ProbeClient *client = [ProbeClient new];
-    NSArray *keys = @[@"e", @"j", @"i", @"6"];
+    NSArray<NSString *> *keys = @[@"e", @"j", @"i", @"6"];
     NSArray *expected = @[@"ㄍ", @"ㄍㄨ", @"ㄍㄨㄛ", @"國"];
     unsigned short codes[] = {14, 38, 34, 22};
     for (int i = 0; i < 4; i++) {
         type(ime, client, keys[i], codes[i]);
+        check(client.sent == nil, "premature commit during Zhuyin composition");
         check([client.marked.string isEqual:expected[i]], "wrong composition");
     }
     type(ime, client, @"\r", 36);
@@ -170,6 +193,8 @@ int probeMain(void) {
         country(NO);
         country(YES);
         country(NO);
+        capsEnglish(YES);
+        capsEnglish(NO);
         features();
         configure(NO, NO, YES);
         [LanguageModelManager loadUserPhrasesWithPlainBopomofoEnabled:NO];

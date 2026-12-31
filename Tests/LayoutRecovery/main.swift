@@ -96,6 +96,27 @@ precondition(RecoveredText.detect("su3cla87", using: detector, standard: false, 
 for text in ["to", "no", "go", "hello", "https://example.com/aiueo", "sushi", "Tokyo"] {
     precondition(RecoveredText.detect(text, using: detector, standard: true, simplified: false) == nil)
 }
+// Exercise the completion path with a fake lock. Never change a user's keyboard.
+var lockWrites = 0
+func turnOff() -> Bool { lockWrites += 1; return true }
+for raw in ["su3cla87", "SU3CLA87"] {
+    let match = RecoveredText.detect(raw, using: detector, standard: true, simplified: false)!
+    let result = match.finish(from: zh.id, to: zh, capsLock: true, turnOff: turnOff)
+    precondition(result.contains("已關閉"))
+}
+precondition(lockWrites == 2)
+for (source, target, caps) in [(us, zh, true), (ja, zh, true), (zh, zh, false),
+                               (other, other, true), (plain, plain, true)] {
+    _ = cn!.finish(from: source.id, to: target, capsLock: caps, turnOff: turnOff)
+}
+_ = hiragana!.finish(from: ja.id, to: ja, capsLock: true, turnOff: turnOff)
+_ = hiragana!.finish(from: zh.id, to: ja, capsLock: true, turnOff: turnOff)
+precondition(lockWrites == 2)
+let failed = cn!.finish(from: zh.id, to: zh, capsLock: true) { false }
+precondition(failed.contains("請確認"))
+precondition(cn!.finish(from: zh.id, to: zh, capsLock: true, turnOff: turnOff).contains("已關閉"))
+precondition(lockWrites == 3)
+print("Passed Caps Lock recovery for lowercase, uppercase, simplified, failure and unchanged sources")
 engine.stop()
 let raw = "su3cla87"
 let word = detector.detect(raw)!.word

@@ -14,8 +14,7 @@ nonisolated enum RomajiDetector {
             input.removeLast()
         }
         guard (5...26).contains(input.count) else { return nil }
-        // A Caps Lock run must consist entirely of capitals. Mixed-case
-        // identifiers stay untouched, as do abbreviations outside the grammar.
+        // Normalize all-uppercase tokens and sentence initials only.
         if input.allSatisfy({ (65...90).contains($0) }) {
             for i in input.indices { input[i] += 32 }
         } else if (65...90).contains(input[0]) {

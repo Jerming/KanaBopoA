@@ -1,19 +1,29 @@
 import AppKit
 import ApplicationServices
 import Carbon
-import OSLog
+import IOKit.hidsystem
 
-// Optional, local test instrumentation. The only values it can emit are
-// fixed pipeline stages, never text, keys, editor identities or positions.
-private enum RecoveryStage: String {
-    case started, attached, unavailable, baseline, editing, candidate, matched, applied, rejected
-    case transient, boundary, readFailed, noMatch, readOnly
-    private static let log: Logger? = CommandLine.arguments.contains("--diagnose-recovery")
-        ? Logger(subsystem: "local.jerming.TypeSwitchMini", category: "Recovery") : nil
-    private static let deadline = ProcessInfo.processInfo.systemUptime + 600
-    func trace() {
-        guard Self.log != nil, ProcessInfo.processInfo.systemUptime < Self.deadline else { return }
-        Self.log?.debug("stage=\(self.rawValue, privacy: .public)")
+enum CapsLock {
+    static var isOn: Bool {
+        CGEventSource.flagsState(.combinedSessionState).contains(.maskAlphaShift)
+    }
+
+    // Set an absolute state, never synthesize a toggle. The user may already
+    // have released the lock while the editor was committing the replacement.
+    static func turnOff() -> Bool {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching(kIOHIDSystemClass))
+        guard service != IO_OBJECT_NULL else { return false }
+        defer { IOObjectRelease(service) }
+        var connection: io_connect_t = 0
+        guard IOServiceOpen(service, mach_task_self_, UInt32(kIOHIDParamConnectType), &connection) == KERN_SUCCESS
+        else { return false }
+        defer { IOServiceClose(connection) }
+        let key = Int32(kIOHIDCapsLockState)
+        var locked = false
+        guard IOHIDGetModifierLockState(connection, key, &locked) == KERN_SUCCESS else { return false }
+        guard locked else { return true }
+        guard IOHIDSetModifierLockState(connection, key, false) == KERN_SUCCESS else { return false }
+        return IOHIDGetModifierLockState(connection, key, &locked) == KERN_SUCCESS && !locked
     }
 }
 
@@ -25,10 +35,6 @@ enum RecoverySource {
         case "com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese": return capsLock
         default: return capsLock && current.isIntegrated && !current.isPlain
         }
-    }
-
-    static var capsLock: Bool {
-        CGEventSource.flagsState(.combinedSessionState).contains(.maskAlphaShift)
     }
 }
 
@@ -233,12 +239,17 @@ enum RecoveredText: Equatable, Sendable {
         case .zhuyin(let value), .japanese(let value): return value
         }
     }
-    var label: String {
+    // Called after the editor confirms the replacement. Only an in-place
+    // repair in 小古 means Caps Lock interrupted the user's Chinese input.
+    func finish(from source: String, to target: InputChoice, capsLock: Bool, turnOff: () -> Bool) -> String {
         switch self {
-        case .zhuyin: return "已轉回注音"
+        case .zhuyin:
+            guard source == target.id, target.isIntegrated, !target.isPlain, capsLock else { return "已轉回注音" }
+            return turnOff() ? "已轉回注音，Caps Lock 已關閉" : "已轉回注音，請確認 Caps Lock"
         case .japanese: return "已轉回日文"
         }
     }
+
     func target(in engine: InputEngine) -> InputChoice? {
         switch self {
         case .zhuyin:
@@ -298,7 +309,6 @@ private final class RecoverySession: @unchecked Sendable {
                     self?.sample(reset: false, retry: false)
                 }
             } else {
-                RecoveryStage.unavailable.trace()
                 revision += 1; previous = nil
             }
             return
@@ -307,7 +317,6 @@ private final class RecoverySession: @unchecked Sendable {
             revision += 1
             previous = field.element
             run.reset(field.count)
-            RecoveryStage.baseline.trace()
             _ = Self.detector
             return
         }
@@ -315,7 +324,6 @@ private final class RecoverySession: @unchecked Sendable {
         revision += 1
         run.observe(field.count, now: ProcessInfo.processInfo.systemUptime)
         guard run.eligible else { return }
-        RecoveryStage.editing.trace()
         let stamp = revision
         schedule(field, stamp: stamp, retry: false)
     }
@@ -325,29 +333,26 @@ private final class RecoverySession: @unchecked Sendable {
                   self.run.settled(at: ProcessInfo.processInfo.systemUptime) else { return }
             let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown)
             guard idle >= 0.13, field.matches(field.selection) else {
-                RecoveryStage.transient.trace()
                 if !retry { self.schedule(field, stamp: stamp, retry: true) }
                 return
             }
-            guard field.isWritable else { RecoveryStage.readOnly.trace(); return }
+            guard field.isWritable else { return }
             self.check(field)
         }
     }
     private func check(_ field: EditField) {
-        guard live, let added = field.text(run.range) else { RecoveryStage.readFailed.trace(); return }
+        guard live, let added = field.text(run.range) else { return }
         let before = run.start == 0 || added.first?.isWhitespace == true
             || InsertionRun.boundary(field.text(NSRange(location:run.start-1,length:1)) ?? "")
         guard let raw = InsertionRun.token(added, afterBoundary: before),
-              live, !IsSecureEventInputEnabled() else { RecoveryStage.boundary.trace(); return }
-        RecoveryStage.candidate.trace()
+              live, !IsSecureEventInputEnabled() else { return }
         let domain = InputChoice.integratedDomain as CFString
         let standard = (CFPreferencesCopyAppValue("KeyboardLayout" as CFString, domain) as? Int ?? 0) == 0
         let simplified = CFPreferencesCopyAppValue("ChineseConversionEnabled" as CFString, domain) as? Bool ?? false
         guard let match = RecoveredText.detect(raw, using: Self.detector, standard: standard,
-                                               simplified: simplified) else { RecoveryStage.noMatch.trace(); return }
+                                               simplified: simplified) else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self, self.live else { return }
-            RecoveryStage.matched.trace()
             self.ready(raw, match, field.element, field.count)
         }
     }
@@ -376,28 +381,23 @@ private final class LayoutEvents {
     init(_ session: RecoverySession) {
         self.session = session
         session.change(reset: true)
-        RecoveryStage.started.trace()
         var handle: AXObserver?
         guard AXObserverCreate(session.pid, { _, _, name, context in
             guard let context else { return }
             let owner = Unmanaged<LayoutEvents>.fromOpaque(context).takeUnretainedValue()
             owner.session.change(reset: name as String == kAXFocusedUIElementChangedNotification
                                     || name as String == kAXFocusedWindowChangedNotification)
-        }, &handle) == .success, let handle else { RecoveryStage.unavailable.trace(); return }
+        }, &handle) == .success, let handle else { return }
         self.observer = handle
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(handle), .commonModes)
         DispatchQueue.global(qos:.utility).async { [self] in
             let app = AXUIElementCreateApplication(session.pid)
             guard AXUIElementSetMessagingTimeout(app,0.06) == .success else { return }
-            var attached = false
             for name in [kAXFocusedUIElementChangedNotification, kAXFocusedWindowChangedNotification,
                          kAXSelectedTextChangedNotification, kAXValueChangedNotification] {
-                let status = AXObserverAddNotification(handle, app, name as CFString,
-                                                       Unmanaged.passUnretained(self).toOpaque())
-                if status == .success && (name == kAXSelectedTextChangedNotification ||
-                                         name == kAXValueChangedNotification) { attached = true }
+                AXObserverAddNotification(handle, app, name as CFString,
+                                          Unmanaged.passUnretained(self).toOpaque())
             }
-            (attached ? RecoveryStage.attached : .unavailable).trace()
             session.change(reset: false)
         }
     }
@@ -457,7 +457,7 @@ final class LayoutRecovery: NSObject {
         let timer = Timer(timeInterval: 0.075, repeats: true) { [weak self] timer in
             MainActor.assumeIsolated {
                 guard let self else { timer.invalidate(); return }
-                if self.caps != RecoverySource.capsLock { self.refresh() }
+                if self.caps != CapsLock.isOn { self.refresh() }
                 guard !self.busy, let session = self.events?.session, !IsSecureEventInputEnabled(),
                       CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) < 0.17
                 else { return }
@@ -480,7 +480,7 @@ final class LayoutRecovery: NSObject {
             return
         }
         let trusted = AXIsProcessTrusted()
-        caps = RecoverySource.capsLock
+        caps = CapsLock.isOn
         if trusted { startPulse() } else { stopPulse() }
         let notice = trusted ? nil : "要使用此功能，請在「隱私權與安全性 → 輔助使用」允許小古注音。"
         if model.layoutNotice != notice { model.layoutNotice = notice }
@@ -507,7 +507,7 @@ final class LayoutRecovery: NSObject {
     private func apply(pid: pid_t, source: String, raw: String, match: RecoveredText, field: AXUIElement, length: Int) {
         guard !busy, let session = events?.session, session.pid == pid, session.source == source,
               let target = match.target(in: model.engine),
-              RecoverySource.accepts(model.engine.current, capsLock: RecoverySource.capsLock),
+              RecoverySource.accepts(model.engine.current, capsLock: CapsLock.isOn),
               model.prefs.fixLayout, !model.inputBusy, model.engine.isCurrent(source) else { return }
         // Leave an English greeting and its formatting intact. The selected
         // suffix alone is compared, replaced and held for undo.
@@ -525,13 +525,14 @@ final class LayoutRecovery: NSObject {
         RecoverySession.apply(pid:pid, target:field, length:length, raw:raw, word:word, session:session) { [weak self] ok in
             guard let self else { return }
             self.busy = false
-            (ok ? RecoveryStage.applied : .rejected).trace()
             guard ok, self.events?.session === session, self.model.prefs.fixLayout,
                   self.model.engine.isCurrent(source), !IsSecureEventInputEnabled(),
                   NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
             let switched = source == target.id || self.model.engine.select(target.id)
             let expected = switched ? target.id : source
-            let label = switched ? match.label : "已轉換文字，切換失敗"
+            let label = switched
+                ? match.finish(from: source, to: target, capsLock: CapsLock.isOn, turnOff: CapsLock.turnOff)
+                : "已轉換文字，切換失敗"
             self.showUndo(pid: pid, source: expected, label: label) { [weak self] in
                 guard let self, !self.busy else { return }
                 guard self.model.engine.isCurrent(expected), self.model.prefs.fixLayout else { return }

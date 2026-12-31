@@ -722,7 +722,7 @@ final class SmartCaret {
     }
 
     private func updateCapsLock() {
-        model.setCapsLock(CGEventSource.flagsState(.combinedSessionState).contains(.maskAlphaShift))
+        model.setCapsLock(CapsLock.isOn)
     }
 
     private func securityChanged() {

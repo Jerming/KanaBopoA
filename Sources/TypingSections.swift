@@ -10,7 +10,7 @@ extension SettingsView {
                 typingToggle("keyboard.badge.ellipsis", "自動轉回注音或日文", $model.prefs.fixLayout,
                              caption: "英文誤打 su3cla87 可轉回「你好嗎」，aiueo 可轉回「あいうえお」。透過輔助使用在本機辨識。")
                 if model.prefs.fixLayout {
-                    Text(model.layoutNotice ?? "支援 U.S.、ABC 和 Caps Lock 暫時輸入的英文。切換日文需加入 macOS 日文羅馬字輸入法。")
+                    Text(model.layoutNotice ?? "在小古用 Caps Lock 打英文時，成功轉回中文會自動關閉 Caps Lock。日文需加入 macOS 日文羅馬字輸入法。")
                         .font(.system(size: 12)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true).padding(.leading, 47).padding(.bottom, 12)
                 }

@@ -117,17 +117,16 @@ nonisolated struct LayoutDetector: Sendable {
         }
         let count = keys.utf8.count
         guard (5...27).contains(count), let last = keys.last, count <= 26 || "?!.".contains(last) else { return nil }
-        // Caps Lock changes only the letters. Fold the phonetic payload as a
-        // unit, never individual capitals in mixed-case identifiers or greetings.
-        let caps = !keys.utf8.contains { (97...122).contains($0) }
+        // Normalize an all-uppercase token without changing mixed-case identifiers.
+        let allUppercase = !keys.utf8.contains { (97...122).contains($0) }
             && keys.utf8.filter { (65...90).contains($0) }.count >= 2
-        if caps {
+        if allUppercase {
             guard keys.utf8.allSatisfy({ $0 < 128 }), keys.utf8.contains(where: { Self.groupID[$0] == 4 })
             else { return nil }
             keys = keys.lowercased()
         }
         if let single = detectGroup(keys) {
-            guard (!caps && prefix.isEmpty) || single.score >= 0.995 else { return nil }
+            guard (!allUppercase && prefix.isEmpty) || single.score >= 0.995 else { return nil }
             if prefix.isEmpty { return single }
             return LayoutDetection(word: prefix + single.word, reading: single.reading,
                                    missing: single.missing, score: single.score, transposed: single.transposed)
@@ -145,7 +144,7 @@ nonisolated struct LayoutDetector: Sendable {
                       let b = detectGroup(String(tail)), b.score >= 0.985,
                       max(a.score, b.score) >= 0.998,
                       a.missing.isEmpty, b.missing.isEmpty, !a.transposed, !b.transposed,
-                      (!caps && prefix.isEmpty) || b.score >= 0.995 else { return nil }
+                      (!allUppercase && prefix.isEmpty) || b.score >= 0.995 else { return nil }
                 let separator = String(repeating: mark == "?" ? "？" : "！", count: marks.count)
                 return LayoutDetection(word: prefix + a.word + separator + b.word,
                                        reading: a.reading + " " + b.reading,
