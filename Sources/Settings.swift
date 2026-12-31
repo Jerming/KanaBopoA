@@ -126,7 +126,7 @@ struct SettingsView: View {
             Spacer()
             Button(model.updateStatus ?? "檢查更新…") {model.onUpdate?()}
                 .controlSize(.small).disabled(model.updateStatus != nil || model.inputBusy || model.awaitingConsent)
-            Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.4.6").font(
+            Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.4.7").font(
                 .system(size: 11, weight: .semibold, design: .rounded)
             ).padding(.vertical, 4).padding(
                 .horizontal, 9
@@ -344,6 +344,9 @@ struct SettingsView: View {
                         if model.inputBusy || model.awaitingConsent {
                             ProgressView().controlSize(.small)
                         } else if model.onboard {
+                            Button("修復輸入法選單") { model.onInstallInput?() }
+                                .controlSize(.small).disabled(model.updateStatus != nil)
+                                .help("重新向 macOS 登記小古注音，保留目前輸入來源。")
                             Button("進階設定…") { model.onEngineSettings?() }.controlSize(.small)
                         } else {
                             Button("啟用內建注音") { model.onInstallInput?() }

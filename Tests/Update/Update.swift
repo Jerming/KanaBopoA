@@ -21,6 +21,7 @@ struct TestUpdate {
         precondition(!BundledInput.needsActivation(prior: "17", enabled: false, awaiting: true))
         print("PASS • automatic first launch, no repeat after removal, managed upgrade")
         try await testApproval()
+        try await testSourceCheck()
         try testKeyboardIndex(root)
         try testMigration(root)
         let marker = location.appendingPathComponent("original")
@@ -55,19 +56,50 @@ struct TestUpdate {
     @MainActor
     static func testApproval() async throws {
         var requests = 0, ticks = 0, modeRequests = 0
-        try await BundledInput.activate(request: { requests += 1 }, enableMode: {
+        let delayed = try await BundledInput.activate(request: { requests += 1 }, enableMode: {
             guard ticks >= 12 else { return false }
             modeRequests += 1
             return true
         }, ready: { ticks >= 14 }, pause: { ticks += 1 })
-        precondition(requests == 1 && ticks == 14 && modeRequests == 1)
-        try await BundledInput.activate(request: { requests += 1 }, enableMode: { fatalError() },
+        precondition(delayed && requests == 1 && ticks == 14 && modeRequests == 1)
+        // An explicit repair must not short-circuit on a stale enabled flag.
+        let repaired = try await BundledInput.activate(request: { requests += 1 }, enableMode: { true },
                                         ready: { true }, pause: { fatalError() })
-        precondition(requests == 1)
-        try await BundledInput.activate(request: { requests += 1 }, enableMode: { false },
+        precondition(repaired && requests == 2)
+        let refused = try await BundledInput.activate(request: { requests += 1 }, enableMode: { false },
                                         ready: { false }, pause: { ticks += 1 })
-        precondition(requests == 2 && modeRequests == 1 && ticks == 134)
-        print("PASS • delayed confirmation, already enabled and missing approval without repeated prompts")
+        precondition(!refused && requests == 3 && modeRequests == 1 && ticks == 134)
+        let invisible = try await BundledInput.activate(request: { requests += 1 }, enableMode: { true },
+                                        ready: { false }, pause: { ticks += 1 })
+        precondition(!invisible && requests == 4 && ticks == 254)
+        print("PASS • explicit re-enable, delayed approval, refusal and unconfirmed editor list")
+    }
+
+    @MainActor
+    static func testSourceCheck() async throws {
+        let domain = InputChoice.integratedDomain
+        let source = InputChoice(id: domain + ".KanaBopoA.Bopomofo", name: "小古注音", symbol: "注",
+                                 bundleID: domain, modeID: domain + ".Bopomofo")
+        let plain = InputChoice(id: domain + ".KanaBopoA.PlainBopomofo", name: "小古注音", symbol: "注",
+                                bundleID: domain, modeID: domain + ".PlainBopomofo")
+        let us = "com.apple.keylayout.US"
+        precondition(BundledInput.availability(standard: nil, editorIDs: [source.id]) == .disabled)
+        precondition(BundledInput.availability(standard: plain, editorIDs: [plain.id]) == .disabled)
+        precondition(BundledInput.availability(standard: source, editorIDs: nil) == .unknown)
+        precondition(BundledInput.availability(standard: source, editorIDs: []) == .unknown)
+        precondition(BundledInput.availability(standard: source, editorIDs: [us, domain, plain.id]) == .missing)
+        precondition(BundledInput.availability(standard: source, editorIDs: [us, domain, source.id]) == .available)
+        let values: [BundledInput.Availability] = [.disabled, .unknown, .missing, .available]
+        for first in values {
+            for second in values {
+                var ticks = 0
+                let repair = try await BundledInput.needsRepair(read: { ticks == 0 ? first : second },
+                                                               pause: { ticks += 1 })
+                precondition(repair == (first == .missing && second == .missing))
+                precondition(ticks == (first == .missing ? 1 : 0))
+            }
+        }
+        print("PASS • dual source verification, all 16 transitions including removal and transient mismatch")
     }
 
     @MainActor

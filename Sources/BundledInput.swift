@@ -155,22 +155,53 @@ enum BundledInput {
         return build <= 15 || (build == 16 && awaiting)
     }
 
-    // System Settings owns the confirmation. Send only one request, then
-    // wait for a fresh parent snapshot and for the selectable mode to appear.
+    // A mode may be enabled in TIS but missing from the sources AppKit
+    // offers editors. An empty/unsupported snapshot is not evidence of removal.
+    enum Availability: Equatable { case disabled, unknown, missing, available }
+
+    static func availability(standard: InputChoice?, editorIDs: [String]?) -> Availability {
+        guard let standard, standard.isIntegrated, !standard.isPlain else { return .disabled }
+        guard let editorIDs, !editorIDs.isEmpty else { return .unknown }
+        return editorIDs.contains(standard.id) ? .available : .missing
+    }
+
+    @MainActor static func availability(in engine: InputEngine) -> Availability {
+        engine.refresh()
+        guard let standard = engine.sources.first(where: { $0.isIntegrated && !$0.isPlain }) else {
+            return .disabled
+        }
+        // Never activate the context, read a user's text or change the current source.
+        let editor = NSTextView(frame: .zero)
+        return availability(standard: standard, editorIDs: editor.inputContext?.keyboardInputSources)
+    }
+
+    // Only repair a persistent disagreement. Consent may be withdrawn or a
+    // keyboard may be removed while the two source lists are settling.
+    @MainActor static func needsRepair(
+        read: () -> Availability,
+        pause: () async throws -> Void = { try await Task.sleep(for: .milliseconds(750)) }
+    ) async throws -> Bool {
+        guard read() == .missing else { return false }
+        try await pause()
+        return read() == .missing
+    }
+
+    // Called for setup, explicit repair, or a confirmed discrepancy. Like
+    // McBopomofo's installer, ask once even if the parent claims to be enabled.
     @MainActor static func activate(
         request: () throws -> Void,
         enableMode: () throws -> Bool,
         ready: () -> Bool,
         pause: () async throws -> Void = { try await Task.sleep(for: .milliseconds(500)) }
-    ) async throws {
-        if ready() { return }
+    ) async throws -> Bool {
         try request()
         var requestedMode = false
         for _ in 0..<120 {
             if !requestedMode { requestedMode = try enableMode() }
-            if requestedMode && ready() { return }
+            if requestedMode && ready() { return true }
             try await pause()
         }
+        return false
     }
 
     @MainActor private static func source(mode: Bool) -> TISInputSource? {
@@ -190,8 +221,8 @@ enum BundledInput {
         return Unmanaged<CFBoolean>.fromOpaque(ptr).takeUnretainedValue() == kCFBooleanTrue
     }
 
-    @MainActor static func register() throws {
-        if source(mode: false) == nil {
+    @MainActor static func register(refresh: Bool = false) throws {
+        if refresh || source(mode: false) == nil {
             let status = TISRegisterInputSource(destination as CFURL)
             guard status == noErr else { throw Failure("macOS 無法登記小古注音（\(status)）。") }
         }
@@ -200,7 +231,6 @@ enum BundledInput {
 
     @MainActor static func requestParent() throws {
         guard let parent = source(mode: false) else { throw Failure("macOS 尚未列出小古注音。") }
-        if enabled(parent) { return }
         let status = TISEnableInputSource(parent)
         guard status == noErr else { throw Failure("macOS 未啟用小古注音（\(status)）。") }
     }

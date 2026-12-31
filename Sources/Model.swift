@@ -120,6 +120,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var onboard = false
     @Published var includesInput = BundledInput.available
     var onInstallInput: (() -> Void)?
+    var onSourceCheck: (() -> Void)?
     var onEngineSettings: (() -> Void)?
     var onUpdate: (() -> Void)?
     var onCaretAccess: (() -> Void)?
@@ -320,7 +321,9 @@ final class AppModel: ObservableObject {
         switch action() {
         case .ok: onDirectSelection?()
         case .unavailable: onFlash?("找不到對應的輸入法")
-        case .refused: onFlash?("目前無法切換輸入法")
+        case .refused:
+            onSourceCheck?()
+            onFlash?("目前無法切換輸入法")
         case .modeUnavailable: onFlash?("無法設定注音的繁簡")
         }
     }

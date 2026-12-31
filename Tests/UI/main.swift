@@ -180,6 +180,18 @@ for i in 0...3 {
     w.window!.orderFrontRegardless()
     run(0.32)
     capture("settings\(i)", w.window!.contentView!)
+    if i == 2 {
+        let previous = active
+        choices.append(integrated)
+        active = integrated.id
+        mock.refresh()
+        run(0.2)
+        precondition(model.onboard && model.includesInput)
+        capture("settings-repair", w.window!.contentView!)
+        active = previous
+        choices.removeLast()
+        mock.refresh()
+    }
     w.close()
 }
 click(80)
