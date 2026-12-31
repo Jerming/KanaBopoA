@@ -131,7 +131,7 @@ let html = """
       return [b.left,b.top,document.activeElement===e?1:0,b.width,b.height];
      }
      const val=off===0?'':'0123456789';
-     if(id==='ed'){ e.innerHTML=val || '<br>'; } else { e.value=val; }
+     if(id==='ed'){ e.innerHTML=val || '<p style="margin:0"><br></p>'; } else { e.value=val; }
      e.focus();
      if(id==='ed'){
       const s=window.getSelection(),r=document.createRange();
@@ -145,41 +145,6 @@ let html = """
     }
     </script></body></html>
     """
-
-// Test the editor side of the transaction without contacting a running IME.
-// WebKit can acknowledge an AX write while leaving the field unchanged.
-private struct LocalEditor: TailEditor {
-    let field: EditField
-    var count: Int { field.count }
-    var selection: NSRange { field.selection }
-    var isWritable: Bool { field.isWritable }
-    func text(_ range: NSRange) -> String? { field.text(range) }
-    func matches(_ range: NSRange) -> Bool { field.matches(range) }
-    func select(_ range: NSRange) -> Bool { field.select(range) }
-    func refreshed() -> Self? { field.refreshed().map(Self.init) }
-    func write(_ value: String) -> Bool {
-        guard field.pid == getpid() else { return false }
-        return DispatchQueue.main.sync {
-            guard NSApp.isActive, let window = NSApp.keyWindow, window.contentView is WKWebView,
-                  let input = window.firstResponder as? NSTextInputClient, !input.hasMarkedText()
-            else { return false }
-            input.insertText(value, replacementRange: NSRange(location: NSNotFound, length: NSNotFound))
-            return true
-        }
-    }
-}
-
-private func replaceLocal(_ raw: String, with expected: String) -> Bool {
-    let pid = getpid()
-    func active() -> Bool { NSWorkspace.shared.frontmostApplication?.processIdentifier == pid }
-    guard active(), let field = EditField.current(pid), field.pid == pid,
-          field.count == raw.utf16.count, field.atEnd else { return false }
-    var unchanged = false
-    if field.replace(raw, with: expected, onUnchanged: { unchanged = true }, while: active) { return true }
-    guard unchanged, active(), let fresh = field.refreshed(), fresh.pid == pid,
-          fresh.count == field.count, fresh.atEnd else { return false }
-    return LocalEditor(field: fresh).replace(raw, with: expected, while: active)
-}
 
 final class WebProbe: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     var web: WKWebView!
@@ -202,44 +167,6 @@ final class WebProbe: NSObject, NSApplicationDelegate, WKNavigationDelegate {
             exit(EXIT_FAILURE)
         }
     }
-    @MainActor private func verifyRecovery() async throws {
-        let detector = try LayoutDetector.bundled()
-        for (raw, expected) in [("su3cla87", "你好嗎"), ("i6 2u04sl38 ", "哦 電腦啊")] {
-            guard detector.detect(raw)?.word == expected else { print("Unexpected decoding"); exit(EXIT_FAILURE) }
-            for id in ["ed", "ta", "in"] {
-                guard win.isKeyWindow, NSApp.isActive else { exit(EXIT_FAILURE) }
-                _ = try await web.evaluateJavaScript("""
-                    (() => {
-                      const e = document.getElementById('\(id)');
-                      e.focus();
-                      if (e.isContentEditable) { e.textContent = ''; window.getSelection().collapse(e, 0); }
-                      else { e.value = ''; e.setSelectionRange(0, 0); }
-                      for (const c of '\(raw)') document.execCommand('insertText', false, c);
-                      return true;
-                    })()
-                    """)
-                try await Task.sleep(nanoseconds: 170_000_000)
-                let replaced = await Task.detached { replaceLocal(raw, with: expected) }.value
-                try await Task.sleep(nanoseconds: 140_000_000)
-                let value = try await web.evaluateJavaScript("""
-                    (() => {
-                      const e = document.getElementById('\(id)');
-                      return e.isContentEditable ? e.textContent : e.value;
-                    })()
-                    """) as? String
-                let atEnd = await Task.detached {
-                    guard let field = EditField.current(getpid()), field.pid == getpid() else { return false }
-                    return field.atEnd && field.count == expected.utf16.count
-                }.value
-                guard win.isKeyWindow, NSApp.isActive, replaced, value == expected, atEnd else {
-                    print("WebKit recovery FAIL", id, raw, "replaced", replaced, "text", value == expected, "end", atEnd)
-                    exit(EXIT_FAILURE)
-                }
-            }
-        }
-        print("WebKit local recovery: 6/6 passed")
-    }
-
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         Task { @MainActor in
             do {
@@ -281,7 +208,6 @@ final class WebProbe: NSObject, NSApplicationDelegate, WKNavigationDelegate {
                     }
                 }
                 print("WebKit geometry: \(passed)/12 passed")
-                try await verifyRecovery()
                 if passed == 12 { NSApp.terminate(nil) }
             } catch { print("Failure", error.localizedDescription) }
             exit(EXIT_FAILURE)

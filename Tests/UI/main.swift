@@ -223,19 +223,19 @@ do {
         precondition(frame == panel.frame && w.window === panel)
         capture("settings-\(i)", panel.contentView!)
         if page == .typing {
-            precondition(MainActor.assumeIsolated { isolatedPreferences.highlightTypos } && !model.prefs.fixLayout)
-            settingsClick(696, 93)
-            precondition(!MainActor.assumeIsolated { isolatedPreferences.highlightTypos })
-            settingsClick(696, 93)
+            func toggleTest(_ y: CGFloat, _ value: @MainActor (TypingPreferences) -> Bool) {
+                let initial = MainActor.assumeIsolated { value(isolatedPreferences) }
+                settingsClick(696, y)
+                precondition(MainActor.assumeIsolated { value(isolatedPreferences) } != initial)
+                settingsClick(696, y)
+                precondition(MainActor.assumeIsolated { value(isolatedPreferences) } == initial)
+            }
+            toggleTest(92) { $0.onDeviceAdvice }
+            toggleTest(151) { $0.highlightTypos }
             precondition(MainActor.assumeIsolated { isolatedPreferences.highlightTypos })
-            settingsClick(696, 157)
-            precondition(model.prefs.fixLayout && Preferences(storage).fixLayout)
-            capture("settings-recovery", panel.contentView!)
-            settingsClick(696, 157)
-            precondition(!model.prefs.fixLayout && !Preferences(storage).fixLayout)
-            settingsClick(696, 510)
+            settingsClick(696, 502)
             precondition(storage.object(forKey: "ChooseCandidateUsingSpaceKey") as? Bool == false)
-            settingsClick(696, 510)
+            settingsClick(696, 502)
             precondition(storage.object(forKey: "ChooseCandidateUsingSpaceKey") as? Bool == true)
         }
         if page == .display {

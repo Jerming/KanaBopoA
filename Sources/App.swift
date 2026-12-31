@@ -33,7 +33,6 @@ import Darwin
     private(set) var hud: HUD!
     private(set) var caret: SmartCaret!
     private(set) var settings: SettingsWindow?
-    private var layoutRecovery: LayoutRecovery?
     private var started = false
     private lazy var monitor = UpdateMonitor(model: model)
     private lazy var reminders = UpdateReminders(model: model)
@@ -119,7 +118,6 @@ import Darwin
             self?.hud.layout()
             self?.hud.syncVisibility()
             self?.caret.syncPreferences()
-            self?.layoutRecovery?.refresh()
         }
         model.onIntegrationSettings = { [weak self] in self?.openIntegration() }
         if !testing {
@@ -136,11 +134,7 @@ import Darwin
         hud.badge.onMenu = { [weak self] event in self?.pop(event) }
         model.start(test: testing)
         hud.show()
-        if !testing {
-            caret.start()
-            layoutRecovery = LayoutRecovery(model)
-            layoutRecovery?.refresh()
-        }
+        if !testing { caret.start() }
         started = true
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -151,7 +145,6 @@ import Darwin
         guard started else { return }
         model.inspectServices()
         caret.refreshAccess()
-        layoutRecovery?.refresh()
         model.engine.refresh()
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -165,14 +158,12 @@ import Darwin
         monitor.stop()
         reminders.stop()
         if let updateIndicator { NSStatusBar.system.removeStatusItem(updateIndicator) }
-        layoutRecovery?.stop()
         caret.stop()
         model.stop()
     }
     private func onInfo() {
         hud.update()
         caret.inputChanged()
-        layoutRecovery?.refresh()
     }
 
     static let switcherCommand = Notification.Name("com.jerming.KanaBopoA.switcher.action")
@@ -327,15 +318,11 @@ import Darwin
     private func installInput(_ setup: Setup) {
         guard !model.inputBusy, !model.awaitingConsent, model.updateStatus == nil else { return }
         model.inputBusy = true
-        layoutRecovery?.refresh()
         model.inputNotice = nil
         let host = Bundle.main.bundleURL
         let wasEnabled = model.onboard
         Task { @MainActor in
-            defer {
-                model.inputBusy = false
-                layoutRecovery?.refresh()
-            }
+            defer { model.inputBusy = false }
             do {
                 let result = try await Task.detached(priority: .userInitiated) {
                     try BundledInput.prepare(host: host, directory: BundledInput.folder, importing: false)
@@ -426,12 +413,8 @@ import Darwin
     private func sendToEngine(_ command: EngineCommand) {
         guard !model.inputBusy, model.onboard else { return }
         model.inputBusy = true
-        layoutRecovery?.refresh()
         Task { @MainActor in
-            defer {
-                model.inputBusy = false
-                layoutRecovery?.refresh()
-            }
+            defer { model.inputBusy = false }
             do {
                 let url = BundledInput.destination
                 _ = try await Task.detached(priority: .userInitiated) { try BundledInput.verify(url) }.value
@@ -485,7 +468,6 @@ import Darwin
     @objc func openPreferences() {
         model.inspectServices()
         caret.refreshAccess()
-        layoutRecovery?.refresh()
         if settings == nil { settings = SettingsWindow(model) }
         settings?.present()
     }

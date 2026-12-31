@@ -16,10 +16,17 @@ PROTECTED = ("Engine/upstream.lock.json", "Engine/upstream.py", "Engine/contract
              "Engine/build.sh", "Engine/verify.py", "Engine/feature-tests.sh",
              ".github/workflows/upstream.yml", "Tools/upstream_guard.py")
 REQUIRED = ("AGENTS.md", "Engine/KanaBopoA.patch", "Engine/Trim.patch", "Engine/TypoHighlight.patch",
-            "Engine/TypoHighlight.swift", "Engine/PhraseHook.swift", "Sources/LayoutRecovery.swift",
-            "Sources/LayoutDetector.swift", "Sources/LayoutWeights.swift", "Sources/InputEngine.swift",
-            "Sources/RomajiDetector.swift", "Tests/RomajiDetector/main.swift",
-            "Tests/LayoutRecovery/main.swift", "Tests/LayoutDetector/main.swift", "Engine/Tests/Typing/Probe.m")
+            "Engine/ZhuyinOptions.patch", "Engine/SmartInput.patch",
+            "Engine/Composition.swift", "Engine/CompositionAdvice.swift", "Engine/Tests/CompositionTests.swift",
+            "Engine/LocalAdvisor.swift",
+            "Engine/Tests/Typing/ZhuyinOptions.inc", "Engine/Tests/LocalAdvisorTests.swift",
+            "Engine/TypoHighlight.swift", "Engine/PhraseHook.swift", "Engine/Tests/Typing/Probe.m",
+            "Sources/InputEngine.swift", "Sources/SmartCaret.swift", "Sources/HUD.swift",
+            "Tests/Engine/main.swift", "Tests/Web/VerifyWeb.swift", "Tests/UI/main.swift")
+RETIRED = {"Sources/LayoutRecovery.swift", "Sources/LayoutDetector.swift", "Sources/LayoutWeights.swift",
+           "Sources/RomajiDetector.swift", "Sources/NativeTransport.swift", "Engine/NativeClient.swift",
+           "Engine/MixedToken.swift", "Engine/JapaneseCandidates.swift", "Engine/Japanese.tsv",
+           "Engine/generate_japanese.py", "Engine/SmartComposition.swift"}
 HOOKS = ("pre-commit", "pre-merge-commit", "pre-push")
 APPROVED = {}  # replaced only in the copies installed in .git/hooks
 
@@ -45,6 +52,7 @@ def inspect(tree, baseline):
         name = os.fsdecode(path)
         require(name.split("/")[0].lower() not in ("source", "mcbopomofo.xcodeproj", "mcbopomofotests"),
                 "refusing raw McBopomofo project " + name)
+        require(name not in RETIRED, "refusing retired layout conversion " + name)
         files[name] = (mode, kind, oid)
     result = {}
     for name in REQUIRED + PROTECTED:

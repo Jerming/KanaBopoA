@@ -1,0 +1,193 @@
+--- a/Source/InputMethodController.swift
++++ b/Source/InputMethodController.swift
+@@ -76,6 +76,7 @@
+ 
+     @objc private func preferencesChanged(_ notification: Notification) {
+         guard currentClient != nil else { return }
++        advice.invalidate(clearContext: true)
+         preferencesPending = true
+         applyPreferencesIfIdle()
+     }
+@@ -95,6 +96,7 @@
+         }
+     }
+ 
++    let advice = AdviceSession()
+     var currentClient: Any?
+     var keyHandler: KeyHandler = KeyHandler()
+     var state: InputState = InputState.Empty()
+@@ -235,6 +237,8 @@
+         (client as? IMKTextInput)?.overrideKeyboard(
+             withKeyboardNamed: Preferences.basisKeyboardLayout)
+         // reset the state
++        advice.invalidate(clearContext: true)
++        state = .Empty()
+         currentClient = client
+         appliedBasisLayout = Preferences.basisKeyboardLayout
+         preferencesPending = false
+@@ -252,6 +256,8 @@
+     }
+ 
+     override func deactivateServer(_ client: Any!) {
++        guard ownsComposition(client) else { return }
++        defer { advice.invalidate(clearContext: true) }
+         DispatchQueue.main.async { self.inputCaret.deactivate() }
+         currentClient = nil
+         preferencesPending = false
+@@ -261,9 +267,11 @@
+ 
+     override func setValue(_ value: Any!, forTag tag: Int, client: Any!) {
+         defer { refreshInputCaret() }
++        guard ownsComposition(client) else { return }
+         let newInputMode = InputMode(rawValue: value as? String ?? InputMode.bopomofo.rawValue)
+         LanguageModelManager.loadDataModel(newInputMode)
+         if keyHandler.inputMode != newInputMode {
++            advice.invalidate(clearContext: true)
+             UserDefaults.standard.synchronize()
+             // Remember to override the keyboard layout again -- treat this as an activate event.
+             (client as? IMKTextInput)?.overrideKeyboard(
+@@ -282,6 +290,8 @@
+ 
+     override func commitComposition(_ client: Any!) {
+         defer { refreshInputCaret() }
++        guard ownsComposition(client) else { return }
++        defer { advice.invalidate(clearContext: true) }
+         keyHandler.handleForceCommit(stateCallback: { newState in
+             self.handle(state: newState, client: client)
+         })
+@@ -294,12 +304,13 @@
+ 
+     override func handle(_ maybeEvent: NSEvent!, client: Any!) -> Bool {
+         // nil may be passed, applefeedback://FB11472618
++        guard ownsComposition(client) else { return false }
+         guard let event = maybeEvent else {
+             commitComposition(client)
+             return false
+         }
+ 
+-        if event.type == .flagsChanged {
++        if event.type == .keyUp {
+             if state is InputState.Empty {
+                 return false
+             }
+@@ -337,6 +348,7 @@
+         let attributes: [AnyHashable: Any]? = (client as? IMKTextInput)?.attributes(
+             forCharacterIndex: 0, lineHeightRectangle: &textFrame)
+         recordInputCaret(textFrame)
++        if handleAdviceKey(event, client: client) { return true }
+         let useVerticalMode =
+             (attributes?["IMKTextOrientation"] as? NSNumber)?.intValue == 0 || false
+         let input = KeyHandlerInput(event: event, isVerticalMode: useVerticalMode)
+@@ -490,6 +502,8 @@
+                 DispatchQueue.main.async { [weak self] in self?.applyPreferencesIfIdle() }
+             }
+         }
++        guard ownsComposition(client) else { return }
++        advice.invalidate()
+         let previous = state
+         state = newState
+ 
+@@ -533,23 +547,14 @@
+     }
+ 
+     private func commit(text: String, client: Any!) {
+-
+-        func convertToSimplifiedChineseIfRequired(_ text: String) -> String {
+-            if !Preferences.chineseConversionEnabled {
+-                return text
+-            }
+-            if Preferences.chineseConversionStyle == .model {
+-                return text
+-            }
+-            return OpenCCBridge.shared.convertToSimplified(text) ?? ""
+-        }
+-
+-        let buffer = convertToSimplifiedChineseIfRequired(text)
+-        if buffer.isEmpty {
+-            return
+-        }
+-        (client as? IMKTextInput)?.insertText(
+-            buffer, replacementRange: NSRange(location: NSNotFound, length: NSNotFound))
++        guard !text.isEmpty, let target = client as? IMKTextInput, ownsComposition(target) else { return }
++        var buffer = text
++        if Preferences.chineseConversionEnabled, Preferences.chineseConversionStyle != .model,
++           let converted = OpenCCBridge.shared.convertToSimplified(text), !converted.isEmpty {
++            buffer = converted
++        }
++        if keyHandler.inputMode == .bopomofo { advice.remember(buffer) }
++        target.insertText(buffer, replacementRange: NSRange(location: NSNotFound, length: NSNotFound))
+     }
+ 
+     private func handle(state: InputState.Deactivated, previous: InputState, client: Any?) {
+@@ -648,6 +653,7 @@
+                 tooltip: presentation.tooltip, composingBuffer: state.composingBuffer,
+                 cursorIndex: state.cursorIndex, client: client)
+         }
++        scheduleAdvice(for: state, owner: client, hasHint: !presentation.tooltip.isEmpty)
+     }
+ 
+     private func handle(state: InputState.Marking, previous: InputState, client: Any?) {
+@@ -1005,7 +1011,7 @@
+         gCurrentCandidateController?.visible = true
+     }
+ 
+-    private func show(tooltip: String, composingBuffer: String, cursorIndex: UInt, client: Any!) {
++    func show(tooltip: String, composingBuffer: String, cursorIndex: UInt, client: Any!) {
+         var lineHeightRect = NSMakeRect(0.0, 0.0, 16.0, 16.0)
+         var cursor: Int = Int(cursorIndex)
+         if cursor == composingBuffer.count && cursor != 0 {
+@@ -1032,7 +1038,7 @@
+             tooltip: tooltip, at: lineHeightRect.origin)
+     }
+ 
+-    private func hideTooltip() {
++    func hideTooltip() {
+         McBopomofoInputMethodController.tooltipController.hide()
+     }
+ 
+--- a/McBopomofo.xcodeproj/project.pbxproj
++++ b/McBopomofo.xcodeproj/project.pbxproj
+@@ -54,6 +54,10 @@
+ 		D427F76C278CA2B0004A2160 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = D427F76B278CA1BA004A2160 /* AppDelegate.swift */; };
+ 		CEF0A71010A1F41FAB425D51 /* MenuAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF0A71010A1F41FAB425D50 /* MenuAction.swift */; };
+ 		CEF0A71010A1F41FAB425D61 /* InputCaret.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF0A71010A1F41FAB425D60 /* InputCaret.swift */; };
++		CEF0A71010A1F41FAB426061 /* TypoHighlight.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF0A71010A1F41FAB426060 /* TypoHighlight.swift */; };
++		CEF0A71010A1F41FAB426041 /* CompositionAdvice.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF0A71010A1F41FAB426040 /* CompositionAdvice.swift */; };
++		CEF0A71010A1F41FAB426031 /* LocalAdvisor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF0A71010A1F41FAB426030 /* LocalAdvisor.swift */; };
++		CEF0A71010A1F41FAB426001 /* Composition.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF0A71010A1F41FAB426000 /* Composition.swift */; };
+ 		CEF0A71010A1F41FAB425D71 /* AboutPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF0A71010A1F41FAB425D70 /* AboutPanel.swift */; };
+ 		CEF0A71010A1F41FAB425D81 /* SettingsRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF0A71010A1F41FAB425D80 /* SettingsRoute.swift */; };
+ 		CEF0A71010A1F41FAB425D91 /* PhraseHook.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF0A71010A1F41FAB425D90 /* PhraseHook.swift */; };
+@@ -206,6 +210,10 @@
+ 		D427F76B278CA1BA004A2160 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+ 		CEF0A71010A1F41FAB425D50 /* MenuAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuAction.swift; sourceTree = "<group>"; };
+ 		CEF0A71010A1F41FAB425D60 /* InputCaret.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputCaret.swift; sourceTree = "<group>"; };
++		CEF0A71010A1F41FAB426060 /* TypoHighlight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TypoHighlight.swift; sourceTree = "<group>"; };
++		CEF0A71010A1F41FAB426040 /* CompositionAdvice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompositionAdvice.swift; sourceTree = "<group>"; };
++		CEF0A71010A1F41FAB426030 /* LocalAdvisor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalAdvisor.swift; sourceTree = "<group>"; };
++		CEF0A71010A1F41FAB426000 /* Composition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Composition.swift; sourceTree = "<group>"; };
+ 		CEF0A71010A1F41FAB425D70 /* AboutPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutPanel.swift; sourceTree = "<group>"; };
+ 		CEF0A71010A1F41FAB425D80 /* SettingsRoute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsRoute.swift; sourceTree = "<group>"; };
+ 		CEF0A71010A1F41FAB425D90 /* PhraseHook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhraseHook.swift; sourceTree = "<group>"; };
+@@ -346,6 +354,10 @@
+ 				D427F76B278CA1BA004A2160 /* AppDelegate.swift */,
+ 				CEF0A71010A1F41FAB425D50 /* MenuAction.swift */,
+ 				CEF0A71010A1F41FAB425D60 /* InputCaret.swift */,
++				CEF0A71010A1F41FAB426060 /* TypoHighlight.swift */,
++				CEF0A71010A1F41FAB426040 /* CompositionAdvice.swift */,
++				CEF0A71010A1F41FAB426030 /* LocalAdvisor.swift */,
++				CEF0A71010A1F41FAB426000 /* Composition.swift */,
+ 				CEF0A71010A1F41FAB425D70 /* AboutPanel.swift */,
+ 				CEF0A71010A1F41FAB425D80 /* SettingsRoute.swift */,
+ 				CEF0A71010A1F41FAB425D90 /* PhraseHook.swift */,
+@@ -734,6 +746,10 @@
+ 				D427F76C278CA2B0004A2160 /* AppDelegate.swift in Sources */,
+ 				CEF0A71010A1F41FAB425D51 /* MenuAction.swift in Sources */,
+ 				CEF0A71010A1F41FAB425D61 /* InputCaret.swift in Sources */,
++				CEF0A71010A1F41FAB426061 /* TypoHighlight.swift in Sources */,
++				CEF0A71010A1F41FAB426041 /* CompositionAdvice.swift in Sources */,
++				CEF0A71010A1F41FAB426031 /* LocalAdvisor.swift in Sources */,
++				CEF0A71010A1F41FAB426001 /* Composition.swift in Sources */,
+ 				CEF0A71010A1F41FAB425D71 /* AboutPanel.swift in Sources */,
+ 				CEF0A71010A1F41FAB425D81 /* SettingsRoute.swift in Sources */,
+ 				CEF0A71010A1F41FAB425D91 /* PhraseHook.swift in Sources */,

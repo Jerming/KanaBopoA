@@ -1,215 +1,89 @@
-# 小古注音 guBopomofo｜Mac 開源注音輸入法
+# 小古注音 guBopomofo
 
-**我和 AI 一起寫了這套輸入法。** 我想在打字之前，就知道下一個字會是「國」還是「国」。
+**「這家早餐店只收現今」——打到這裡，Mac 能看出你要的是「現金」嗎？**
 
-[下載 Mac 版](https://github.com/Jerming/guBopomofo/releases/latest) · [看 30 秒影片](https://jerming.github.io/guBopomofo/demo/guBopomofo.mp4) · [使用說明](https://jerming.github.io/guBopomofo/) · [問題回報](https://github.com/Jerming/guBopomofo/issues)
+小古是以[小麥注音](https://github.com/openvanilla/McBopomofo)為基礎的開源 Mac 輸入法。你照常打注音，**本機 AI 看前文選同音詞，也能提醒錯別字**。打字內容留在 Mac 上。
+
+[15 秒看 AI 選詞](https://jerming.github.io/guBopomofo/demo/guBopomofo-5.0.3-demo.mp4) · [下載已發行版本](https://github.com/Jerming/guBopomofo/releases/latest) · [使用手冊](Guide.md) · [回報問題](https://github.com/Jerming/guBopomofo/issues)
+
+<a href="https://jerming.github.io/guBopomofo/demo/guBopomofo-5.0.3-demo.mp4">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/demo/guBopomofo-5.0.3-demo.png">
+    <img width="100%" src="docs/demo/guBopomofo-5.0.3-demo.gif" alt="小古注音 5.0.3。前文為大樓管理員說，模型從兩個候選選出開門，再建議把按健改成按鍵。Tab 採用，Esc 可分兩步退回原文。">
+  </picture>
+</a>
+
+上圖重現一次[本機模型測試](Benchmarks/5.0.3/)。在兩個測試候選中，AI 選了「開**門**」，同時建議把「按**健**」改成「按**鍵**」。
+
+- <kbd>Tab</kbd> 採用校對建議並送出。
+- <kbd>Esc</kbd> 略過建議。再按一次可還原 AI 選詞。
+- <kbd>Return</kbd> 直接送出眼前的組字。小古不會回頭改你已經打好的字。
+
+> **版本提醒**　這裡展示的是 5.0.3 原始碼。GitHub 最新下載版 4.0.2 尚未包含這套 AI。想試新版可[自行建置](#安裝)。
+
+## 一次推論，選詞和校對一起回來
+
+[![小麥詞庫先組字。小古停頓後把前文和候選一起交給本機 AI，回覆交回組字控制器，只有控制器能送字。](docs/demo/guBopomofo-flow.svg)](https://jerming.github.io/guBopomofo/topology.html)
+
+前文只取小古剛送出的中文，最多 64 字，30 秒後不再使用。每次組字停頓後最多問模型一次。你繼續打字，舊回覆就失效。沒有模型時，詞庫和 116 條固定錯字提示仍可使用。
+
+**同一組 40 句，選詞符合參考答案的句數從 23 增至 30。** 兩項工作完成時間的中位數從 1.44 秒降到 0.97 秒，但選詞要多等約半秒。獨立校對測試中兩版都只改對 6 / 24 句，誤報也增加了。
+
+[逐句成績單](https://jerming.github.io/guBopomofo/scorecard.html) · [互動追蹤一筆輸入](https://jerming.github.io/guBopomofo/topology.html) · [完整架構與時序圖](Architecture.md)
+
+## 看「國」，打出「国」
+
+按 <kbd>Fn</kbd> + <kbd>4</kbd>，照常打 ㄍㄨㄛˊ。選字時仍看到「國」，送出時才轉成「国」。按 <kbd>Fn</kbd> + <kbd>3</kbd> 就回到繁體。
 
 <a href="https://jerming.github.io/guBopomofo/demo/guBopomofo.mp4">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/demo/typing.png">
-    <img src="docs/demo/typing.gif" width="100%" alt="小古注音操作示範。日文輸入くに，按 Fn＋4 用注音選國、送出国，Fn＋3 打出國，Fn＋1 輸入 country。游標提示和右上浮窗同步變化。">
+    <img width="100%" src="docs/demo/typing.gif" alt="按 Fn＋4 從日文切到注音，選國送出国。Fn＋3 切回繁體，再切英文。點開 30 秒影片。">
   </picture>
 </a>
 
-打日文時按 **Fn + 4**，游標旁會出現藍色「简」。輸入 ㄍㄨㄛˊ，選字時仍然看到「國」，按 Return 就送出「国」。按 **Fn + 3** 切回繁體。英文用 **Fn + 1**，日文用 **Fn + 2**。
+| Fn + 1 | Fn + 2 | Fn + 3 | Fn + 4 |
+| --- | --- | --- | --- |
+| A　英文 | あ　日文 | ㄅ　繁體 | ㄅ　簡體 |
 
-**guBopomofo** is an open-source Zhuyin (Bopomofo) IME for Apple Silicon Macs running macOS 27 or later. Built on [McBopomofo](https://github.com/openvanilla/McBopomofo), it shows the active mode beside the cursor. Pick a Traditional candidate (國) and commit its Simplified form (国). We used Codex to build and test the app. Typing happens locally on your Mac.
+英文、日文沿用 macOS 的輸入法。右上角浮窗和游標提示可以分開開關。按 Caps Lock 暫時輸入小寫英文時，兩邊都會亮綠點。
 
-## 4.1.9（35）｜改善網頁文字框的誤打辨識
+## 設定自己喜歡的打字方式
 
-兩項功能都在 **設定 → 注音與選字**，可以分別開關。下載前請先在 [GitHub Releases](https://github.com/Jerming/guBopomofo/releases/latest) 確認版本，4.0.2 及更早版本沒有這兩項設定。
+打開「小古注音設定… → 注音與選字」，可以分別調整「本機 AI 選詞與校對」和「標出疑似錯字」。
 
-| 功能 | 預設 | 使用方式 |
-| --- | --- | --- |
-| 標出疑似錯字 | 開 | 組字時遇到「迫不**急**待」，小古會標出「急」，建議「迫不及待」。由你決定要不要改。 |
-| 自動轉回注音或日文 | 關 | 還在英文模式就開始打注音時，小古可以把 `su3cla87` 換成「你好嗎」，再切到小古注音。 |
-
-**試試自動轉回注音或日文。** 選用標準注音鍵盤，開啟這個選項，在 macOS「系統設定 → 隱私權與安全性 → 輔助使用」允許小古注音。打開「文字編輯」的空白文件，切到 U.S. 或 ABC，逐鍵輸入 `su3cla87`，停約 0.1 秒。小古會用[本機神經網路和詞庫](Tests/LayoutDetector)辨識誤打的注音，連「好」漏按的聲調鍵 `3` 也會嘗試補上。輸出沿用目前的繁簡設定。
-
-**日文也可以。** 已加入 macOS 日文羅馬字輸入法時，從 U.S. 或 ABC 逐鍵打 `aiueo`，停約 0.1 秒，就能換成「あいうえお」並切到日文。小古用常見語句及日文句尾判斷羅馬字短串，保留容易混淆的英文單字。
-
-**忘了關 Caps Lock？** 在小古一般注音裡，打英文時可以照常用 Caps Lock。若誤打的 `su3cla87` 或 `SU3CLA87` 成功轉回「你好嗎」，小古會關閉 Caps Lock，下一個字就能接著打注音。從 U.S. 或 ABC 開始輸入、轉回日文或替換失敗時，鎖定狀態不變。復原會還原文字和大小寫，不會重新開啟 Caps Lock。
-
-如果編輯器沒有送出變更通知，小古會定時檢查前景欄位的字數和游標位置。遇到把空白行算成一個字的網頁，也會檢查該位置的顯示範圍，避免漏掉第一個音節。
-
-**先寫入轉換結果，讀回確認新舊兩段文字，再移除原文。** 復原也用相同步驟。若編輯器拒絕寫入，就保留原文。若只有部分操作成功，可能會同時看到原文和轉換結果。
-
-部分網頁編輯器回報寫入成功，文字卻沒有改變。小古會連續核對原文與游標。確認都沒變，且辨識出注音時，會暫時切到小古，透過 macOS 輸入法介面再試一次。失敗時，若仍停在原 App 且沒有繼續操作，小古會嘗試切回原輸入法。部分編輯器仍不支援自動轉換。
-
-小古會保留句首單韻母的第一聲空白。連標點最多辨識 36 鍵，超過 26 個注音鍵或 8 個音節時，整句都要能在詞庫組成多字詞。小古的本機神經網路有 673 個參數，負責辨識輸入模式，選字則使用詞庫。網頁文字框把結尾空白存成不換行空白時，也能辨識第一聲。
-
-若一個介音漏打，只有詞庫和上下文能唯一確定補法時才會補字。送出後的訊息無法追回，請等文字轉換完成再按 Return。這項功能只處理文末剛輸入的短字串。代號也可能像注音，若判斷有誤，請在 **6 秒內**點「復原」，並保持原來的欄位、游標、文字與輸入來源不變。密碼欄、安全輸入和不支援讀寫指定範圍的編輯器會略過。
-
-**錯字提示只看正在組的字。** 內建清單收錄 116 種四字詞誤寫，包含繁簡字形。它不檢查已送出的文章，也不會自動改字。各 App 顯示的標記和提示可能不同。
-
-## 一個設定視窗，六個分頁
-
-從輸入法選單或浮窗右鍵開啟「小古注音設定…」。到「浮窗與游標」分別開關兩種提示，到「進階」決定要在選字時還是送出時轉成簡體。
-
-<a href="https://jerming.github.io/guBopomofo/demo/guBopomofo.mp4#t=11.2">
+<a href="https://jerming.github.io/guBopomofo/demo/guBopomofo-5.0.3-settings.mp4">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/demo/ui.png">
-    <img src="docs/demo/ui.gif" width="100%" alt="4.0.2 設定介面導覽。依序開啟一般、注音與選字、使用者詞彙、快捷鍵、浮窗與游標、進階。">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/demo/guBopomofo-5.0.3-settings.png">
+    <img width="100%" src="docs/demo/guBopomofo-5.0.3-settings.gif" alt="5.0.3 設定導覽。依序開啟注音與選字、快捷鍵、浮窗與游標。點開 15 秒高畫質影片。">
   </picture>
 </a>
 
-## AI 怎麼幫我改輸入法？
+[設定導覽 MP4](https://jerming.github.io/guBopomofo/demo/guBopomofo-5.0.3-settings.mp4) · [繁簡切換 MP4](https://jerming.github.io/guBopomofo/demo/guBopomofo.mp4) · [5.0.2 選詞與校對示範](https://jerming.github.io/guBopomofo/demo/guBopomofo-5.0.2-demo.mp4)
 
-我希望按一組鍵，就能從日文直接跳到簡體注音。後來又想讓右上角的浮窗可以關掉，只留下跟著游標走的「繁」或「简」。我用日常打字的方式描述需求，交給 **OpenAI Codex** 寫 Swift、重做設定介面，再一起看實際畫面、找出問題、修改程式。
+## 安裝
 
-有意思的是，連「看繁打簡」都能測。我們讓測試程式依序按下 `e j i 6 Return`，核對組字過程，再檢查編輯器最後收到的字。連續切換三次，應該得到 **國 → 国 → 國**。上面的[示範動畫](Artwork/Demo)也直接用了小古的浮窗和游標繪圖程式。
+需要 **Apple Silicon 和 macOS 27 以上版本**。AI 功能另需 Mac 上的 Apple Intelligence 裝置端模型可用。
 
-感謝[小麥注音](https://github.com/openvanilla/McBopomofo)團隊多年來開發引擎、維護詞庫。小古以小麥注音 3.1.1 為基礎，新增的程式碼同樣採用 [MIT 授權](LICENSE)。希望你也試試看，把每天打字遇到的一個小麻煩告訴 AI，從這份程式碼開始改。
+**已發行版本**　[下載 DMG](https://github.com/Jerming/guBopomofo/releases/latest)，把「あㄅA 輸入切換.app」拖進「應用程式」並打開。macOS 首次詢問時允許「小古注音」。原有小麥注音或唯音（vChewing）可以保留。[升級與常見問題](Guide.md)
 
-**注音組字、選字和誤打辨識都在你的 Mac 上完成。小古不會把打字內容送給雲端 AI。** [了解資料如何處理](https://jerming.github.io/guBopomofo/privacy.html)
-
-## 安裝與更新
-
-1. 在執行 macOS 27 以上版本的 Apple Silicon（arm64）Mac 上，前往[最新正式版](https://github.com/Jerming/guBopomofo/releases/latest)，從 Assets 下載檔名以 `-Notarized.dmg` 結尾的安裝檔。
-2. **首次安裝**時，打開 DMG，把圖示為「あㄅA」的 App 拖到「應用程式」資料夾。從「應用程式」打開小古注音。已安裝舊版請依下方升級步驟操作。
-3. 首次開啟時，小古會自動安裝注音並向 macOS 申請啟用。**系統詢問是否允許使用「小古注音」時，請同意。**
-
-Intel Mac 或 macOS 26 及更早版本請保留 [1.3.1](https://github.com/Jerming/guBopomofo/releases/tag/v1.3.1)。舊版檢查更新時仍可能列出不相容的新版。
-
-**從 4.0.1 或更早版本升級**時，請手動下載一次。GitHub 專案已從 `KanaBopoA` 改名為 `guBopomofo`，舊版更新程式只接受原來的下載網址。從 4.0.2 起，App 會到新網址檢查更新。
-
-**怎麼避免裝成兩份？** 先結束舊版，在原來位置覆蓋同一份 App。DMG 裡的檔名仍是 `あㄅA 輸入切換.app`，介面和輸入法則叫「小古注音」。如果曾把舊版改名為 `小古注音.app`，請先在 Finder 的「取得資訊 → 名稱與副檔名」把舊版改回和 DMG 相同的檔名，再拖入新版，選「取代」並重新開啟。
-
-### 已經在用小麥注音或唯音，怎麼試用小古？
-
-先保留原本的輸入法。啟用小古後，在「文字編輯」按 **Fn + 4**，輸入「ㄍㄨㄛˊ」並選「國」，確認送出「国」。再按 **Fn + 3**，用相同的注音打出「國」。
-
-- **小麥注音（McBopomofo）** 使用者可從 macOS 輸入法選單切回原版。小古使用獨立的設定與個人詞庫，首次啟用不會自動匯入小麥的詞彙。
-- **唯音（vChewing）** 使用者可從 macOS 輸入法選單切回唯音。Fn + 3、Fn + 4 切換的是小古的繁簡輸出，唯音的輸出模式仍在唯音裡設定。
-
-### 如何檢查更新？
-
-「設定 → 一般 → 自動檢查更新」預設開啟。小古啟動後會稍等片刻，再向 GitHub 查詢公開正式版，平常每天一次。若 Mac 睡眠期間錯過檢查，喚醒後會補查。檢查失敗時會稍後重試。關閉此選項即可停止自動連線檢查更新，仍可手動選「檢查更新…」。
-
-- **沒有新版**時，自動檢查不會跳出提醒。選單的更新項目會顯示「當下最新」，點一下即可再查。
-- **有新版**時，macOS 選單列會暫時出現下載按鈕。浮窗的右鍵選單和小古注音的輸入法選單也會顯示下載圖示與新版號。點任一處即可查看更新提示。
-- **新版通知**需要 macOS 允許通知。有新版尚未安裝時，小古會每天提醒一次，更新後就會停止。點通知後，小古會再查一次版本。你可在「設定 → 一般」關閉「新版通知」，選單圖示仍會顯示。
-
-**你同意後才會下載。** 小古會從 GitHub 下載 DMG，核對檔案大小和 SHA-256，並驗證簽章與 Apple 公證。全部通過後，小古會自動取代原本的 App 並重新啟動。若公證版 DMG 還沒上傳，請稍後再檢查。
-
-下次預計檢查時間、發現的新版號與最近一次提醒日期只儲存在這台 Mac。檢查更新時不會傳送輸入文字、詞庫或輸入法設定。詳見[隱私政策](https://jerming.github.io/guBopomofo/privacy.html)。
-
-已安裝的內建注音會隨主程式更新。若舊引擎仍在執行，下次登入時會載入新版。原版小麥仍可依原來的方式更新。
-
-### 升級到 4.1.0 時，哪些舊功能會改變？
-
-- 移除「日韓多語拼音轉換」和舊假名對照表。**Fn + 2** 仍切到 macOS 日文輸入法，日文日期與漢字音讀、訓讀查詢也保留。
-- 全新安裝預設關閉 Big5 內碼快捷鍵，仍可到「進階」開啟。原有設定不變。
-- 主程式無法開啟時，引擎會提示如何修復，舊版備用設定視窗已移除。
-- 移除內建 Git 詞庫同步腳本。若要在詞彙變更時執行自訂腳本，請在「使用者詞彙」自行指定絕對路徑。腳本必須由你擁有，不能讓群組或其他人寫入，也不能使用連結。
-
-## 確認注音已啟用
-
-首次啟用後會切換到一般注音。更新已啟用的小古注音時，會重新登記元件，保留原本的輸入來源和繁簡設定。啟動、喚醒、輸入來源清單變動或快捷鍵切換失敗後，如果系統顯示已啟用，原生編輯器卻連續兩次找不到小古注音，程式會自動嘗試修復，每次執行最多一次。
-
-安裝或從無法啟用注音的舊版升級時，App 會在本機核對 macOS 27 鍵盤設定的輸入法索引。只有確認索引過期時，才會請 macOS 重建索引，再由系統提示你確認啟用。若過期清單仍由「鍵盤」設定使用，小古會提示你關閉「系統設定」，關閉後自動繼續。這項檢查不會改動系統設定或詞庫。
-
-- 開啟 macOS 的輸入法選單，確認能切到「小古注音」。主輸入法和一般注音模式都啟用後才能使用。只有安裝元件或只開啟子模式，仍無法切換。
-- 若錯過了系統提示，重新開啟 App，在「一般」按「啟用內建注音」即可重試。
-- 如果設定顯示「已啟用」，但 macOS 輸入法選單找不到小古注音，請在「設定 → 一般」按 **「修復輸入法選單」**。若 macOS 要求確認，請依照系統提示操作。
-- 內建元件安裝在 `~/Library/Input Methods/KanaBopoAIME.app`。首次自動準備不會複製原版小麥的設定或個人詞庫。升級保留小古注音現有的設定與詞庫。
-- 小古注音的預設個人詞庫在 `~/Library/Application Support/KanaBopoA/Engine/`，與原版小麥分開保存，不會自動同步。「小古注音設定…」裡的「注音與選字」可調整鍵盤和候選字，「使用者詞彙」可管理詞庫。
-- 同時啟用小古和原版小麥時，浮窗的來源選單和循環切換會把兩者合併成「小古注音」一項。Fn + 3、Fn + 4 和浮窗繁簡鍵優先切到小古。若想使用原版，請從 macOS 的輸入法選單選取。
-
-## 從 macOS 輸入法選單開啟設定
-
-主程式執行時，切到「小古注音」並點選單列上的 **macOS 輸入法圖示**，就能選「小古注音設定…」或查看更新，也能分別開關「右上角浮窗」和「文字游標提示」。顯示浮窗時，還能選「鎖定浮窗位置」或「移回右上角」。
-
-使用任何輸入法時都能在浮窗按右鍵開啟選單。**若浮窗已關閉，從「應用程式」再開啟一次 App 就能進入設定**，不必先切回注音。
-
-## 在浮窗按右鍵調整注音
-
-啟用內建注音後，浮窗右鍵選單還有以下功能。
-
-- **輸出簡體中文**可切換繁簡輸出。若選項呈灰色，先在「一般」開啟「繁簡切換」。
-- **使用半形標點符號**可改用半形標點，例如 `,` 和 `.`。
-- **聯想詞**可在選字後提示接續的詞。
-- **使用者詞彙**子選單可編輯個人詞彙、指定要排除的詞彙，或重新載入詞庫。
-- **小古注音設定…**與系統輸入法選單共用同一個視窗。側邊欄有「一般」「注音與選字」「使用者詞彙」「快捷鍵」「浮窗與游標」和「進階」。
-
-## 在文字游標旁顯示輸入法
-
-在「設定 → 浮窗與游標」開啟 **「文字游標提示」**。即使關閉「右上角浮窗」，提示也能繼續顯示。
-
-所有輸入法都先向編輯器取得精確的游標位置，無法直接定位時才估算。
-
-- **小古注音**先用 macOS 的 InputMethodKit 直接定位並顯示 **繁／简**。這一步不需要「輔助使用」權限。若編輯器無法提供位置，已授權時會接著用「輔助使用」直接定位。
-- **英文、日文與其他輸入法**從「輔助使用」直接定位開始，在游標旁顯示 **A**、**あ** 等符號。
-
-若要使用「輔助使用」定位與下列備援，請到「系統設定 → 隱私權與安全性 → 輔助使用」允許「小古注音」。若只允許指定的 App，請確認要使用的編輯器也在清單中。
-
-### 為什麼提示有時不會逐字移動？
-
-在一般文字欄位中，如果直接定位失敗，程式會根據目前這段文字的外框、字元數和游標偏移量估算位置，或在小型輸入框邊緣顯示提示。
-
-若連文字框的位置都無法取得，提示會停在最近用 I 字形指標點擊的位置，或切換輸入法時系統短暫顯示的提示視窗附近。這時提示不會逐字移動，捲動或切到其他 App 後會清除這個位置。
-
-游標定位不讀取文字內容。使用浮窗和快捷鍵不需要「輔助使用」權限。
-
-### 輸入密碼時還能看見提示嗎？
-
-在密碼欄位或啟用安全輸入時，所有輸入法都會維持提示。程式只用 macOS 允許取得的游標位置或欄位外框。若兩者都無法取得，提示會移到螢幕角落。程式不讀取密碼或密碼字數，也不會關閉安全輸入。macOS 受保護的系統畫面可能不允許顯示提示。
-
-## 使用右上角浮窗
-
-浮窗左側會顯示目前的來源，例如英文 **A**、日文 **あ** 或小古注音 **ㄅ**。
-
-開啟 **Caps Lock（大寫鎖定）** 時，右上角浮窗和文字游標提示會同步亮起綠點。放大的綠點跨在各自的左上角，部分露在框外。關閉 Caps Lock，綠點就會消失。單按 Shift 不會亮，無須額外設定。
-
-- **左鍵點左側**會依序切換輸入來源。想直接從選單挑選，可到「設定 → 快捷鍵」關閉「點浮窗左側循環切換」。
-- **左鍵點右側**會切到注音並切換繁簡。若功能尚未啟用，點一下可開啟設定。
-- **拖曳中間的六個小點**可移動浮窗。用滑鼠右鍵點浮窗即可鎖定位置、移回右上角或開啟設定。
-
-## 用快捷鍵直接選擇
-
-按住 **Fn／地球鍵**，再按鍵盤上排的數字。單按 Fn 仍由 macOS 處理。
-
-| 快捷鍵 | 切換到 |
-| --- | --- |
-| Fn + 1 | 英文 |
-| Fn + 2 | 日文 |
-| Fn + 3 | 注音，繁體輸出 |
-| Fn + 4 | 注音，簡體輸出 |
-
-快捷鍵只會在對應來源可用時啟用。到「設定 → 快捷鍵」可查看哪些組合可用、關閉 Fn 數字快捷鍵，或自訂循環切換鍵。若按鍵無反應，請確認其他 App 是否已占用同一組合。
-
-全新安裝的內建注音預設輸出繁體。按 Fn + 4 後，選字仍顯示「國」，送出時才轉成「国」。可在「設定 → 進階」改變轉換時機。若只啟用原版小麥且浮窗一直顯示「⋯」，請先在原版小麥選單手動切換一次繁簡。
-
-## 從原始碼建置
-
-需使用 Apple Silicon Mac、macOS 27 以上版本及含 macOS 27 SDK 的 Xcode。下載或複製此儲存庫後，在專案根目錄執行以下指令。
+**從原始碼試用 AI**　安裝含 macOS 27 SDK 的 Xcode，執行以下指令。首次建置會下載並驗證小麥原始碼和相依套件。
 
 ```sh
+git clone https://github.com/Jerming/guBopomofo.git
+cd guBopomofo
 ./build.sh
 open ".build/Build/Products/Release/あㄅA 輸入切換.app"
 ```
 
-`build.sh` 會取得並核對固定版本的上游程式碼、套用修補、建置輸入法和主程式。首次建置需要網路。開發用的臨時簽章與正式發行簽章不同。單獨建置主程式的 Xcode 專案不會包含輸入法。詳見[引擎建置與測試](Engine/README.md)。
+[建置與測試](Engine/README.md) · [上游整合規則](AGENTS.md) · [隱私政策](https://jerming.github.io/guBopomofo/privacy.html)
 
-### 測試
+## 謝謝小麥注音
 
-| 指令 | 測試範圍 |
-| --- | --- |
-| `./test.sh` | 輸入來源切換、快捷鍵組合、繁簡切換、跨程序偏好同步，以及離線模擬更新檢查與下載驗證 |
-| `./ui-test.sh` | 原生與 WebKit 輸入框、游標定位、密碼欄位、浮窗點擊、尺寸及設定頁面。需要登入圖形桌面，預覽圖會存到 `.build/UITests/` |
+謝謝 [OpenVanilla 小麥注音](https://github.com/openvanilla/McBopomofo)團隊和社群多年來為台灣中文輸入維護引擎與詞庫。小古延續小麥 3.1.1 的成果，用 **OpenAI Codex** 協助開發和測試，打字時則用 **Apple Foundation Models** 在 Mac 上推論。
 
-兩組測試都使用模擬輸入來源和暫存設定，不會改動小古注音或原版小麥的偏好設定。實體鍵盤上的 Fn 組合和實際文字輸出需另行確認。
+小古新增的程式碼同樣採 [MIT 授權](LICENSE)，並保留[小麥注音的授權聲明](Engine/Notices/McBopomofo.txt)與[第三方授權](Engine/Notices/)。
 
-## 隱私與問題回報
+**guBopomofo** is an open-source Zhuyin (Bopomofo) IME for Apple Silicon Macs. It ranks Chinese candidates and suggests a correction in one on-device request. Choose Traditional characters and type Simplified Chinese directly, with a mode indicator beside the caret.
 
-游標定位不讀取文字內容。「自動轉回注音或日文」另需你開啟並授權。它會觀察選取位置與長度，停頓後透過「輔助使用」讀取文末新增的短串（最多 36 個 UTF-16 單元），必要時多看前面 1 個單元來確認起點。寫入後會分別核對原文與新增的文字，兩段都正確才可移除原文。使用原生輸入法介面時，主程式與內建引擎會相互驗證簽章，透過本機連線傳送要寫入的短串或要移除的範圍。小古不會模擬按鍵補寫。辨識不使用剪貼簿或全域按鍵監聽，不上傳也不記錄文字。
-
-主動查詢網路字典時，選取的詞會送到該網站。自訂腳本會收到變更的詞彙，請只使用可信任的腳本。詳見[隱私政策](docs/privacy.html)。
-
-歡迎先搜尋 [GitHub Issues](https://github.com/Jerming/guBopomofo/issues)，或[回報問題、提出功能建議](https://github.com/Jerming/guBopomofo/issues/new/choose)。**所有回報都會公開**，請用虛構範例描述操作，避免貼出個人資料、私人文字或其他敏感內容。
-
-## 致謝與授權
-
-感謝小麥注音團隊和社群多年來一起維護注音引擎與詞庫。小古注音是以[小麥注音 3.1.1](https://github.com/openvanilla/McBopomofo/tree/3.1.1) 為基礎的獨立延伸。我們用 AI 協助開發與維護小古注音。誤打辨識模型使用公開詞庫和合成範例訓練，未使用你的打字紀錄。
-
-小古注音自行開發的程式碼同樣採用 [MIT 授權](./LICENSE)，並保留[小麥注音的 MIT 授權聲明](Engine/Notices/McBopomofo.txt)及[第三方授權與致謝](Engine/Notices/)。
+Sponsored by [CANDY HOUSE](https://jp.candyhouse.co)

@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="1360" viewBox="0 0 1240 1360" role="img" aria-labelledby="title desc" lang="zh-Hant" fill="#f5f6ff">
+  <title id="title">小古注音 5.0.3｜一般注音的程序、模組與資料流</title>
+  <desc id="desc">主程式切換輸入來源與同步偏好。macOS 將按鍵傳給獨立的輸入法程序。KeyHandler 以小麥的讀音緩衝區、詞圖和詞庫建立 InputState。控制器負責組字預覽與唯一送字點。停頓後，CompositionAdvice 將前文與候選一次送進裝置端模型，回覆只回到目前的組字。</desc>
+  <defs>
+    <linearGradient id="background" x2="0.9" y2="1">
+      <stop stop-color="#191b38"/><stop offset="1" stop-color="#0d1426"/>
+    </linearGradient>
+    <style>
+      text {font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Microsoft JhengHei","Noto Sans CJK TC",sans-serif}
+      .heading {font-size:28px;font-weight:660}
+      .label {font-size:23px;font-weight:620}
+      .p {font-size:21px;fill:#d5dcf3}
+      .code {font-family:"SFMono-Regular",Menlo,Consolas,monospace;font-size:19px;fill:#ded7ff}
+      .a {fill:#77edde}
+      .b {fill:#c6b5ff}
+      .gold {fill:#ffd19c}
+      .edge {fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:3}
+      .component {fill:#272943;stroke:#535a83;stroke-width:1.6}
+      .inner {fill:#29274a;stroke:#8176bc;stroke-width:1.6}
+      .advice {fill:#133343;stroke:#54baaf;stroke-width:1.8}
+    </style>
+  </defs>
+  <rect width="1240" height="1360" rx="24" fill="url(#background)"/>
+  <text x="40" y="58" font-weight="700" font-size="34">01　程序邊界與資料流</text>
+  <text x="1200" y="55" text-anchor="end" class="p">小古注音 5.0.3（44） · 一般注音</text>
+  <g class="edge">
+    <path d="M43 100h43" stroke="#a4b2d0" stroke-dasharray="5 7"/>
+    <path d="M296 100h43" stroke="#c6b5ff"/>
+    <path d="M544 100h43" stroke="#77edde"/>
+    <path d="M893 100h43" stroke="#ffd19c"/>
+  </g>
+  <g class="p">
+    <text x="98" y="107">系統設定與通知</text>
+    <text x="352" y="107">原生組字與預覽</text>
+    <text x="600" y="107">非同步模型請求與回覆</text>
+    <text x="948" y="107">唯一送字路徑</text>
+  </g>
+
+  <!-- The host switches TIS sources and synchronizes preferences, never text. -->
+  <rect class="component" x="40" y="144" width="537" height="158" rx="15"/>
+  <text x="65" y="182" class="label">主程式　小古注音</text>
+  <text x="65" y="218" class="code">GlobalShortcut → InputEngine</text>
+  <text x="65" y="250" class="code">TypingPreferences.write → CFPreferences</text>
+  <text x="65" y="282" class="p">Fn 快捷鍵、浮窗與偏好設定</text>
+  <rect class="component" x="663" y="144" width="537" height="158" rx="15"/>
+  <text x="688" y="182" class="label">macOS　輸入來源與事件分派</text>
+  <text x="688" y="218" class="code">TISSelectInputSource</text>
+  <text x="688" y="250" class="code">InputMethodKit → NSEvent.keyDown</text>
+  <text x="688" y="282" class="p">一般按鍵直接進入目前的輸入法</text>
+  <g class="edge" stroke="#a4b2d0">
+    <path d="M578 213h76M160 303v99" stroke-dasharray="5 7"/>
+    <path d="M643 205l11 8 -11 8M152 391l8 11 8 -11"/>
+  </g>
+  <text class="code" x="178" y="339">preferencesChanged</text>
+  <path class="edge" stroke="#c6b5ff" d="M932 303v15q0 15 -15 15H473q-15 0 -15 15v54m-8 -11 8 11 8 -11"/>
+
+  <!-- One IMK server. Arrow pairs distinguish method calls from state callbacks. -->
+  <rect x="40" y="362" width="1160" height="755" rx="19" fill="none" stroke="#8377c0" stroke-width="1.8"/>
+  <rect x="555" y="343" width="586" height="39" fill="#181a33"/>
+  <text x="848" y="371" class="label b" text-anchor="middle">輸入法程序　KanaBopoAIME.app　·　InputMethodKit</text>
+  <rect x="69" y="411" width="508" height="166" rx="13" class="inner"/>
+  <text x="91" y="448" class="label">控制器　Swift</text>
+  <text x="91" y="482" class="code">McBopomofoInputMethodController</text>
+  <text x="91" y="517" class="code">handle(_:client:) → handleAdviceKey</text>
+  <text x="91" y="552" class="code">handle(state:client:) → InputState</text>
+  <rect x="663" y="411" width="508" height="166" rx="13" class="inner"/>
+  <text x="686" y="448" class="label">KeyHandler.mm　Objective-C++</text>
+  <text x="686" y="482" class="code">BopomofoReadingBuffer.combineKey</text>
+  <text x="686" y="517" class="code">ReadingGrid.insertReading → walk()</text>
+  <text x="686" y="552" class="code">buildInputtingState → stateCallback</text>
+  <g class="edge" stroke="#c6b5ff">
+    <path d="M578 480h76m-11 -8 11 8 -11 8M662 546h-76m11 -8 -11 8 11 8"/>
+    <path d="M457 578v65m-8 -11 8 11 8 -11"/>
+    <path d="M914 651v-65m-8 11 8 -11 8 11"/>
+  </g>
+  <text x="620" y="468" text-anchor="middle" class="code">input</text>
+  <text x="620" y="534" text-anchor="middle" class="code">state</text>
+  <text x="928" y="621" class="p">查詞與評分</text>
+  <text x="201" y="621" class="code gold">commit</text>
+  <text x="471" y="621" class="code">preview</text>
+  <path class="edge" stroke="#ffd19c" d="M187 578v65m-8 -11 8 11 8 -11"/>
+
+  <rect x="69" y="652" width="239" height="434" rx="13" fill="#382d36" stroke="#b49079" stroke-width="1.6"/>
+  <text x="88" y="693" class="label gold">送出文字</text>
+  <text x="88" y="737" class="code gold">commit(text:</text>
+  <text x="88" y="765" class="code gold">       client:)</text>
+  <path stroke="#77605c" d="M89 789h198"/>
+  <text x="88" y="828" class="p">核對用戶端</text>
+  <text x="88" y="862" class="p">拒絕空字串</text>
+  <text x="88" y="918" class="code gold">OpenCCBridge</text>
+  <text x="88" y="952" class="p">按設定轉簡體</text>
+  <text x="88" y="986" class="p">轉換失敗保留原文</text>
+  <text x="88" y="1042" class="code gold">advice.remember</text>
+  <rect x="338" y="652" width="239" height="434" rx="13" class="inner"/>
+  <text x="357" y="693" class="label b">預覽組字</text>
+  <text x="357" y="737" class="code">InputState</text>
+  <text x="357" y="765" class="code">.Inputting</text>
+  <path stroke="#66618e" d="M357 789h199"/>
+  <text x="357" y="828" class="code">TypoHighlight</text>
+  <text x="357" y="862" class="p">116 條固定規則</text>
+  <text x="357" y="896" class="p">已有提示框跳過 AI</text>
+  <text x="357" y="952" class="code a">scheduleAdvice</text>
+  <text x="357" y="1009" class="code a">present</text>
+  <text x="357" y="1042" class="p">只更新現有組字</text>
+  <rect x="663" y="652" width="508" height="165" rx="13" class="inner"/>
+  <text x="686" y="691" class="label">LanguageModelManager.mm　詞庫</text>
+  <text x="686" y="726" class="code">McBopomofoLM ← Resources/data.txt</text>
+  <text x="686" y="760" class="p">個人詞庫與排除詞表</text>
+  <text x="686" y="793" class="code">data.txt + exclude-phrases.txt</text>
+  <path class="edge" stroke="#77edde" d="M578 944h76m-11 -8 11 8 -11 8M662 1002h-76m11 -8 -11 8 11 8"/>
+  <rect x="663" y="859" width="508" height="227" rx="13" class="advice"/>
+  <text x="686" y="899" class="label a">CompositionAdvice.swift　組字建議</text>
+  <text x="686" y="934" class="code a">AdviceSession · generation / context</text>
+  <text x="686" y="968" class="p">停頓 160 ms 後，由詞圖列出候選</text>
+  <text x="686" y="1002" class="code a">KeyHandler.compositionOptions()</text>
+  <text x="686" y="1036" class="code a">LocalAdvisor.advise → Decision</text>
+  <text x="686" y="1068" class="p">重驗當前組字，過期回覆丟棄</text>
+
+  <!-- The model has no editor reference and neither writes nor commits text. -->
+  <path class="edge" stroke="#ffd19c" d="M187 1087v89m-8 -11 8 11 8 -11"/>
+  <path class="edge" stroke="#c6b5ff" d="M457 1087v89m-8 -11 8 11 8 -11"/>
+  <path class="edge" stroke="#77edde" d="M726 1087v89m-8 -11 8 11 8 -11M1120 1185v-90m-8 11 8 -11 8 11"/>
+  <text x="202" y="1156" class="code gold">insertText</text>
+  <text x="470" y="1156" class="code">setMarkedText</text>
+  <text x="742" y="1156" class="p a">前文與候選</text>
+  <text x="1102" y="1156" text-anchor="end" class="p a">選詞與可選修正</text>
+  <rect class="component" x="40" y="1186" width="572" height="137" rx="15"/>
+  <text x="65" y="1224" class="label">編輯器程序　IMKTextInput</text>
+  <text x="65" y="1260" class="p">接收已送出的文字，或更新暫存的組字。</text>
+  <text x="65" y="1295" class="p">模型只用輸入法提供的文字，不讀回文件。</text>
+  <rect class="advice" x="663" y="1186" width="537" height="137" rx="15"/>
+  <text x="688" y="1224" class="label a">Apple Foundation Models　裝置端</text>
+  <text x="688" y="1260" class="code a">SystemLanguageModel.default</text>
+  <text x="688" y="1295" class="code a">LanguageModelSession.respond</text>
+</svg>

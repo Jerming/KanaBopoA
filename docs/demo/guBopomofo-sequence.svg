@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="1496" viewBox="0 0 1240 1496" fill="#f6f7ff" role="img" aria-labelledby="title desc" lang="zh-Hant">
+  <title id="title">小古注音 5.0.3｜單次組字與裝置端模型時序圖</title>
+  <desc id="desc">從按鍵進入 IMK 到預覽、等待 160 毫秒、建立前文與候選快照、一次結構化模型回覆、驗證和送出。模型僅選詞時限 1200 毫秒，含校對時限 1600 毫秒。新按鍵或焦點變化會取消過期工作。只有控制器會呼叫 insertText。</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1">
+      <stop stop-color="#191b38"/><stop offset="1" stop-color="#0d1426"/>
+    </linearGradient>
+    <style>
+      text {font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Microsoft JhengHei","Noto Sans CJK TC",sans-serif;font-size:21px}
+      .head {font-size:25px;font-weight:650}
+      .code {font-family:"SFMono-Regular",Menlo,Consolas,monospace;font-size:19px}
+      .sub {fill:#c9d3ed}
+      .b {fill:#c6b5ff}
+      .a {fill:#77edde}
+      .g {fill:#ffd19c}
+      .edge {fill:none;stroke-linejoin:round;stroke-linecap:round;stroke-width:3}
+      .native {fill:#252644;stroke:#7569b3;stroke-width:1.5}
+      .local {fill:#123142;stroke:#458f93;stroke-width:1.5}
+      .decision {fill:#362a36;stroke:#c09675;stroke-width:1.5}
+    </style>
+  </defs>
+  <rect width="1240" height="1496" rx="24" fill="url(#bg)"/>
+  <text x="40" y="61" style="font-size:34px;font-weight:700">02　一次組字的請求與回覆</text>
+  <text x="1200" y="57" text-anchor="end" class="sub">一般注音 · 選詞與校對同時啟用</text>
+  <g text-anchor="middle">
+    <rect class="native" x="36" y="102" width="229" height="84" rx="14"/>
+    <text x="150" y="136" class="head b">編輯器</text>
+    <text x="150" y="167" class="code">IMKTextInput</text>
+    <rect class="native" x="308" y="102" width="257" height="84" rx="14"/>
+    <text x="436" y="136" class="head b">組字控制器</text>
+    <text x="436" y="167" class="code">IMKInputController</text>
+    <rect class="local" x="610" y="102" width="280" height="84" rx="14"/>
+    <text x="750" y="136" class="head a">組字建議</text>
+    <text x="750" y="167" class="code">CompositionAdvice</text>
+    <rect class="local" x="936" y="102" width="268" height="84" rx="14"/>
+    <text x="1070" y="136" class="head a">裝置端模型</text>
+    <text x="1070" y="167" class="code">Foundation Models</text>
+  </g>
+  <path stroke="#67658b" stroke-width="2" stroke-dasharray="6 7" d="M150 187v1250M436 187v1250M750 187v950M1070 187v707"/>
+  <g text-anchor="middle">
+    <text x="293" y="225" class="code b">keyDown · handle</text>
+    <path class="edge" stroke="#c6b5ff" d="M151 242h278m-11 -8 11 8 -11 8"/>
+    <text x="293" y="289" class="code b">setMarkedText</text>
+    <path class="edge" stroke="#c6b5ff" d="M435 306H157m11 -8 -11 8 11 8"/>
+  </g>
+  <rect class="native" x="487" y="214" width="716" height="99" rx="11"/>
+  <text x="512" y="252" class="code b">handleAdviceKey → invalidate() → KeyHandler</text>
+  <text x="512" y="288">取消前一版工作，詞庫先組字。已有提示框就略過模型。</text>
+  <text x="594" y="359" text-anchor="middle" class="code a">scheduleAdvice</text>
+  <path class="edge" stroke="#77edde" d="M436 376h307m-11 -8 11 8 -11 8"/>
+  <rect class="local" x="795" y="337" width="408" height="86" rx="11"/>
+  <text class="head a" x="818" y="372">等待 160 ms</text>
+  <text x="818" y="404">安全輸入或組字中段不排程</text>
+  <text x="169" y="428" class="code a">adviceTarget</text>
+  <text x="468" y="428" class="code a">markedRange()</text>
+  <path class="edge" stroke="#77edde" d="M749 445H157m11 -8 -11 8 11 8"/>
+  <rect class="local" x="36" y="472" width="1167" height="124" rx="12"/>
+  <text x="59" y="509" class="a">建立快照　</text>
+  <text x="187" y="509" class="code a">CompositionAnchor(revision, owner, range)</text>
+  <text x="59" y="544">核對組字全文與標記長度。前文只取同一控制器近期送出的中文，最多 64 字，滿 30 秒即失效。</text>
+  <text x="59" y="578">目前組字固定為 A。手選或個人詞不重排。只有一個候選且無需校對時，到此為止。</text>
+
+  <!-- The 160 ms delay precedes generation. Deadlines race one task, not two calls. -->
+  <rect class="local" x="36" y="627" width="663" height="187" rx="12"/>
+  <text x="59" y="666" class="head a">LocalAdvisor.Request</text>
+  <text x="59" y="703" class="code">context + candidates → prompt</text>
+  <text x="59" y="739">啟用錯字提示且組字至少四字，才要求校對欄位。</text>
+  <text x="59" y="777" class="sub">僅選詞限 1,200 ms，含校對限 1,600 ms。</text>
+  <g text-anchor="middle">
+    <text x="910" y="649" class="code a">session.respond</text>
+    <text x="910" y="680" class="code">prompt + schema</text>
+    <path class="edge" stroke="#77edde" d="M751 698h312m-11 -8 11 8 -11 8"/>
+    <text x="910" y="749" class="code a">choice</text>
+    <text x="910" y="780" class="code">[original, replacement]</text>
+    <path class="edge" stroke="#77edde" d="M1069 798H757m11 -8 -11 8 11 8"/>
+  </g>
+  <rect class="decision" x="36" y="843" width="1167" height="83" rx="12"/>
+  <text x="59" y="876" class="g">取消與逾時　按鍵、選字、焦點或設定改變時，AdviceSession.invalidate() 遞增 generation 並取消工作。</text>
+  <text x="59" y="908">逾時、代號無效或修正反過來推翻選詞時，捨棄回覆。保留目前組字，不重試。</text>
+  <text x="593" y="968" text-anchor="middle" class="code a">Decision</text>
+  <path class="edge" stroke="#77edde" d="M749 985H443m11 -8 -11 8 11 8"/>
+  <rect class="local" x="789" y="947" width="414" height="115" rx="12"/>
+  <text x="811" y="980" class="code a">checkedSuggestion</text>
+  <text x="811" y="1014">只在所選候選中定位唯一錯詞，</text>
+  <text x="811" y="1045">只允許換一字或對調相鄰兩字。</text>
+  <rect class="native" x="36" y="1014" width="717" height="119" rx="12"/>
+  <text x="59" y="1049" class="code b">adviceTarget → applyCompositionOption → present</text>
+  <text x="59" y="1083">重驗用戶端、組字版本、文字及範圍。換詞後重新綁定修正位置。</text>
+  <text x="59" y="1116">選詞可還原，校對只先標示。</text>
+  <text x="293" y="1178" text-anchor="middle" class="code b">setMarkedText</text>
+  <path class="edge" stroke="#c6b5ff" d="M435 1195H157m11 -8 -11 8 11 8"/>
+  <g text-anchor="middle">
+    <text x="293" y="1260" class="code b">Esc / Tab / Return</text>
+    <path class="edge" stroke="#c6b5ff" d="M151 1277h278m-11 -8 11 8 -11 8"/>
+    <text x="293" y="1373" class="code g">insertText</text>
+    <path class="edge" stroke="#ffd19c" d="M435 1390H157m11 -8 -11 8 11 8"/>
+  </g>
+  <rect class="decision" x="488" y="1236" width="715" height="188" rx="12"/>
+  <text x="511" y="1275">Esc　略過修正。若還有 AI 選詞，再按一次還原，不送字。</text>
+  <text x="511" y="1314">Tab　有 AI 建議時再驗證位置，採用修正並送出。</text>
+  <text x="511" y="1353">Return　送出目前組字，保留未採用的原字。</text>
+  <text x="511" y="1395" class="code g">commit(text:client:) → target.insertText</text>
+  <text x="620" y="1466" text-anchor="middle" class="sub">時間由上往下。圖中的毫秒數表示排程等待時間與推論期限。</text>
+</svg>

@@ -15,6 +15,7 @@ func testTypingPreferences() {
     precondition(!prefs.big5InputEnabled && !prefs.escToCleanInputBuffer && !prefs.useHorizontalCandidateList)
     precondition(!prefs.halfWidthPunctuationEnabled && !prefs.chineseConversionEnabled && !prefs.associatedPhrasesEnabled)
     precondition(!prefs.useCustomUserPhraseLocation && !prefs.addPhraseHookEnabled)
+    precondition(prefs.onDeviceAdvice)
     precondition(prefs.addPhraseHookPath.isEmpty && prefs.highlightTypos)
     precondition(prefs.effectiveUserPhraseLocation.hasSuffix("/KanaBopoA/Engine"))
     precondition(defaults.persistentDomain(forName: domain)?.isEmpty ?? true)
@@ -51,6 +52,7 @@ func testTypingPreferences() {
     prefs.escToCleanInputBuffer = true
     prefs.beepUponInputError = false
     prefs.big5InputEnabled = true
+    prefs.onDeviceAdvice = false
     prefs.highlightTypos = false
     prefs.repeatedPunctuationToSelectCandidateEnabled = true
     prefs.showBopomofoFontAnnotationSupportItemInInputMenu = true
@@ -82,6 +84,7 @@ func testTypingPreferences() {
         "ChooseCandidateUsingSpaceKey": false, "SelectPhraseAfterCursorAsCandidate": true,
         "MoveCursorAfterSelectingCandidate": true, "UseHorizontalCandidateList": true,
         "ShiftEnterEnabled": false, "EscToCleanInputBuffer": true, "BeepUponInputError": false,
+        "OnDeviceAdvice": false,
         "HighlightTypos": false, "Big5InputEnabled": true, "RepeatedPunctuationToSelectCandidateEnabled": true,
         "ShowBopomofoFontAnnotationSupportItemInInputMenu": true,
         "HalfWidthPunctuationEnable": true, "AssociatedPhrasesEnabled": true, "ChineseConversionEnabled": true,

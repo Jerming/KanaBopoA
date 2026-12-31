@@ -21,9 +21,9 @@
 		<string>zh-Hant</string>
 	</array>
 	<key>CFBundleShortVersionString</key>
-	<string>4.1.9</string>
+	<string>5.0.3</string>
 	<key>CFBundleVersion</key>
-	<string>35</string>
+	<string>44</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>NSHighResolutionCapable</key>

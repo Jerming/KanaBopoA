@@ -53,6 +53,11 @@ with tempfile.TemporaryDirectory() as temp:
     git("rm", "Engine/TypoHighlight.swift")
     git("commit", "-m", "Missing feature", fails="missing regular file")
     git("restore", "--staged", "--worktree", "Engine/TypoHighlight.swift")
+    for name in ("Sources/LayoutRecovery.swift", "Engine/NativeClient.swift", "Engine/MixedToken.swift", "Engine/Japanese.tsv"):
+        (project / name).write_text("// retired")
+        git("add", name)
+        git("commit", "-m", "Retired layout conversion", fails="refusing retired layout conversion")
+        git("rm", "--force", name)
     # Model a commit that was made on another clone, outside our hooks.
     git("switch", "-c", "raw")
     (project / "Source").mkdir()
