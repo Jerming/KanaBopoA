@@ -4,10 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
   <title>小古注音 guBopomofo｜Mac 開源注音輸入法，支援繁簡輸出</title>
   <meta name="description" content="小古注音以小麥注音為基礎。在 Mac 用 Fn + 1～4 直切英文、日文、繁體和簡體，游標旁看得到目前模式。用ㄅㄆㄇ選「國」就能打出「国」。支援 Apple Silicon、macOS 27 以上。">
   <link rel="canonical" href="https://jerming.github.io/guBopomofo/">
+  <meta property="og:title" content="小古注音 guBopomofo｜我和 AI 一起寫了這套輸入法">
+  <meta property="og:description" content="用注音選「國」，送出「国」。四組 Fn 快捷鍵，直切英、日、繁、簡。">
+  <meta property="og:image" content="https://jerming.github.io/guBopomofo/demo/typing.png">
+  <meta property="og:image:alt" content="小古注音送出簡體字，游標旁顯示藍色的简">
+  <meta property="og:url" content="https://jerming.github.io/guBopomofo/">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
   <style>
     :root {
       color-scheme: light dark;
@@ -22,7 +29,7 @@
     }
     * { box-sizing: border-box }
     body {
-      margin: 0 auto; max-width: 54rem; padding: 0 clamp(20px,5vw,48px);
+      margin: 0 auto; max-width: 63rem; padding: 0 clamp(20px,5vw,48px);
       font: 1rem/1.8 -apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC",sans-serif;
       background: var(--page); color: var(--text); text-wrap: pretty;
     }
@@ -46,7 +53,7 @@
     p { color: var(--muted) }
     p + p { margin-top: .65rem }
     strong { color: var(--text); font-weight: 650 }
-    .intro { padding-block: clamp(2rem,6vw,3.4rem) }
+    .intro { padding-block: clamp(1.5rem,4vw,2.25rem) }
     .intro p { margin-top: .9rem; font-size: 1.06rem }
     section + section { border-top: 1px solid var(--rule); margin-top: 1.7rem; padding-top: 1.7rem }
     .contact { margin-block: 2.3rem; padding: 1.3rem 1.5rem; border-radius: 18px; background: var(--wash) }
@@ -61,15 +68,28 @@
       nav { gap: .9rem }
       .contact { padding: 1rem }
     }
-    .intro { display: grid; grid-template-columns: 1fr auto; gap: 1.5rem; align-items: center }
-    .badge {
-      display: flex; align-items: center; justify-content: space-between; padding: 7px;
-      width: 144px; height: 64px; border-radius: 20px; background: linear-gradient(#303650,#191e32);
-      box-shadow: 0 10px 20px -8px #120e394d; font-size: 1.8rem; font-weight: 650;
+    .intro { text-align: center }
+    h1 span { white-space: nowrap }
+    .intro .byline { color: var(--purple); font-size: 1rem; margin: 0 0 .5rem; font-weight: 650 }
+    .intro .actions { display: flex; flex-wrap: wrap; gap: .75rem 1.4rem; align-items: center; justify-content: center; margin: 1.2rem 0 0 }
+    .intro .action { margin: 0 }
+    .intro small { font-size: .86rem; color: var(--muted); display: block; margin: .6rem 0 0 }
+    .intro .actions a { font-weight: 650 }
+    .demo { display: none }
+    #interface, #ai { margin-bottom: 1.7rem }
+    #interface h2, #ai h2 { font-size: 1.55rem; letter-spacing: -.02em }
+    #ai { padding: clamp(1.2rem,4vw,2rem); background: var(--wash); border: none; border-radius: 1.2rem }
+    #ai p { color: var(--text); line-height: 1.8 }
+    #ai strong { color: var(--purple) }
+    @media (max-width: 500px) {
+      .intro p { font-size: 1rem; line-height: 1.65 }
+      .intro .actions { gap: .55rem 1.15rem }
+      header { gap: .4rem; padding-block: .95rem }
+      nav { gap: .7rem; font-size: .82rem }
+      .brand { font-size: 1rem; gap: .4rem }
+      .brand span { width: 2.75rem; font-size: .9rem }
+      h1 span { display: block }
     }
-    .badge span { display: grid; place-items: center; width: 54px; height: 50px; color: #f8f7ff; line-height: 1 }
-    .badge span:first-child { border-radius: 14px; background: linear-gradient(#cec7ff,#a899ff); color: #24223b }
-    .badge i { width: 12px; height: 18px; background: radial-gradient(circle,#8b8fa5 1.4px,transparent 1.6px) 0 0 / 6px 6px }
     dl { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin: 1rem 0 }
     .key { display: flex; gap: 1rem; align-items: center; padding: 1rem; border-radius: 14px; background: var(--paper); border: 1px solid var(--rule) }
     dt { white-space: nowrap; font-size: .9rem; color: var(--muted) }
@@ -79,31 +99,63 @@
     @media (max-width: 660px) {
       dl { grid-template-columns: 1fr; gap: .5rem }
       .key { padding: .75rem 1rem }
-      .intro { grid-template-columns: 1fr; gap: 1rem }
-      .badge { grid-row: 1 }
     }
   </style>
+  <!-- The signed app includes only the two HTML help pages. The website adds the demo gallery. -->
+  <link rel="stylesheet" href="demo/gallery.css" media="screen">
 </head>
 <body>
   <header>
     <a class="brand" href="index.html"><span aria-hidden="true">あㄅA</span>小古注音</a>
     <nav aria-label="網站導覽">
       <a href="index.html" aria-current="page">使用說明</a>
+      <a href="#interface">設定</a>
       <a href="privacy.html">隱私政策</a>
       <a href="https://github.com/Jerming/guBopomofo">GitHub</a>
     </nav>
   </header>
   <main>
     <div class="intro">
-      <div>
-        <h1>用注音選「國」，直接輸出「国」</h1>
-        <p>小古注音 guBopomofo 是 Mac 上的開源注音輸入法。打日文時按 <strong>Fn + 4</strong> 就能直接切到注音打簡體，按 <strong>Fn + 3</strong> 切回繁體。文字游標旁會顯示「繁」或「简」。</p>
-        <a class="action" href="https://github.com/Jerming/guBopomofo/releases/download/v4.0.2/guBopomofo-4.0.2-Notarized.dmg">下載 v4.0.2 · Apple Silicon · macOS 27 以上</a>
+      <p class="byline"><a href="#ai">我和 AI 一起寫了這套輸入法</a></p>
+      <h1><span>用注音選「國」，</span><span>直接輸出「国」</span></h1>
+      <p>小古注音 guBopomofo 是 Mac 上的開源注音輸入法。<br>按 <strong>Fn + 4</strong> 直接打簡體，<strong>Fn + 3</strong> 切回繁體。看游標就知道會打出哪種字。</p>
+      <div class="actions">
+        <a class="action" href="https://github.com/Jerming/guBopomofo/releases/download/v4.0.2/guBopomofo-4.0.2-Notarized.dmg">下載 v4.0.2</a>
+        <a href="https://jerming.github.io/guBopomofo/demo/guBopomofo.mp4">▶ 看 30 秒影片</a>
       </div>
-      <div class="badge" role="img" aria-label="浮窗示例，左側為小古注音，右側為繁體">
-        <span>ㄅ</span><i></i><span>繁</span>
-      </div>
+      <small>Apple Silicon · macOS 27 以上 · MIT 開源</small>
+      <figure class="demo typing">
+        <a class="movie" href="https://jerming.github.io/guBopomofo/demo/guBopomofo.mp4" aria-label="從日文切到簡體注音，選國送出国，再切回繁體，最後輸入英文。點開高畫質影片">
+          <img class="motion" src="demo/typing.gif" width="1120" height="630" loading="lazy" alt="從日文切到簡體注音，選國送出国，再切回繁體，最後輸入英文">
+          <img class="still" src="demo/typing.png" width="1120" height="630" loading="lazy" alt="從日文切到簡體注音，選國送出国，再切回繁體，最後輸入英文">
+        </a>
+        <figcaption>
+          <span>12 秒 · Fn 快捷鍵示範</span>
+          <label><input type="checkbox"><span class="off">靜態圖</span><span class="on">播放動畫</span></label>
+        </figcaption>
+      </figure>
     </div>
+    <section id="interface">
+      <h2>一個設定視窗，六個分頁</h2>
+      <p>從輸入法選單或浮窗右鍵開啟「小古注音設定…」。在「浮窗與游標」分別開關兩種提示，在「進階」決定選字時或送出時轉成簡體。</p>
+      <figure class="demo ui">
+        <a class="movie" href="https://jerming.github.io/guBopomofo/demo/guBopomofo.mp4#t=11.2" aria-label="小古注音設定的六個分頁，包含使用者詞彙、快捷鍵和浮窗與游標。點開高畫質影片">
+          <img class="motion" src="demo/ui.gif" width="1280" height="720" loading="lazy" alt="小古注音設定的六個分頁，包含使用者詞彙、快捷鍵和浮窗與游標">
+          <img class="still" src="demo/ui.png" width="1280" height="720" loading="lazy" alt="小古注音設定的六個分頁，包含使用者詞彙、快捷鍵和浮窗與游標">
+        </a>
+        <figcaption>
+          <span>15 秒 · 新版設定導覽</span>
+          <label><input type="checkbox"><span class="off">靜態圖</span><span class="on">播放動畫</span></label>
+        </figcaption>
+      </figure>
+    </section>
+    <section id="ai">
+      <h2>我用 AI，把打字的小麻煩寫成了程式</h2>
+      <p>我常在日文、英文和中文之間來回切換。打完一整句才發現繁簡用錯，實在太晚了。我想在第一個字打下去之前，就在游標旁看見「繁」或「简」。</p>
+      <p>我把這個想法告訴 <strong>OpenAI Codex</strong>，一起寫了浮窗、重做設定介面，還讓測試程式逐鍵打出 ㄍㄨㄛˊ，確認選字看到「國」，送出後編輯器真的收到「国」。這兩段動畫也用到了小古自己的繪圖程式和設定畫面。</p>
+      <p>感謝<a href="https://github.com/openvanilla/McBopomofo">小麥注音團隊與社群</a>開源引擎和詞庫。小古新增的程式碼也採 MIT 授權。你有想改的地方嗎？試著用自己的話告訴 AI，從<a href="https://github.com/Jerming/guBopomofo">這份程式碼</a>開始。</p>
+      <p><strong>AI 參與開發，注音組字和選字都在你的 Mac 上完成。</strong>打字內容不會傳給 AI。<a href="privacy.html">了解隱私保護</a></p>
+    </section>
     <section id="install">
       <h2>安裝與更新</h2>
       <p>4.0.2（25）需要 Apple Silicon（arm64）和 macOS 27 以上版本。Intel Mac 或較舊的系統請保留 <a href="https://github.com/Jerming/guBopomofo/releases/tag/v1.3.1">1.3.1</a>，即使舊版提示有更新也請略過。</p>

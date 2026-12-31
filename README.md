@@ -1,16 +1,40 @@
 # 小古注音 guBopomofo｜Mac 開源注音輸入法
 
-正在打日文，想改用ㄅㄆㄇ打簡體字？按 **Fn + 4** 就能直接切到小古注音。照常選繁體「國」，送出來就是簡體「国」。按 **Fn + 3** 切回繁體。文字游標旁的「繁」或「简」讓你在打字前就知道會輸出哪一種字。
+**我和 AI 一起寫了這套輸入法。** 我想在打字之前，就知道下一個字會是「國」還是「国」。
 
-小古注音以[小麥注音（McBopomofo）](https://github.com/openvanilla/McBopomofo) 3.1.1 為基礎，整合英文、日文和注音的快捷鍵與浮窗。需要 Apple Silicon Mac 和 macOS 27 以上版本。
+[下載 Mac 版](https://github.com/Jerming/guBopomofo/releases/latest) · [看 30 秒影片](https://jerming.github.io/guBopomofo/demo/guBopomofo.mp4) · [使用說明](https://jerming.github.io/guBopomofo/) · [問題回報](https://github.com/Jerming/guBopomofo/issues)
 
-<p align="center">
-  <img src="Artwork/badge.png" width="104" alt="小古注音浮窗，左側顯示輸入來源，右側顯示注音的繁簡狀態">
-</p>
+<a href="https://jerming.github.io/guBopomofo/demo/guBopomofo.mp4">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/demo/typing.png">
+    <img src="docs/demo/typing.gif" width="100%" alt="小古注音操作示範。日文輸入くに，按 Fn＋4 用注音選國、送出国，Fn＋3 打出國，Fn＋1 輸入 country。游標提示和右上浮窗同步變化。">
+  </picture>
+</a>
 
-**guBopomofo** is an open-source Zhuyin (Bopomofo) input method editor (IME) for macOS, built on McBopomofo. Use Fn + 1–4 to switch directly between English, Japanese, Traditional Chinese and Simplified Chinese. Press Fn + 4 to see Traditional Chinese candidates (國) and type Simplified Chinese (国). A badge beside the text cursor shows your current input mode. Requires Apple Silicon and macOS 27 or later.
+打日文時按 **Fn + 4**，游標旁會出現藍色「简」。輸入 ㄍㄨㄛˊ，選字時仍然看到「國」，按 Return 就送出「国」。按 **Fn + 3** 切回繁體。英文用 **Fn + 1**，日文用 **Fn + 2**。
 
-[下載最新版](https://github.com/Jerming/guBopomofo/releases/latest) · [使用說明](https://jerming.github.io/guBopomofo/) · [隱私政策](https://jerming.github.io/guBopomofo/privacy.html) · [問題與建議](https://github.com/Jerming/guBopomofo/issues)
+**guBopomofo** is an open-source Zhuyin (Bopomofo) IME for Apple Silicon Macs running macOS 27 or later. Built on [McBopomofo](https://github.com/openvanilla/McBopomofo), it shows the active mode beside the cursor. Pick a Traditional candidate (國) and commit its Simplified form (国). We used Codex to build and test the app. Typing happens locally on your Mac.
+
+## 一個設定視窗，六個分頁
+
+從輸入法選單或浮窗右鍵開啟「小古注音設定…」。到「浮窗與游標」分別開關兩種提示，到「進階」決定要在選字時還是送出時轉成簡體。
+
+<a href="https://jerming.github.io/guBopomofo/demo/guBopomofo.mp4#t=11.2">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/demo/ui.png">
+    <img src="docs/demo/ui.gif" width="100%" alt="新版設定介面導覽。依序開啟一般、注音與選字、使用者詞彙、快捷鍵、浮窗與游標、進階。">
+  </picture>
+</a>
+
+## AI 怎麼幫我改輸入法？
+
+我希望按一組鍵，就能從日文直接跳到簡體注音。後來又想讓右上角的浮窗可以關掉，只留下跟著游標走的「繁」或「简」。我用日常打字的方式描述需求，交給 **OpenAI Codex** 寫 Swift、重做設定介面，再一起看實際畫面、找出問題、修改程式。
+
+有意思的是，連「看繁打簡」都能測。我們讓測試程式依序按下 `e j i 6 Return`，核對組字過程，再檢查編輯器最後收到的字。連續切換三次，應該得到 **國 → 国 → 國**。上面的[示範動畫](Artwork/Demo)也直接用了小古的浮窗和游標繪圖程式。
+
+感謝[小麥注音](https://github.com/openvanilla/McBopomofo)團隊多年來開發引擎、維護詞庫。小古以小麥注音 3.1.1 為基礎，新增的程式碼同樣採用 [MIT 授權](LICENSE)。希望你也試試看，把每天打字遇到的一個小麻煩告訴 AI，從這份程式碼開始改。
+
+**AI 參與開發。注音組字和選字在你的 Mac 上完成，打字內容不會送給 AI。** [了解資料如何處理](https://jerming.github.io/guBopomofo/privacy.html)
 
 ## 安裝與更新
 
