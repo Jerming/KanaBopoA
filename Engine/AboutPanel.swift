@@ -26,7 +26,7 @@ import SwiftUI
 private struct AboutContent: View {
     @State private var showingLicenses = false
     private let upstream = URL(string: "https://github.com/openvanilla/McBopomofo")!
-    private let project = URL(string: "https://github.com/Jerming/KanaBopoA")!
+    private let project = URL(string: "https://github.com/Jerming/guBopomofo")!
     private let sponsor = URL(string: "https://jp.candyhouse.co")!
 
     private var version: String {

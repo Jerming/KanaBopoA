@@ -1,26 +1,35 @@
-# 小古注音
+# 小古注音 guBopomofo｜Mac 開源注音輸入法
 
-小古注音採用小麥注音 3.1.1 核心。用 Fn 快捷鍵或浮窗切換英文、日文與注音，在文字游標旁就能看出目前是繁體還是簡體。選字時可以看繁體「國」，送出時直接輸出簡體「国」。
+正在打日文，想改用ㄅㄆㄇ打簡體字？按 **Fn + 4** 就能直接切到小古注音。照常選繁體「國」，送出來就是簡體「国」。按 **Fn + 3** 切回繁體。文字游標旁的「繁」或「简」讓你在打字前就知道會輸出哪一種字。
+
+小古注音以[小麥注音（McBopomofo）](https://github.com/openvanilla/McBopomofo) 3.1.1 為基礎，整合英文、日文和注音的快捷鍵與浮窗。需要 Apple Silicon Mac 和 macOS 27 以上版本。
 
 <p align="center">
   <img src="Artwork/badge.png" width="104" alt="小古注音浮窗，左側顯示輸入來源，右側顯示注音的繁簡狀態">
 </p>
 
-**小古注音** shows the current input source beside the text cursor or in a floating badge on Apple Silicon Macs running macOS 27 or later. Switch with a click or an Fn shortcut. The bundled input method uses the McBopomofo 3.1.1 engine for Traditional and Simplified Chinese output.
+**guBopomofo** is an open-source Zhuyin (Bopomofo) input method editor (IME) for macOS, built on McBopomofo. Use Fn + 1–4 to switch directly between English, Japanese, Traditional Chinese and Simplified Chinese. Press Fn + 4 to see Traditional Chinese candidates (國) and type Simplified Chinese (国). A badge beside the text cursor shows your current input mode. Requires Apple Silicon and macOS 27 or later.
 
-[使用說明](https://jerming.github.io/KanaBopoA/) · [隱私政策](https://jerming.github.io/KanaBopoA/privacy.html) · [問題與建議](https://github.com/Jerming/KanaBopoA/issues)
+[下載最新版](https://github.com/Jerming/guBopomofo/releases/latest) · [使用說明](https://jerming.github.io/guBopomofo/) · [隱私政策](https://jerming.github.io/guBopomofo/privacy.html) · [問題與建議](https://github.com/Jerming/guBopomofo/issues)
 
 ## 安裝與更新
 
-1. 在執行 macOS 27 以上版本的 Apple Silicon（arm64）Mac 上，下載 [小古注音 4.0.1（24）](https://github.com/Jerming/KanaBopoA/releases/download/v4.0.1/KanaBopoA-4.0.1-Notarized.dmg)。
-2. 打開 DMG，把圖示為「あㄅA」的 App 拖到「應用程式」資料夾。從「應用程式」打開小古注音。
+1. 在執行 macOS 27 以上版本的 Apple Silicon（arm64）Mac 上，下載 [小古注音 4.0.2（25）](https://github.com/Jerming/guBopomofo/releases/download/v4.0.2/guBopomofo-4.0.2-Notarized.dmg)。
+2. **首次安裝**時，打開 DMG，把圖示為「あㄅA」的 App 拖到「應用程式」資料夾。從「應用程式」打開小古注音。已安裝舊版請依下方升級步驟操作。
 3. 首次開啟時，小古會自動安裝注音並向 macOS 申請啟用。**系統詢問是否允許使用「小古注音」時，請同意。**
 
-Intel Mac 或 macOS 26 及更早版本請保留 [1.3.1](https://github.com/Jerming/KanaBopoA/releases/tag/v1.3.1)。舊版檢查更新時仍可能列出不相容的新版。
+Intel Mac 或 macOS 26 及更早版本請保留 [1.3.1](https://github.com/Jerming/guBopomofo/releases/tag/v1.3.1)。舊版檢查更新時仍可能列出不相容的新版。
 
-**從舊版升級**請直接用「檢查更新…」，沿用原本的安裝位置，避免留下兩份 App。新版保留「あㄅA」圖示和原有快捷鍵。
+**從 4.0.1 或更早版本升級**時，請手動下載一次。GitHub 專案已從 `KanaBopoA` 改名為 `guBopomofo`，舊版更新程式只接受原來的下載網址。從 4.0.2 起，App 會到新網址檢查更新。
 
-**為什麼檔名還是「あㄅA 輸入切換」？** 為了讓舊版更新程式辨識，DMG 內沿用 `あㄅA 輸入切換.app`，Finder 也可能顯示這個檔名。App 介面和輸入法都叫「小古注音」。安裝公證版後，可在原位置將檔案改名為 `小古注音.app`。
+**怎麼避免裝成兩份？** 先結束舊版，在原來位置覆蓋同一份 App。DMG 裡的檔名仍是 `あㄅA 輸入切換.app`，介面和輸入法則叫「小古注音」。如果曾把舊版改名為 `小古注音.app`，請先在 Finder 的「取得資訊 → 名稱與副檔名」把舊版改回和 DMG 相同的檔名，再拖入新版，選「取代」並重新開啟。
+
+### 已經在用小麥注音或唯音，怎麼試用小古？
+
+先保留原本的輸入法。啟用小古後，在「文字編輯」按 **Fn + 4**，輸入「ㄍㄨㄛˊ」並選「國」，確認送出「国」。再按 **Fn + 3**，用相同的注音打出「國」。
+
+- **小麥注音（McBopomofo）** 使用者可從 macOS 輸入法選單切回原版。小古使用獨立的設定與個人詞庫，首次啟用不會自動匯入小麥的詞彙。
+- **唯音（vChewing）** 使用者可從 macOS 輸入法選單切回唯音。Fn + 3、Fn + 4 切換的是小古的繁簡輸出，唯音的輸出模式仍在唯音裡設定。
 
 ### 如何檢查更新？
 
@@ -32,7 +41,7 @@ Intel Mac 或 macOS 26 及更早版本請保留 [1.3.1](https://github.com/Jermi
 
 **你同意後才會下載。** 小古會從 GitHub 下載 DMG，核對檔案大小和 SHA-256，並驗證簽章與 Apple 公證。全部通過後，小古會自動取代原本的 App 並重新啟動。若公證版 DMG 還沒上傳，請稍後再檢查。
 
-下次預計檢查時間、發現的新版號與最近一次提醒日期只儲存在這台 Mac。檢查更新時不會傳送輸入文字、詞庫或輸入法設定。詳見[隱私政策](https://jerming.github.io/KanaBopoA/privacy.html)。
+下次預計檢查時間、發現的新版號與最近一次提醒日期只儲存在這台 Mac。檢查更新時不會傳送輸入文字、詞庫或輸入法設定。詳見[隱私政策](https://jerming.github.io/guBopomofo/privacy.html)。
 
 已安裝的內建注音會隨主程式更新。若舊引擎仍在執行，下次登入時會載入新版。原版小麥仍可依原來的方式更新。
 
@@ -137,7 +146,7 @@ open ".build/Build/Products/Release/あㄅA 輸入切換.app"
 
 內建注音在本機處理按鍵、組字和選字。游標提示只使用定位所需資訊，不截圖或讀取文字內容。主動查詢網路字典時，選取的詞會送到該網站。選用的新增詞彙腳本可存取新詞，請只使用可信任的腳本。詳見[隱私政策](docs/privacy.html)。
 
-歡迎先搜尋 [GitHub Issues](https://github.com/Jerming/KanaBopoA/issues)，或[回報問題、提出功能建議](https://github.com/Jerming/KanaBopoA/issues/new/choose)。**所有回報都會公開**，請用虛構範例描述操作，避免貼出個人資料、私人文字或其他敏感內容。
+歡迎先搜尋 [GitHub Issues](https://github.com/Jerming/guBopomofo/issues)，或[回報問題、提出功能建議](https://github.com/Jerming/guBopomofo/issues/new/choose)。**所有回報都會公開**，請用虛構範例描述操作，避免貼出個人資料、私人文字或其他敏感內容。
 
 ## 致謝與授權
 

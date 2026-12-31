@@ -21,6 +21,7 @@ final class Fixture: URLProtocol {
     override func stopLoading() {}
     override func startLoading() {
         precondition(request.httpMethod == "GET" && request.httpBody == nil && !request.httpShouldHandleCookies)
+        precondition(request.value(forHTTPHeaderField: "User-Agent") == "guBopomofo-Updater")
         for key in ["Cookie", "Authorization", "Referer"] {
             precondition(request.value(forHTTPHeaderField: key) == nil)
         }
@@ -50,11 +51,11 @@ func expectError(_ fragment: String, _ action: () async throws -> Void) async {
 
 typealias Object = [String: Any]
 let digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"  // "abc"
-let api = "https://api.github.com/repos/Jerming/KanaBopoA/releases?per_page=100&page="
+let api = "https://api.github.com/repos/Jerming/guBopomofo/releases?per_page=100&page="
 let cdn = URL(string: "https://release-assets.githubusercontent.com/github-production-release-asset/a?token=x")!
 func listing(_ version: String, draft: Bool = false, pre: Bool = false, assets: [Object]? = nil) -> Object {
-    let name = "KanaBopoA-\(version)-Notarized.dmg"
-    let url = "https://github.com/Jerming/KanaBopoA/releases/download/v\(version)/\(name)"
+    let name = "guBopomofo-\(version)-Notarized.dmg"
+    let url = "https://github.com/Jerming/guBopomofo/releases/download/v\(version)/\(name)"
     let asset: Object = [
         "name": name, "browser_download_url": url, "size": 3, "digest": "sha256:" + digest, "state": "uploaded",
     ]
@@ -93,47 +94,61 @@ Fixture.replies[api + "1"] = Fixture.Reply(body: Data(), status: 500)
 await expectError("500") { _ = try await latest() }
 Fixture.replies[api + "1"] = Fixture.Reply(body: Data("invalid".utf8))
 await expectError("版本資訊") { _ = try await latest() }
+Fixture.replies[api + "1"] = Fixture.Reply(body: Data("[]".utf8), status: 301)
+await expectError("官方") { _ = try await latest() }
 
 let skipped = [
-    listing("1.1", assets: []), listing("1.2.10"), listing("1.3-beta"), listing("2.0", draft: true),
-    listing("2.1", pre: true), listing("3.0").merging(["tag_name": "mini-v3.0"]) { _, new in new },
+    listing("1.4.9", assets: []), listing("4.0.1", assets: [["name": "KanaBopoA-4.0.1-Notarized.dmg"]]),
+    listing("4.0.2-beta"), listing("5.0", draft: true), listing("5.1", pre: true),
+    listing("6.0").merging(["tag_name": "mini-v6.0"]) { _, new in new },
 ]
 try page(skipped)
 let none = try await latest()
 precondition(none == nil)
-try page([listing("1.4.9"), listing("4.0.0"), listing("1.10.1")])
-let unifiedSettings = try await latest()
-precondition(unifiedSettings?.version.description == "4.0.0")
-precondition(unifiedSettings!.version > MiniVersion("1.4.9")!)
-try page(Array(repeating: listing("1.9"), count: 100))
-try page(skipped + [listing("1.10.1"), listing("1.10")], index: 2)
+try page(skipped + [listing("4.0.2")])
+let renamed = try await latest()
+precondition(renamed?.version.description == "4.0.2")
+let official = "https://github.com/Jerming/guBopomofo/releases/download/v4.0.2/guBopomofo-4.0.2-Notarized.dmg"
+precondition(renamed?.url.absoluteString == official)
+try page(Array(repeating: listing("4.9"), count: 100))
+try page(skipped + [listing("4.10.1"), listing("4.10")], index: 2)
 let secondPage = try await latest()
-precondition(secondPage?.version.description == "1.10.1")
+precondition(secondPage?.version.description == "4.10.1")
 
-try page([listing("1.3"), listing("1.4", assets: [])])
-await expectError("1.4") { _ = try await latest() }
-let entry = listing("1.3")
+try page([listing("4.0.2"), listing("4.0.3", assets: [])])
+await expectError("4.0.3") { _ = try await latest() }
+let entry = listing("4.0.2")
 let asset = (entry["assets"] as! [Object])[0]
 @MainActor
 func badAsset(_ patch: Object, _ diagnosis: String) async throws {
-    try page([listing("1.3", assets: [asset.merging(patch) { _, new in new }])])
+    try page([listing("4.0.2", assets: [asset.merging(patch) { _, new in new }])])
     await expectError(diagnosis) { _ = try await latest() }
 }
-try await badAsset(["name": "KanaBopoA-1.3.dmg"], "尚未就緒")
+try await badAsset(["name": "guBopomofo-4.0.2.dmg"], "尚未就緒")
+try await badAsset(["name": "KanaBopoA-4.0.2-Notarized.dmg"], "尚未就緒")
 try await badAsset(["state": "starter"], "尚未就緒")
-try await badAsset(["browser_download_url": "https://example.com/foo.dmg"], "官方")
-try await badAsset(["browser_download_url": (asset["browser_download_url"] as! String) + "?x"], "官方")
+let rejectedURLs = [
+    official.replacingOccurrences(of: "/Jerming/guBopomofo/", with: "/Jerming/KanaBopoA/"),
+    official.replacingOccurrences(of: "/Jerming/", with: "/Impostor/"),
+    official.replacingOccurrences(of: "github.com", with: "github.com.evil.test"),
+    official.replacingOccurrences(of: "https://", with: "http://"),
+    official.replacingOccurrences(of: "/v4.0.2/", with: "/v4.0.1/"),
+    official + "?x",
+]
+for bad in rejectedURLs {
+    try await badAsset(["browser_download_url": bad], "官方")
+}
 try await badAsset(["digest": "sha256:abc"], "資訊")
 try await badAsset(["digest": "sha256:" + String(repeating: "g", count: 64)], "資訊")
 try await badAsset(["digest": NSNull()], "資訊")
 try await badAsset(["size": 0], "資訊")
 try await badAsset(["size": 64 * 1024 * 1024 + 1], "超過")
-try page([listing("1.3", assets: [asset, asset])])
+try page([listing("4.0.2", assets: [asset, asset])])
 await expectError("資訊") { _ = try await latest() }
 
 try page([entry])
 let update = try await latest()!
-precondition(update.version == MiniVersion("1.3") && update.size == 3 && update.digest == digest)
+precondition(update.version == MiniVersion("4.0.2") && update.size == 3 && update.digest == digest)
 let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
 defer { try? FileManager.default.removeItem(at: folder) }
@@ -141,6 +156,10 @@ let target = folder.appendingPathComponent("update.dmg")
 let contents = Data("abc".utf8)
 func fetch() async throws { try await MiniFeed.download(update, to: target, using: session) }
 let key = update.url.absoluteString
+for bad in rejectedURLs {
+    let forged = MiniRelease(version: update.version, url: URL(string: bad)!, digest: digest, size: 3)
+    await expectError("官方") { try await MiniFeed.download(forged, to: target, using: session) }
+}
 Fixture.replies[key] = Fixture.Reply(body: contents, status: 302)
 await expectError("官方") { try await fetch() }
 Fixture.replies[key] = Fixture.Reply(body: contents, finalURL: URL(string: "https://evil.test/"))

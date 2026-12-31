@@ -30,8 +30,9 @@ struct MiniRelease: Sendable {
 }
 
 enum MiniFeed {
-    private static let repository = "Jerming/KanaBopoA"
-    private static let minimum = MiniVersion("1.3")!
+    private static let repository = "Jerming/guBopomofo"
+    // Earlier releases used the old repository and DMG name.
+    private static let minimum = MiniVersion("4.0.2")!
     private static let maxImageSize = 64 * 1024 * 1024
     private static let pageSize = 100
 
@@ -72,7 +73,7 @@ enum MiniFeed {
     }
 
     private static func imageName(_ version: MiniVersion) -> String {
-        "KanaBopoA-\(version)-Notarized.dmg"
+        "guBopomofo-\(version)-Notarized.dmg"
     }
 
     private static func imageURL(_ version: MiniVersion) -> String {
@@ -163,7 +164,7 @@ enum MiniFeed {
     private static func request(_ url: URL, image: Bool) -> URLRequest {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.httpShouldHandleCookies = false
-        request.setValue("KanaBopoA-Updater", forHTTPHeaderField: "User-Agent")
+        request.setValue("guBopomofo-Updater", forHTTPHeaderField: "User-Agent")
         request.setValue("en", forHTTPHeaderField: "Accept-Language")
         request.setValue(image ? "application/octet-stream" : "application/vnd.github+json", forHTTPHeaderField: "Accept")
         return request

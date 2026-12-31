@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-  <title>小古注音 · 使用說明與支援</title>
-  <meta name="description" content="安裝與更新「小古注音」，在文字游標旁或右上角查看輸入法，使用內建注音與 Fn 快捷鍵切換繁簡。">
+  <title>小古注音 guBopomofo｜Mac 開源注音輸入法，支援繁簡輸出</title>
+  <meta name="description" content="小古注音以小麥注音為基礎。在 Mac 用 Fn + 1～4 直切英文、日文、繁體和簡體，游標旁看得到目前模式。用ㄅㄆㄇ選「國」就能打出「国」。支援 Apple Silicon、macOS 27 以上。">
+  <link rel="canonical" href="https://jerming.github.io/guBopomofo/">
   <style>
     :root {
       color-scheme: light dark;
@@ -89,26 +90,33 @@
     <nav aria-label="網站導覽">
       <a href="index.html" aria-current="page">使用說明</a>
       <a href="privacy.html">隱私政策</a>
+      <a href="https://github.com/Jerming/guBopomofo">GitHub</a>
     </nav>
   </header>
   <main>
     <div class="intro">
       <div>
         <h1>用注音選「國」，直接輸出「国」</h1>
-        <p>小古注音採用小麥注音 3.1.1 核心。用 Fn 快捷鍵或右上角浮窗切換英文、日文與注音，在文字游標旁就能看到目前的繁簡狀態。</p>
-        <a class="action" href="https://github.com/Jerming/KanaBopoA/releases/download/v4.0.1/KanaBopoA-4.0.1-Notarized.dmg">下載 v4.0.1 · Apple Silicon · macOS 27 以上</a>
+        <p>小古注音 guBopomofo 是 Mac 上的開源注音輸入法。打日文時按 <strong>Fn + 4</strong> 就能直接切到注音打簡體，按 <strong>Fn + 3</strong> 切回繁體。文字游標旁會顯示「繁」或「简」。</p>
+        <a class="action" href="https://github.com/Jerming/guBopomofo/releases/download/v4.0.2/guBopomofo-4.0.2-Notarized.dmg">下載 v4.0.2 · Apple Silicon · macOS 27 以上</a>
       </div>
       <div class="badge" role="img" aria-label="浮窗示例，左側為小古注音，右側為繁體">
         <span>ㄅ</span><i></i><span>繁</span>
       </div>
     </div>
-    <section>
+    <section id="install">
       <h2>安裝與更新</h2>
-      <p>4.0.1（24）需要 Apple Silicon（arm64）和 macOS 27 以上版本。Intel Mac 或較舊的系統請保留 <a href="https://github.com/Jerming/KanaBopoA/releases/tag/v1.3.1">1.3.1</a>，即使舊版提示有更新也請略過。</p>
-      <p>打開 <code>KanaBopoA-4.0.1-Notarized.dmg</code>，把圖示為「あㄅA」的 App 拖到「應用程式」資料夾。從「應用程式」打開小古注音。</p>
-      <p>App 介面和輸入法都叫「小古注音」。為了讓舊版更新程式辨識，DMG 內沿用 <code>あㄅA 輸入切換.app</code>，Finder 也可能顯示這個檔名。安裝公證版後，可在原位置將檔案改名為 <code>小古注音.app</code>。</p>
-      <p><strong>從舊版升級</strong>請直接選「檢查更新…」，沿用原本的位置，避免安裝兩份。圖示和快捷鍵維持原樣。</p>
+      <p>4.0.2（25）需要 Apple Silicon（arm64）和 macOS 27 以上版本。Intel Mac 或較舊的系統請保留 <a href="https://github.com/Jerming/guBopomofo/releases/tag/v1.3.1">1.3.1</a>，即使舊版提示有更新也請略過。</p>
+      <p><strong>首次安裝</strong>時，打開 <code>guBopomofo-4.0.2-Notarized.dmg</code>，把圖示為「あㄅA」的 App 拖到「應用程式」資料夾。從「應用程式」打開小古注音，依 macOS 提示確認啟用。</p>
+      <p><strong>從 4.0.1 或更早版本升級時，請手動下載一次。</strong>GitHub 專案已從 <code>KanaBopoA</code> 改名為 <code>guBopomofo</code>，舊版更新程式只接受原來的下載網址。從 4.0.2 起，App 會到新網址檢查更新。</p>
+      <p>先結束舊版，<strong>在原來位置覆蓋同一份 App</strong>。DMG 裡的檔名仍是 <code>あㄅA 輸入切換.app</code>，介面和輸入法則叫「小古注音」。如果曾把舊版改名為 <code>小古注音.app</code>，請先在 Finder 的「取得資訊 → 名稱與副檔名」把舊版改回和 DMG 相同的檔名，再拖入新版，選「取代」並重新開啟。</p>
       <p>內建注音安裝後會隨主程式更新。正在使用的舊引擎可繼續輸入，下次登入會載入新版。原版小麥仍可依原來的方式更新。</p>
+    </section>
+    <section id="try">
+      <h2>已經用小麥注音或唯音，怎麼試用小古？</h2>
+      <p>先保留原本的輸入法。啟用小古後，打開「文字編輯」，按 <kbd>Fn</kbd> + <kbd>4</kbd>，輸入「ㄍㄨㄛˊ」並選「國」。預設會在送出時轉成「国」。再按 <kbd>Fn</kbd> + <kbd>3</kbd>，用相同的注音打出「國」。</p>
+      <p><strong>小麥注音（McBopomofo）</strong>和小古各自保存設定與個人詞庫。兩者同時啟用時，Fn + 3、Fn + 4 優先切到小古。</p>
+      <p><strong>唯音（vChewing）</strong>的輸出模式仍在唯音裡設定。要切回唯音或原版小麥，請從 macOS 輸入法選單選取。</p>
     </section>
     <section>
       <h2>如何檢查更新？</h2>
@@ -169,13 +177,17 @@
       <p>在「設定 → 一般」開啟<strong>「繁簡切換」</strong>，再點浮窗右側的「繁」或「简」。全新安裝預設以繁體選字，切到簡體後在送出時才轉換。例如選取「國」，送出「国」。</p>
       <p>若同時啟用小古和原版小麥，浮窗的來源選單和循環切換會把兩者合併成「小古注音」一項。繁簡鍵及 Fn + 3、4 優先切到小古。要使用原版，請從 macOS 的輸入法選單選取。</p>
       <p>只啟用原版小麥時仍可切換繁簡。若一直顯示「⋯」，請在小麥選單先切換一次繁簡。</p>
-      <p>主程式與小麥注音採用 MIT 授權。詳見<a href="https://github.com/Jerming/KanaBopoA/tree/main/Engine/Notices">輸入法授權與致謝</a>。</p>
+    </section>
+    <section id="about">
+      <h2>小古注音和小麥注音有什麼關係？</h2>
+      <p>感謝<a href="https://github.com/openvanilla/McBopomofo">小麥注音團隊和社群</a>多年來維護注音引擎與詞庫。小古注音是以小麥注音 3.1.1 為基礎的獨立專案，加入跨輸入法的快捷鍵、浮窗和游標旁的狀態提示。小古自行開發的程式碼同樣採用 <a href="https://github.com/Jerming/guBopomofo/blob/main/LICENSE">MIT 授權</a>。詳見<a href="https://github.com/Jerming/guBopomofo/tree/main/Engine/Notices">輸入法授權與致謝</a>。</p>
+      <p lang="en"><a href="https://github.com/Jerming/guBopomofo">guBopomofo</a> is an open-source Zhuyin (Bopomofo) IME for macOS based on McBopomofo. Switch between English, Japanese, Traditional Chinese and Simplified Chinese with Fn + 1–4. Pick a Traditional candidate (國) and type its Simplified form (国) with Fn + 4. Requires Apple Silicon and macOS 27 or later.</p>
     </section>
     <aside class="contact" aria-label="問題回報與功能建議">
       <h2>還需要協助嗎？</h2>
-      <p>先<a href="https://github.com/Jerming/KanaBopoA/issues">查看已回報的問題</a>。若沒有找到答案，請登入 GitHub，附上 macOS 版本、App 版本與操作步驟。</p>
+      <p>先<a href="https://github.com/Jerming/guBopomofo/issues">查看已回報的問題</a>。若沒有找到答案，請登入 GitHub，附上 macOS 版本、App 版本與操作步驟。</p>
       <p><strong>所有回報都會公開。</strong>請用虛構內容舉例，別貼信箱、個人資料、帳號畫面或私人文字。</p>
-      <a class="action" href="https://github.com/Jerming/KanaBopoA/issues/new/choose">回報問題或提出建議</a>
+      <a class="action" href="https://github.com/Jerming/guBopomofo/issues/new/choose">回報問題或提出建議</a>
     </aside>
   </main>
   <footer>

@@ -26,8 +26,8 @@ values = {
     "CFBundleDisplayName": "小古注音",
     "CFBundleName": "小古注音",
     "LSMinimumSystemVersion": "27.0",
-    "CFBundleShortVersionString": "4.0.1",
-    "CFBundleVersion": "24",
+    "CFBundleShortVersionString": "4.0.2",
+    "CFBundleVersion": "25",
 }
 for key, expected in values.items():
     require(plist.get(key) == expected, f"Unexpected {key}")
@@ -45,7 +45,7 @@ for locale in ("Base", "en", "zh-Hant"):
     title = "關於小古注音…" if locale == "zh-Hant" else "About 小古注音…"
     require(labels.get("About 小古注音…") == title, f"Unexpected {locale} About label")
     credits = metadata.with_name("Credits.rtf").read_bytes()
-    require(b'https://github.com/Jerming/KanaBopoA"' in credits and
+    require(b'https://github.com/Jerming/guBopomofo"' in credits and
             b'https://github.com/openvanilla/McBopomofo"' in credits and
             credits.count(b"HYPERLINK") == 3, f"Unexpected {locale} credits")
     sponsor = br'"https://jp.candyhouse.co"}}{\fldrslt Sponsored by CANDY HOUSE}'
@@ -86,4 +86,4 @@ for channel in (b"com.jerming.KanaBopoA.engine.action", b"local.jerming.TypeSwit
                 b"com.jerming.KanaBopoA.switcher.action", b"com.jerming.KanaBopoA.engine.caret",
                 b"com.jerming.KanaBopoA.engine.preferences", b"com.jerming.KanaBopoA.engine.conversionChanged"):
     require(channel in binary, f"Missing channel {channel!r}")
-print("Verified 小古注音 4.0.1 (24), macOS 27 arm64, dictionaries, unified settings, menus and notices")
+print("Verified 小古注音 4.0.2 (25), macOS 27 arm64, dictionaries, unified settings, menus and notices")

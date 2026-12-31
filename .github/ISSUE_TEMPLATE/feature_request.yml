@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        歡迎先搜尋[現有建議](https://github.com/Jerming/KanaBopoA/issues)。
+        歡迎先搜尋[現有建議](https://github.com/Jerming/guBopomofo/issues)。
         **這份建議會公開。** 請使用虛構範例，避免貼出密碼、登入畫面、個人資料、私人文字、個人詞庫或其他敏感內容。
   - type: textarea
     id: context
