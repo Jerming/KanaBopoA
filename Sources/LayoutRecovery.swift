@@ -7,6 +7,7 @@ import OSLog
 // fixed pipeline stages, never text, keys, editor identities or positions.
 private enum RecoveryStage: String {
     case started, attached, unavailable, baseline, editing, candidate, matched, applied, rejected
+    case transient, boundary, readFailed, noMatch, readOnly
     private static let log: Logger? = CommandLine.arguments.contains("--diagnose-recovery")
         ? Logger(subsystem: "local.jerming.TypeSwitchMini", category: "Recovery") : nil
     private static let deadline = ProcessInfo.processInfo.systemUptime + 600
@@ -49,7 +50,9 @@ struct InsertionRun {
 
     mutating func observe(_ position: Int, now: Double) {
         guard position != end else { return }
-        if !(1...3).contains(position - end) {
+        // An editor can batch several fast insertions into a notification.
+        // Never treat one bulk insertion as a complete run.
+        if !(1...4).contains(position - end) {
             reset(position)
             return
         }
@@ -62,7 +65,7 @@ struct InsertionRun {
     // Limit delayed work by actual edits, not by the global keyboard clock.
     // Remote keyboards and accessibility clients can update the editor
     // without resetting the local session's key-down timestamp.
-    func settled(at now: Double) -> Bool { eligible && (0.24...1.45).contains(now - time) }
+    func settled(at now: Double) -> Bool { eligible && (0.16...1.45).contains(now - time) }
 
     var eligible: Bool { additions >= 3 && (5...Self.maxLength).contains(end - start) }
     var range: NSRange { NSRange(location: start, length: end - start) }
@@ -99,14 +102,14 @@ struct EditField: TailEditor {
               NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return nil }
         let app = AXUIElementCreateApplication(pid)
         var item: CFTypeRef?
-        guard AXUIElementSetMessagingTimeout(app, 0.045) == .success else { return nil }
+        guard AXUIElementSetMessagingTimeout(app, 0.075) == .success else { return nil }
         let status = AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &item)
         if status == .noValue || status == .attributeUnsupported {
             var window: CFTypeRef?
             guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &window) == .success,
                   let window, CFGetTypeID(window) == AXUIElementGetTypeID() else { return nil }
             let focused = window as! AXUIElement
-            guard AXUIElementSetMessagingTimeout(focused, 0.045) == .success,
+            guard AXUIElementSetMessagingTimeout(focused, 0.075) == .success,
                   AXUIElementCopyAttributeValue(focused, kAXFocusedUIElementAttribute as CFString, &item) == .success
             else { return nil }
         } else if status != .success { return nil }
@@ -114,7 +117,7 @@ struct EditField: TailEditor {
         let field = item as! AXUIElement
         var owner: pid_t = 0
         guard AXUIElementGetPid(field, &owner) == .success, owner == pid,
-              AXUIElementSetMessagingTimeout(field, 0.045) == .success else { return nil }
+              AXUIElementSetMessagingTimeout(field, 0.075) == .success else { return nil }
         func attributes(_ keys: [String]) -> [Any]? {
             var result: CFArray?
             guard AXUIElementCopyMultipleAttributeValues(field, keys as CFArray, [], &result) == .success,
@@ -143,11 +146,14 @@ struct EditField: TailEditor {
               !IsSecureEventInputEnabled() else { return nil }
         var span = CFRange(location: range.location, length: range.length)
         var result: CFTypeRef?
-        guard let param = AXValueCreate(.cfRange, &span),
-              AXUIElementCopyParameterizedAttributeValue(element, kAXStringForRangeParameterizedAttribute as CFString,
-                                                       param, &result) == .success,
-              let text = result as? String, text.utf16.count == range.length else { return nil }
-        return text
+        guard let param = AXValueCreate(.cfRange, &span) else { return nil }
+        for key in [kAXStringForRangeParameterizedAttribute, kAXAttributedStringForRangeParameterizedAttribute] {
+            guard !IsSecureEventInputEnabled() else { return nil }
+            if AXUIElementCopyParameterizedAttributeValue(element, key as CFString, param, &result) == .success,
+               let text = (result as? String) ?? (result as? NSAttributedString)?.string,
+               text.utf16.count == range.length { return text }
+        }
+        return nil
     }
 
     func matches(_ expected: NSRange) -> Bool {
@@ -311,26 +317,34 @@ private final class RecoverySession: @unchecked Sendable {
         guard run.eligible else { return }
         RecoveryStage.editing.trace()
         let stamp = revision
-        Self.queue.asyncAfter(deadline: .now() + .milliseconds(300)) { [weak self] in
-            guard let self, self.live, self.revision == stamp else { return }
+        schedule(field, stamp: stamp, retry: false)
+    }
+    private func schedule(_ field: EditField, stamp: Int, retry: Bool) {
+        Self.queue.asyncAfter(deadline: .now() + .milliseconds(retry ? 105 : 185)) { [weak self] in
+            guard let self, self.live, self.revision == stamp, !IsSecureEventInputEnabled(),
+                  self.run.settled(at: ProcessInfo.processInfo.systemUptime) else { return }
+            let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown)
+            guard idle >= 0.13, field.matches(field.selection) else {
+                RecoveryStage.transient.trace()
+                if !retry { self.schedule(field, stamp: stamp, retry: true) }
+                return
+            }
+            guard field.isWritable else { RecoveryStage.readOnly.trace(); return }
             self.check(field)
         }
     }
     private func check(_ field: EditField) {
-        let keysIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:.keyDown)
-        guard run.settled(at: ProcessInfo.processInfo.systemUptime), keysIdle >= 0.19,
-              field.isWritable, field.matches(field.selection) else { return }
-        guard live, let added = field.text(run.range) else { return }
+        guard live, let added = field.text(run.range) else { RecoveryStage.readFailed.trace(); return }
         let before = run.start == 0 || added.first?.isWhitespace == true
             || InsertionRun.boundary(field.text(NSRange(location:run.start-1,length:1)) ?? "")
         guard let raw = InsertionRun.token(added, afterBoundary: before),
-              live, !IsSecureEventInputEnabled() else { return }
+              live, !IsSecureEventInputEnabled() else { RecoveryStage.boundary.trace(); return }
         RecoveryStage.candidate.trace()
         let domain = InputChoice.integratedDomain as CFString
         let standard = (CFPreferencesCopyAppValue("KeyboardLayout" as CFString, domain) as? Int ?? 0) == 0
         let simplified = CFPreferencesCopyAppValue("ChineseConversionEnabled" as CFString, domain) as? Bool ?? false
         guard let match = RecoveredText.detect(raw, using: Self.detector, standard: standard,
-                                               simplified: simplified) else { return }
+                                               simplified: simplified) else { RecoveryStage.noMatch.trace(); return }
         DispatchQueue.main.async { [weak self] in
             guard let self, self.live else { return }
             RecoveryStage.matched.trace()
@@ -344,7 +358,7 @@ private final class RecoverySession: @unchecked Sendable {
             func valid() -> Bool {
                 let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:.keyDown)
                 guard let session else { return true }
-                return session.live && idle >= 0.19 && session.run.end == length
+                return session.live && idle >= 0.13 && session.run.end == length
                     && session.run.settled(at: ProcessInfo.processInfo.systemUptime)
             }
             let field = EditField.current(pid)

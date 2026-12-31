@@ -116,6 +116,12 @@ precondition(run.start == 11 && !run.eligible)
 for i in 12...38 { run.observe(i, now: Double(i)) }
 precondition(run.eligible && run.range.length == 27)
 precondition(!run.settled(at: 38.05) && run.settled(at: 38.31) && !run.settled(at: 40))
+var batched = InsertionRun()
+for (i, n) in [2, 6, 8].enumerated() { batched.observe(n, now: Double(i) * 0.1) }
+precondition(!batched.settled(at: 0.30) && batched.settled(at: 0.39))
+precondition(batched.range == NSRange(location: 0, length: 8))
+batched.observe(16, now: 0.5)
+precondition(!batched.eligible)
 let longLine = String(repeating: "a", count: 26) + "?"
 precondition(InsertionRun.token(longLine, afterBoundary: true) == longLine)
 for i in 39...47 { run.observe(i, now: Double(i)) }

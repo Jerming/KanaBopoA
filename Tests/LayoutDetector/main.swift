@@ -16,6 +16,10 @@ let positive = [
     "Okay SU3CL3": "Okay 你好", "OK SU3CL3 G4RU,4!": "OK 你好 世界！",
     "su3cl3g4ur,4": "你好世界", "vm,6vul4g86j5;4w94?": "學校啥狀態？",
     "vm,6vul4g865j;4w94?": "學校啥狀態？",
+    "us3cl38 ek ek ": "你好啊哥哥", "us3cl38 ek ek": "你好啊哥哥",
+    "vu,4vu,4su3??? ao6m/48 ": "謝謝你？？？沒用啊",
+    "vu,4vu,4su3??? ao6m/48": "謝謝你？？？沒用啊",
+    "su3cl3!!g4ru,4": "你好！！世界", "su3cl3? y94ru04": "你好？再見",
     "Su3cla87?": "你好嗎？", "Vu,4vu,4su3!": "謝謝你！", "Y94ru04.": "再見。",
     "vm,6vul4gk6ak7g6c.4d9 cjo4?": "學校什麼時候開會？",  // 26 keys plus punctuation
     "ji3dk3u3u4fu3d04gj ?": "我可以一起看書？",  // 3 singletons plus 2 multi-character entries
@@ -52,6 +56,10 @@ precondition(swapped.transposed && swapped.missing.isEmpty)
 precondition(swapped.reading == detector.detect("su3cl3g4ru,4")?.reading)
 
 let negative = [
+    "us3cl38 ek xx", "us3cl38 ek ex", "us3cl38 ek e", "us3cl38 ek  ek",
+    "su3cl3???? g4ru,4", "su3cl3???  g4ru,4", "su3cl3?! g4ru,4", "su3cl3??? echo",
+    "sudo??? su3cl3", "test!!!su3cl3", "su3cl3!!! git", "su3cl3??? y94ru04.com",
+    "su3cl3??? su3cla87", "su3cl3??? us3cl3g4ru,4", "su3cl3??? g4ru,4??? y94ru04",
     "git su3cl3", "echo su3cl3", "sudo su3cl3", "rm su3cl3", "nl su3cl3", "fm su3cl3", "ul su3cl3",
     "nice su3cl3", "yes su3cl3", "curl su3cl3", "let su3cl3", "if su3cl3", "foo su3cl3",
     "hello su3cl3.com", "hi https://example.com/su3cl3?", "hey su3cl3 id@example.com",

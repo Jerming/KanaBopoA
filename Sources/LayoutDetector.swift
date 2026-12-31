@@ -57,7 +57,7 @@ nonisolated struct LayoutDetector: Sendable {
         var x = [Double](repeating: 0, count: 40)
         var previous = 5
         for key in keys {
-            guard let group = Self.groupID[key] else { return 0 }
+            guard let group = key == 32 ? 4 : Self.groupID[key] else { return 0 }
             x[previous * 6 + group] += 1
             previous = group
             if (48...57).contains(key) { x[37] += 1 }
@@ -132,6 +132,26 @@ nonisolated struct LayoutDetector: Sendable {
             return LayoutDetection(word: prefix + single.word, reading: single.reading,
                                    missing: single.missing, score: single.score, transposed: single.transposed)
         }
+        // A complete sentence on each side makes repeated emphasis distinct
+        // from a bare identifier with punctuation or an unfinished question.
+        if let gap = keys.firstIndex(where: { $0 == "?" || $0 == "!" }) {
+            let mark = keys[gap]
+            let marks = keys[gap...].prefix { $0 == mark }
+            var tail = keys[marks.endIndex...]
+            if tail.first == " " { tail = tail.dropFirst() }
+            if !tail.isEmpty {
+                guard marks.count <= 3, !tail.contains("?"), !tail.contains("!"),
+                      let a = detectGroup(String(keys[..<gap])), a.score >= 0.995,
+                      let b = detectGroup(String(tail)), b.score >= 0.985,
+                      max(a.score, b.score) >= 0.998,
+                      a.missing.isEmpty, b.missing.isEmpty, !a.transposed, !b.transposed,
+                      (!caps && prefix.isEmpty) || b.score >= 0.995 else { return nil }
+                let separator = String(repeating: mark == "?" ? "？" : "！", count: marks.count)
+                return LayoutDetection(word: prefix + a.word + separator + b.word,
+                                       reading: a.reading + " " + b.reading,
+                                       missing: "", score: min(a.score, b.score))
+            }
+        }
         // A space immediately after a tone cannot be a first-tone boundary.
         // Only split there, and only if BOTH complete groups independently pass.
         for gap in keys.indices where keys[gap] == " " && gap != keys.startIndex {
@@ -186,8 +206,8 @@ nonisolated struct LayoutDetector: Sendable {
             start = i + 1
         }
         // Some editors leave the last first-tone syllable without the space.
-        // Require two explicit boundaries first, and never combine a guessed
-        // ending with a second repair in the middle of the same token.
+        // Require two explicit boundaries. Only a confirmed reduplication
+        // may accompany an earlier inversion if the final space is missing.
         let implicitFinal = start < bytes.count
         if implicitFinal {
             guard syllables.count >= 2, bytes.count - start <= 3 else { return nil }
@@ -198,11 +218,12 @@ nonisolated struct LayoutDetector: Sendable {
         guard (2...8).contains(syllables.count),
               syllables.count < 3 || !syllables.dropFirst().allSatisfy({ $0 == syllables[0] }) else { return nil }
         let score = classify(bytes.filter { $0 != 32 }, finalFirstTone: last == 32 || implicitFinal)
-        guard score >= 0.985 else { return nil }
 
-        func detection(_ word: String, _ pieces: [String], missing: String = "") -> LayoutDetection {
+        func detection(_ word: String, _ pieces: [String], missing: String = "",
+                       swapScore: Double? = nil) -> LayoutDetection {
             let phonetic = pieces.map { String($0.utf8.compactMap { Self.phonetic[$0] }) }
-            return LayoutDetection(word: word + suffix, reading: phonetic.joined(separator: "　"), missing: missing, score: score)
+            return LayoutDetection(word: word + suffix, reading: phonetic.joined(separator: "　"),
+                                   missing: missing, score: swapScore ?? score, transposed: swapScore != nil)
         }
 
         // Prefer an exact reading. Repair only one malformed syllable, and
@@ -216,6 +237,7 @@ nonisolated struct LayoutDetector: Sendable {
         }
         guard !doubled else { return nil }
         if malformed.isEmpty {
+            guard score >= 0.985 else { return nil }
             // Longer sentences can have several single-character words.
             // Require at least four characters covered by multi-character entries
             // before allowing more than one standalone character.
@@ -227,18 +249,21 @@ nonisolated struct LayoutDetector: Sendable {
         }
         // Repair is intentionally stricter. Short codes like j3b94 can also
         // have a high layout score after inserting a speculative tone.
-        guard !implicitFinal, bytes.count >= 7, malformed.count == 1, let index = malformed.first,
-              score >= 0.995 else { return nil }
+        guard bytes.count >= 7, malformed.count == 1, let index = malformed.first else { return nil }
+        if implicitFinal {
+            let pair = syllables.suffix(2)
+            guard index < syllables.count - 2, pair.first == pair.last,
+                  model.vocab[pair.joined(separator: " ")] != nil else { return nil }
+        }
         let fused = syllables[index]
         var result: LayoutDetection?
         var best = -Double.infinity
         var runnerUp = -Double.infinity
-        func consider(_ path: Path, _ pieces: [String], tone: String = "", transposed: Bool = false) {
+        func consider(_ path: Path, _ pieces: [String], tone: String = "", swapScore: Double? = nil) {
             if path.weight > best {
                 if path.word != result?.word { runnerUp = best }
                 best = path.weight
-                result = detection(path.word, pieces, missing: tone)
-                result?.transposed = transposed
+                result = detection(path.word, pieces, missing: tone, swapScore: swapScore)
             } else if path.word != result?.word {
                 runnerUp = max(runnerUp, path.weight)
             }
@@ -246,7 +271,7 @@ nonisolated struct LayoutDetector: Sendable {
         // A single adjacent inversion may put a medial before the initial,
         // or the final before a medial. Require four phrase-backed characters
         // including the correction. Do not guess a standalone character.
-        if score >= 0.998, syllables.count >= 4 {
+        if syllables.count >= 4, bytes.filter({ Self.groupID[$0] == 4 }).count >= 2 {
             let letters = Array(fused.utf8)
             for i in 1..<letters.count {
                 guard let a = Self.groupID[letters[i-1]], let b = Self.groupID[letters[i]],
@@ -258,9 +283,20 @@ nonisolated struct LayoutDetector: Sendable {
                 guard model.vocab[pieces[index]] != nil,
                       let path = decode(pieces, singleLimit: min(1, pieces.count - 4), bridge: true,
                                         phraseAt: index) else { continue }
-                consider(path, pieces, transposed: true)
+                // An inversion can score very poorly precisely because it
+                // violates syllable order. Score the validated correction,
+                // preserving internal first-tone boundaries as transitions.
+                var corrected = [UInt8]()
+                for piece in pieces {
+                    if let previous = corrected.last, Self.groupID[previous] != 4 { corrected.append(32) }
+                    corrected.append(contentsOf: piece.utf8)
+                }
+                let confidence = classify(corrected, finalFirstTone: last == 32 || implicitFinal)
+                guard confidence >= 0.998 else { continue }
+                consider(path, pieces, swapScore: confidence)
             }
         }
+        guard !implicitFinal, score >= 0.995 else { return best - runnerUp >= 0.35 ? result : nil }
         for cut in 1...min(3, fused.count) {
             let tail = String(fused.dropFirst(cut))
             guard model.vocab[tail] != nil else { continue }

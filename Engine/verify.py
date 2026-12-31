@@ -26,8 +26,8 @@ values = {
     "CFBundleDisplayName": "小古注音",
     "CFBundleName": "小古注音",
     "LSMinimumSystemVersion": "27.0",
-    "CFBundleShortVersionString": "4.1.2",
-    "CFBundleVersion": "28",
+    "CFBundleShortVersionString": "4.1.3",
+    "CFBundleVersion": "29",
 }
 for key, expected in values.items():
     require(plist.get(key) == expected, f"Unexpected {key}")
@@ -92,4 +92,4 @@ for channel in (b"com.jerming.KanaBopoA.engine.action", b"local.jerming.TypeSwit
                 b"com.jerming.KanaBopoA.switcher.action", b"com.jerming.KanaBopoA.engine.caret",
                 b"com.jerming.KanaBopoA.engine.preferences", b"com.jerming.KanaBopoA.engine.conversionChanged"):
     require(channel in binary, f"Missing channel {channel!r}")
-print("Verified 小古注音 4.1.2 (28), macOS 27 arm64, dictionaries, unified settings, menus and notices")
+print("Verified 小古注音 4.1.3 (29), macOS 27 arm64, dictionaries, unified settings, menus and notices")
