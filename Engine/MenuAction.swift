@@ -1,6 +1,6 @@
 import Foundation
 
-/// The input method only reads these flags. The switcher owns all changes.
+/// The input method only reads these preferences. The switcher owns all changes.
 enum SwitcherAction: String, CaseIterable {
     case hud, caret, lock, reset, update
 
@@ -13,8 +13,33 @@ enum SwitcherAction: String, CaseIterable {
         case .caret: return "文字游標提示"
         case .lock: return "鎖定浮窗位置"
         case .reset: return "移回右上角"
-        case .update: return "檢查更新…"
+        case .update:
+            return Self.updateTitle(
+                installed: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
+                available: CFPreferencesCopyAppValue("availableUpdateVersion" as CFString, Self.domain as CFString),
+                checked: CFPreferencesCopyAppValue("checkedCurrentVersion" as CFString, Self.domain as CFString))
         }
+    }
+
+    static func updateTitle(installed: String?, available: Any?, checked: Any?) -> String {
+        // Match the switcher's MiniVersion grammar. Three Int.max components
+        // separated by dots take at most 59 bytes on arm64.
+        func parts(_ text: String) -> (Int, Int, Int)? {
+            guard text.utf8.prefix(60).count < 60 else { return nil }
+            let fields = text.split(separator: ".", omittingEmptySubsequences: false)
+            guard (2...3).contains(fields.count), fields.allSatisfy({
+                !$0.isEmpty && ($0.count == 1 || $0.first != "0") && $0.utf8.allSatisfy { (48...57).contains($0) }
+            }) else { return nil }
+            let values = fields.compactMap { Int($0) }
+            guard values.count == fields.count else { return nil }
+            return (values[0], values[1], values.count == 3 ? values[2] : 0)
+        }
+        guard let installed, let current = parts(installed) else { return "檢查更新…" }
+        if let version = available as? String, let next = parts(version), next > current {
+            // IMK can strip NSMenuItem.image when it forwards the menu.
+            return "⬇️ 更新至 \(version)…"
+        }
+        return (checked as? String) == installed ? "當下最新" : "檢查更新…"
     }
 
     func checked(read: (String) -> Bool? = SwitcherAction.readFlag) -> Bool? {

@@ -1,11 +1,12 @@
 import AppKit
+import UserNotifications
 import Carbon
 import Darwin
 
 #if !TESTS
     @main
 #endif
-final class AppDelegate: NSObject, NSApplicationDelegate {
+@preconcurrency @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     static let showNotification = Notification.Name("local.jerming.TypeSwitchMini.present")
     static func main() {
         let app = NSApplication.shared
@@ -33,6 +34,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var caret: SmartCaret!
     private(set) var settings: SettingsWindow?
     private var started = false
+    private lazy var monitor = UpdateMonitor(model: model)
+    private lazy var reminders = UpdateReminders(model: model)
+    private var updateIndicator: NSStatusItem?
+    private var pendingUpdateClick = false
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        UNUserNotificationCenter.current().delegate = self
+    }
     private var initialLaunch = true
     private var sourceCheck: Task<Void, Never>?
     private var triedAutomaticRepair = false
@@ -57,6 +66,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startApp() {
         previous = nil
         configure(model)
+        model.onAutoCheck = { [weak self] enabled in self?.monitor.setEnabled(enabled) }
+        model.onReleaseChanged = { [weak self] in self?.refreshUpdateIndicator() }
+        monitor.start()
+        refreshUpdateIndicator()
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(wakeUpdates), name: NSWorkspace.didWakeNotification, object: nil)
         if model.includesInput {
             let prior = model.storage.string(forKey: BundledInput.installedBuildKey)
             let present = FileManager.default.fileExists(atPath: BundledInput.destination.path)
@@ -88,6 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DistributedNotificationCenter.default().addObserver(
             self, selector: #selector(fromSystemMenu(_:)), name: Self.switcherCommand,
             object: nil, suspensionBehavior: .deliverImmediately)
+        if pendingUpdateClick { checkForUpdates() }
         if CommandLine.arguments.dropFirst().first == "--settings" { openPreferences() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in self?.initialLaunch = false }
     }
@@ -139,6 +155,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DistributedNotificationCenter.default().removeObserver(self)
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         sourceCheck?.cancel()
+        monitor.stop()
+        reminders.stop()
+        if let updateIndicator { NSStatusBar.system.removeStatusItem(updateIndicator) }
         caret.stop()
         model.stop()
     }
@@ -232,7 +251,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             row("關於小古注音…", #selector(showAbout), "info.circle").isEnabled = !model.inputBusy
         }
         _ = row("使用說明與支援", #selector(openSupport), "questionmark.circle")
-        let update = row(model.updateStatus ?? "檢查更新…", #selector(checkForUpdates), "arrow.triangle.2.circlepath")
+        let update = row(model.updateLabel, #selector(checkForUpdates), model.updateIcon)
         update.isEnabled = model.updateStatus == nil && !model.inputBusy && !model.awaitingConsent
         menu.addItem(.separator())
         _ = row("結束 小古注音", #selector(quit), "power")
@@ -416,7 +435,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private lazy var updater = AppUpdater(model: model)
+    @objc private func wakeUpdates() {
+        monitor.didWake()
+        reminders.refresh()
+    }
+
+    // Keep the normal menu bar clear. A download button appears only for a newer release.
+    private func refreshUpdateIndicator() {
+        reminders.refresh()
+        guard let version = model.availableUpdateVersion else {
+            if let updateIndicator { NSStatusBar.system.removeStatusItem(updateIndicator) }
+            updateIndicator = nil
+            return
+        }
+        if updateIndicator == nil {
+            updateIndicator = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        }
+        let button = updateIndicator?.button
+        let label = "小古注音有新版本 " + version + "，點一下查看更新"
+        button?.image = NSImage(systemSymbolName: "arrow.down.circle.fill", accessibilityDescription: label)
+        button?.toolTip = label
+        button?.setAccessibilityLabel(label)
+        button?.target = self
+        button?.action = #selector(checkForUpdates)
+    }
+
+    private lazy var updater = AppUpdater(model: model, monitor: monitor)
     @objc func checkForUpdates() {
         guard !model.inputBusy, !model.awaitingConsent else { return }
         Task { @MainActor in await updater.check() }
@@ -426,5 +470,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         caret.refreshAccess()
         if settings == nil { settings = SettingsWindow(model) }
         settings?.present()
+    }
+}
+
+
+extension AppDelegate: UNUserNotificationCenterDelegate {
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .list]
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse) async {
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+              response.notification.request.identifier == UpdateReminders.identifier else { return }
+        await MainActor.run {
+            // Never accept a URL or version from a notification. Re-check the official feed.
+            if self.started { self.checkForUpdates() }
+            else { self.pendingUpdateClick = true }
+        }
     }
 }

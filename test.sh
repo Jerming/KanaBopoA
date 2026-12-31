@@ -32,3 +32,10 @@ xcrun swiftc -swift-version 5 -target arm64-apple-macosx27.0 -module-cache-path 
 xcrun swiftc -swift-version 5 -D TESTS -target arm64-apple-macosx27.0 -module-cache-path "$build/swift-cache" \
   "$project"/Sources/*.swift "$project/Tests/Update/Update.swift" -o "$build/Update"
 "$build/Update"
+
+# Isolate GitHub and macOS notifications using a simulated clock and test domains.
+for test in UpdateMonitor UpdateReminders; do
+    xcrun swiftc -swift-version 5 -D TESTS -target arm64-apple-macosx27.0 -module-cache-path "$build/swift-cache" \
+        "$project"/Sources/*.swift "$project/Tests/$test/main.swift" -o "$build/$test"
+    "$build/$test"
+done

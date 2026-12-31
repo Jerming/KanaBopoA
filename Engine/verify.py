@@ -26,8 +26,8 @@ values = {
     "CFBundleDisplayName": "小古注音",
     "CFBundleName": "小古注音",
     "LSMinimumSystemVersion": "27.0",
-    "CFBundleShortVersionString": "4.0.0",
-    "CFBundleVersion": "23",
+    "CFBundleShortVersionString": "4.0.1",
+    "CFBundleVersion": "24",
 }
 for key, expected in values.items():
     require(plist.get(key) == expected, f"Unexpected {key}")
@@ -79,8 +79,11 @@ require(b"showAbout:" in binary and b"orderFrontStandardAboutPanel:" not in bina
         "Unexpected About action")
 require(b"showPreferences:" in binary and b"openUnifiedSettings:" in binary and
         b"showSwitcherSettings:" not in binary, "Unexpected IMK settings route")
+require(b"switcherUpdate:" in binary and b"availableUpdateVersion" in binary and
+        b"checkedCurrentVersion" in binary,
+        "Missing IMK update menu action or release indicator")
 for channel in (b"com.jerming.KanaBopoA.engine.action", b"local.jerming.TypeSwitchMini.present",
                 b"com.jerming.KanaBopoA.switcher.action", b"com.jerming.KanaBopoA.engine.caret",
                 b"com.jerming.KanaBopoA.engine.preferences", b"com.jerming.KanaBopoA.engine.conversionChanged"):
     require(channel in binary, f"Missing channel {channel!r}")
-print("Verified 小古注音 4.0.0 (23), macOS 27 arm64, dictionaries, unified settings, menus and notices")
+print("Verified 小古注音 4.0.1 (24), macOS 27 arm64, dictionaries, unified settings, menus and notices")

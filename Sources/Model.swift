@@ -118,6 +118,28 @@ final class AppModel: ObservableObject {
     @Published var settingsPage = SettingsPage.general
     @Published var caretTrusted = false
     @Published var updateStatus: String?
+    @Published var autoCheckUpdates: Bool
+    @Published var updateNotifications: Bool {
+        didSet {
+            storage.set(updateNotifications, forKey: "updateNotifications")
+            onReleaseChanged?()
+        }
+    }
+    @Published var isUpToDate = false
+    @Published var availableUpdateVersion: String? {
+        didSet { onReleaseChanged?() }
+    }
+    var onReleaseChanged: (() -> Void)?
+    var onAutoCheck: ((Bool) -> Void)?
+    var updateLabel: String {
+        if let updateStatus { return updateStatus }
+        if let availableUpdateVersion { return "更新至 " + availableUpdateVersion + "…" }
+        return isUpToDate ? "當下最新" : "檢查更新…"
+    }
+    var updateIcon: String {
+        if availableUpdateVersion != nil { return "arrow.down.circle.fill" }
+        return isUpToDate ? "checkmark.circle" : "arrow.triangle.2.circlepath"
+    }
     @Published var inputBusy = false
     @Published var awaitingConsent = false
     @Published var inputNotice: String?
@@ -146,6 +168,8 @@ final class AppModel: ObservableObject {
     init(storage: UserDefaults = .standard, engine: InputEngine = InputEngine()) {
         self.storage = storage
         self.engine = engine
+        autoCheckUpdates = storage.object(forKey: "autoCheckUpdates") as? Bool ?? true
+        updateNotifications = storage.object(forKey: "updateNotifications") as? Bool ?? true
         prefs = Preferences(storage)
     }
     func start(test: Bool = false) {

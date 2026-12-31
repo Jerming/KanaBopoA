@@ -144,7 +144,7 @@ struct SettingsView: View {
                     .resizable().frame(width: 41, height: 41).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("小古注音").font(.system(size: 16, weight: .semibold))
-                    Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "4.0.0")
+                    Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "4.0.1")
                         .font(.system(size: 12, design: .rounded)).foregroundStyle(.secondary)
                 }
             }.padding(.horizontal, 9).padding(.bottom, 24)
@@ -181,7 +181,7 @@ struct SettingsView: View {
                     }.disabled(model.inputBusy)
                 }
                 Button { model.onUpdate?() } label: {
-                    Label(model.updateStatus ?? "檢查更新…", systemImage: "arrow.triangle.2.circlepath")
+                    Label(model.updateLabel, systemImage: model.updateIcon)
                 }
                 .disabled(model.updateStatus != nil || model.inputBusy || model.awaitingConsent)
             }
@@ -264,6 +264,18 @@ struct SettingsView: View {
                 }
                 row("power", "登入時啟動", caption: model.loginNotice) {
                     Toggle("登入時啟動", isOn: Binding(get: { model.login }, set: model.setLogin)).labelsHidden()
+                }
+            }
+            tile {
+                row("arrow.triangle.2.circlepath", "自動檢查更新", caption: "每天向 GitHub 查詢正式版，安裝前會先詢問。") {
+                    Toggle("自動檢查更新", isOn: Binding(get: { model.autoCheckUpdates },
+                        set: { model.onAutoCheck?($0) })).labelsHidden().disabled(model.updateStatus != nil)
+                }
+                if model.autoCheckUpdates {
+                    rule
+                    row("bell", "新版通知", caption: "有新版未安裝時，每天提醒一次。") {
+                        Toggle("新版通知", isOn: $model.updateNotifications).labelsHidden()
+                    }
                 }
             }
             if let notice = model.inputNotice {

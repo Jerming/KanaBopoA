@@ -95,6 +95,29 @@ enum MenuActionTest {
         precondition(changed == [false, false, true, nil, nil])
         precondition(SwitcherAction(rawValue: "preferences") == nil)
         print("PASS switcher menu titles, commands and checkmarks")
+        func update(_ available: Any?, _ checked: Any? = nil, current: String? = "4.0.1") -> String {
+            SwitcherAction.updateTitle(installed: current, available: available, checked: checked)
+        }
+        let manual = "檢查更新…"
+        precondition(update(nil) == manual)
+        precondition(update("4.0.2") == "⬇️ 更新至 4.0.2…")
+        precondition(update("4.0.2", "4.0.1") == "⬇️ 更新至 4.0.2…")
+        precondition(update("4.10", current: "4.9.99") == "⬇️ 更新至 4.10…")
+        precondition(update("4.0.10", current: "4.0.9") == "⬇️ 更新至 4.0.10…")
+        precondition(update(nil, "4.0.1") == "當下最新")
+        precondition(update("4.0.1", "4.0.1") == "當下最新")
+        precondition(update("3.9", "4.0.1") == "當下最新")
+        precondition(update("4.0", "4.0", current: "4.0.0") == manual)
+        precondition(update("4.0.0", "4.0.0", current: "4.0") == manual)
+        precondition(update(nil, "4.0.0") == manual && update(nil, "4.0.2") == manual)
+        precondition(update("4.1", current: nil) == manual && update("4.1", "", current: "") == manual)
+        precondition(update(42, true) == manual && update(["9.2"], ["4.0.1"]) == manual)
+        for bad in ["", ".", "9", "-9.3", "09.3", "9.+3", "9.3.", "9.3\n", "９.３", "9.3.0.0",
+                    "9.3-beta", "v9.3", "https://example.org/9.3", "4.0.1", "4.0", "3.99.99",
+                    "9223372036854775808.1", String(repeating: "9", count: 1000) + ".0"] {
+            precondition(update(bad) == manual)
+        }
+        print("PASS IMK update indicator, exact current marker, invalid versions and numeric ordering")
 
         precondition(MenuAction.about.rawValue == "about")
         precondition(MenuAction.systemReport.rawValue == "systemReport")

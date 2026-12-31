@@ -96,7 +96,7 @@
       <div>
         <h1>用注音選「國」，直接輸出「国」</h1>
         <p>小古注音採用小麥注音 3.1.1 核心。用 Fn 快捷鍵或右上角浮窗切換英文、日文與注音，在文字游標旁就能看到目前的繁簡狀態。</p>
-        <a class="action" href="https://github.com/Jerming/KanaBopoA/releases/download/v4.0.0/KanaBopoA-4.0.0-Notarized.dmg">下載 v4.0.0 · Apple Silicon · macOS 27 以上</a>
+        <a class="action" href="https://github.com/Jerming/KanaBopoA/releases/download/v4.0.1/KanaBopoA-4.0.1-Notarized.dmg">下載 v4.0.1 · Apple Silicon · macOS 27 以上</a>
       </div>
       <div class="badge" role="img" aria-label="浮窗示例，左側為小古注音，右側為繁體">
         <span>ㄅ</span><i></i><span>繁</span>
@@ -104,11 +104,23 @@
     </div>
     <section>
       <h2>安裝與更新</h2>
-      <p>4.0.0（23）需要 Apple Silicon（arm64）和 macOS 27 以上版本。Intel Mac 或較舊的系統請保留 <a href="https://github.com/Jerming/KanaBopoA/releases/tag/v1.3.1">1.3.1</a>，即使舊版提示有更新也請略過。</p>
-      <p>打開 <code>KanaBopoA-4.0.0-Notarized.dmg</code>，把圖示為「あㄅA」的 App 拖到「應用程式」資料夾。從「應用程式」打開小古注音。</p>
+      <p>4.0.1（24）需要 Apple Silicon（arm64）和 macOS 27 以上版本。Intel Mac 或較舊的系統請保留 <a href="https://github.com/Jerming/KanaBopoA/releases/tag/v1.3.1">1.3.1</a>，即使舊版提示有更新也請略過。</p>
+      <p>打開 <code>KanaBopoA-4.0.1-Notarized.dmg</code>，把圖示為「あㄅA」的 App 拖到「應用程式」資料夾。從「應用程式」打開小古注音。</p>
       <p>App 介面和輸入法都叫「小古注音」。為了讓舊版更新程式辨識，DMG 內沿用 <code>あㄅA 輸入切換.app</code>，Finder 也可能顯示這個檔名。安裝公證版後，可在原位置將檔案改名為 <code>小古注音.app</code>。</p>
-      <p><strong>從舊版升級</strong>請直接選「檢查更新…」，沿用原本的位置，避免安裝兩份。圖示和快捷鍵維持原樣。App 只在你檢查更新時向 GitHub 查詢正式版。確認更新後，App 會下載 DMG，核對檔案大小、SHA-256、簽章與 Apple 公證。驗證通過後會自動取代原本的 App 並重新啟動。</p>
+      <p><strong>從舊版升級</strong>請直接選「檢查更新…」，沿用原本的位置，避免安裝兩份。圖示和快捷鍵維持原樣。</p>
       <p>內建注音安裝後會隨主程式更新。正在使用的舊引擎可繼續輸入，下次登入會載入新版。原版小麥仍可依原來的方式更新。</p>
+    </section>
+    <section>
+      <h2>如何檢查更新？</h2>
+      <p><strong>「設定 → 一般 → 自動檢查更新」預設開啟。</strong>小古啟動後會稍等片刻，再向 GitHub 查詢公開正式版，平常每天一次。若 Mac 睡眠期間錯過檢查，喚醒後會補查。檢查失敗時會稍後重試。</p>
+      <p>關閉這個選項後，小古會停止自動連線檢查更新。你仍可手動選「檢查更新…」。檢查後若沒有新版，選單的更新項目會顯示<strong>「當下最新」</strong>，點一下即可再查。自動檢查沒有發現新版時，不會跳出提醒。</p>
+      <p>下次預計檢查時間、發現的新版號與最近一次提醒日期只儲存在這台 Mac。更新檢查不會傳送輸入文字、詞庫或輸入法設定。詳見<a href="privacy.html">隱私政策</a>。</p>
+    </section>
+    <section>
+      <h2>收到新版通知或看到下載圖示後，該怎麼做？</h2>
+      <p>有新版時，macOS 選單列會暫時出現下載按鈕。你也可以在浮窗按右鍵，或打開小古注音的輸入法選單，查看下載圖示和新版號。點任一處即可查看更新提示。</p>
+      <p>如果 macOS 允許小古發送通知，有新版尚未安裝時，小古會<strong>每天提醒一次，更新後就會停止</strong>。點通知後，小古會再查一次版本，並在下載前請你確認。若只想看選單圖示，請在「設定 → 一般」關閉<strong>「新版通知」</strong>。</p>
+      <p><strong>你同意後，小古才會從 GitHub 下載 DMG。</strong>程式會核對檔案大小與 SHA-256，並驗證簽章和 Apple 公證。全部通過後，小古會自動取代原本的 App 並重新啟動。</p>
     </section>
     <section>
       <h2>啟用內建注音與修復輸入法選單</h2>
@@ -122,7 +134,7 @@
     </section>
     <section>
       <h2>在哪裡開啟設定？</h2>
-      <p>選單列只使用 <strong>macOS 的輸入法圖示</strong>。主程式執行時，切到「小古注音」並點這個圖示，就能選「小古注音設定…」或「檢查更新…」，也能開關「右上角浮窗」和「文字游標提示」。顯示浮窗時，還能選「鎖定浮窗位置」或「移回右上角」。</p>
+      <p>主程式執行時，切到「小古注音」並點選單列上的 <strong>macOS 輸入法圖示</strong>，就能選「小古注音設定…」或查看更新，也能開關「右上角浮窗」和「文字游標提示」。顯示浮窗時，還能選「鎖定浮窗位置」或「移回右上角」。</p>
       <p>使用英文、日文或其他輸入法時，也能在浮窗按右鍵開啟選單。<strong>若浮窗已關閉，從「應用程式」再開啟一次 App 就能進入設定。</strong></p>
     </section>
     <section>

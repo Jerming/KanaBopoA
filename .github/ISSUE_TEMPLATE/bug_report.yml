@@ -12,7 +12,7 @@ body:
     attributes:
       label: 使用環境
       description: 請填寫 macOS 與「小古注音」的版本。若問題涉及游標提示，請註明 App 名稱及當時的輸入法，例如小古注音、英文、日文或原版小麥。若小古和原版同時啟用，請一併說明。
-      placeholder: 例如 macOS 27.0、小古注音 4.0.0（23）、文字編輯、日文
+      placeholder: 例如 macOS 27.0、小古注音 4.0.1（24）、文字編輯、日文
     validations:
       required: true
   - type: textarea
@@ -30,7 +30,7 @@ body:
     id: actual
     attributes:
       label: 實際發生了什麼？
-      description: 可以描述浮窗上的符號、Caps Lock 綠點、提示文字，以及問題是每次發生還是偶爾發生。
+      description: 可以描述浮窗上的符號、Caps Lock 綠點、提示文字及發生頻率。若是更新問題，請註明「自動檢查更新」與「新版通知」是否開啟、選單顯示的文字或版本號，以及是否收到通知。
     validations:
       required: true
   - type: textarea

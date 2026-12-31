@@ -116,6 +116,17 @@ let initial = hud.panel.frame
 let menu = NSMenu()
 controller.fill(menu)
 precondition(menu.item(withTitle: "檢查更新…")?.isEnabled == true)
+model.isUpToDate = true
+controller.fill(menu)
+precondition(menu.item(withTitle: "當下最新")?.isEnabled == true)
+precondition(menu.item(withTitle: "當下最新")?.image != nil)
+model.isUpToDate = false
+model.availableUpdateVersion = "4.0.2"
+controller.fill(menu)
+precondition(menu.item(withTitle: "更新至 4.0.2…")?.image != nil)
+precondition(menu.item(withTitle: "更新至 4.0.2…")?.action == #selector(AppDelegate.checkForUpdates))
+model.availableUpdateVersion = nil
+print("PASS • manual, latest and available updates have distinct clickable menu rows")
 model.updateStatus = "下載中…"
 controller.fill(menu)
 precondition(menu.item(withTitle: "下載中…")?.isEnabled == false)
@@ -190,6 +201,11 @@ do {
     mock.refresh()
     run(0.25)
     precondition(model.onboard && model.includesInput)
+    model.availableUpdateVersion = "4.0.2"
+    run(0.2)
+    capture("settings-update", panel.contentView!)
+    model.availableUpdateVersion = nil
+    model.isUpToDate = true
     let frame = panel.frame
     func settingsClick(_ x: CGFloat, _ y: CGFloat) {
         let point = NSPoint(x: x, y: panel.contentView!.bounds.height - y)

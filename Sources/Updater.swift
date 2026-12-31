@@ -78,7 +78,11 @@ struct UpdateTransaction {
 final class AppUpdater {
     private let model: AppModel
     private(set) var installing = false
-    init(model: AppModel) { self.model = model }
+    private let monitor: UpdateMonitor
+    init(model: AppModel, monitor: UpdateMonitor) {
+        self.model = model
+        self.monitor = monitor
+    }
 
     @MainActor
     func check() async {
@@ -91,8 +95,8 @@ final class AppUpdater {
             return
         }
         do {
-            guard let release = try await MiniFeed.latest(), release.version > current else {
-                alert("目前沒有可用的更新", "你正在使用「小古注音」\(current)。")
+            guard let release = try await monitor.checkNow(), release.version > current else {
+                alert(model.isUpToDate ? "當下最新" : "目前沒有可用的更新", "你正在使用「小古注音」\(current)。")
                 return
             }
             guard alert("更新到 \(release.version)？", "目前版本是 \(current)。更新會從 GitHub 下載新版，安裝後自動重新開啟。",
