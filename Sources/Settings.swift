@@ -107,43 +107,123 @@ private final class RecorderButton: NSButton {
     }
 }
 
-struct SettingsView: View {
-    @ObservedObject var model: AppModel
-    @Environment(\.colorScheme) var scheme
-    private var dark: Bool { model.prefs.theme == .night || model.prefs.theme == .system && scheme == .dark }
-    private var tint: Color {
-        scheme == .dark ? Color(red: 0.66, green: 0.64, blue: 1) : Color(red: 0.32, green: 0.30, blue: 0.77)
-    }
-    private var box: Color { scheme == .dark ? .white.opacity(0.052) : .white.opacity(0.88) }
-    private var rule: some View { Divider().opacity(0.62).padding(.leading, 47) }
-    private var header: some View {
-        HStack(spacing: 12) {
-            Image(nsImage: NSApplication.shared.applicationIconImage).resizable().frame(width: 53, height: 53)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("小古注音").font(.system(size: 21, weight: .bold, design: .rounded))
-                Text("輸入法與繁簡狀態").foregroundStyle(.secondary).font(.system(size: 12))
-            }
-            Spacer()
-            Button(model.updateStatus ?? "檢查更新…") {model.onUpdate?()}
-                .controlSize(.small).disabled(model.updateStatus != nil || model.inputBusy || model.awaitingConsent)
-            Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.4.9").font(
-                .system(size: 11, weight: .semibold, design: .rounded)
-            ).padding(.vertical, 4).padding(
-                .horizontal, 9
-            )
-            .foregroundStyle(.secondary).background(.quaternary.opacity(0.6), in: Capsule())
+enum SettingsPage: String, CaseIterable {
+    case general = "一般"
+    case typing = "注音與選字"
+    case dictionary = "使用者詞彙"
+    case shortcuts = "快捷鍵"
+    case display = "浮窗與游標"
+    case advanced = "進階"
+
+    var symbol: String {
+        switch self {
+        case .general: "switch.2"
+        case .typing: "ㄅ"
+        case .dictionary: "books.vertical"
+        case .shortcuts: "keyboard"
+        case .display: "rectangle.on.rectangle"
+        case .advanced: "gearshape.2"
         }
     }
+}
+
+struct SettingsView: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject var typing: TypingPreferences
+    @Environment(\.colorScheme) private var scheme
+    private var dark: Bool { model.prefs.theme == .night || model.prefs.theme == .system && scheme == .dark }
+    var tint: Color {
+        scheme == .dark ? Color(red: 0.67, green: 0.66, blue: 1) : Color(red: 0.32, green: 0.30, blue: 0.77)
+    }
+    private var box: Color { scheme == .dark ? .white.opacity(0.052) : .white.opacity(0.88) }
+    var rule: some View { Divider().opacity(0.62).padding(.leading, 47) }
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 9) {
+                Image(nsImage: NSApplication.shared.applicationIconImage)
+                    .resizable().frame(width: 41, height: 41).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("小古注音").font(.system(size: 16, weight: .semibold))
+                    Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "4.0.0")
+                        .font(.system(size: 12, design: .rounded)).foregroundStyle(.secondary)
+                }
+            }.padding(.horizontal, 9).padding(.bottom, 24)
+            ForEach(Array(SettingsPage.allCases.enumerated()), id: \.element) { index, page in
+                let selected = model.settingsPage == page
+                Button {
+                    model.settingsPage = page
+                } label: {
+                    HStack(spacing: 10) {
+                        Group {
+                            if page == .typing { Text(verbatim: page.symbol).bold() }
+                            else { Image(systemName: page.symbol) }
+                        }
+                            .font(.system(size: 15, weight: .medium)).frame(width: 21)
+                            .foregroundStyle(selected ? .white : tint)
+                            .accessibilityHidden(true)
+                        Text(page.rawValue).font(.system(size: 14, weight: selected ? .semibold : .regular))
+                            .foregroundStyle(selected ? Color.white : Color.primary)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 11).frame(height: 37)
+                    .background(selected ? Color.indigo : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).padding(.bottom, 3)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
+            }
+            Spacer(minLength: 14)
+            VStack(alignment: .leading, spacing: 13) {
+                if model.onboard {
+                    Button { model.onEngineCommand?(.about) } label: {
+                        Label("關於小古注音…", systemImage: "info.circle")
+                    }.disabled(model.inputBusy)
+                }
+                Button { model.onUpdate?() } label: {
+                    Label(model.updateStatus ?? "檢查更新…", systemImage: "arrow.triangle.2.circlepath")
+                }
+                .disabled(model.updateStatus != nil || model.inputBusy || model.awaitingConsent)
+            }
+            .font(.system(size: 12.5)).foregroundStyle(.secondary).buttonStyle(.plain)
+            .padding(.horizontal, 12).padding(.bottom, 4)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 19)
+        .frame(width: 190).background(.primary.opacity(scheme == .dark ? 0.042 : 0.032))
+    }
+
+    func tile<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(spacing: 0) { content() }
+            .frame(maxWidth: .infinity)
+            .background(box, in: RoundedRectangle(cornerRadius: 13))
+            .overlay(RoundedRectangle(cornerRadius: 13).stroke(.primary.opacity(0.08), lineWidth: 0.8))
+    }
+    func row<Content: View>(
+        _ icon: String, _ text: String, caption: String? = nil, @ViewBuilder control: () -> Content
+    ) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).font(.system(size: 15, weight: .medium))
+                .foregroundStyle(tint).frame(width: 20).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(text).font(.system(size: 13, weight: .medium))
+                if let caption {
+                    Text(caption).foregroundStyle(.secondary).font(.system(size: 12))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 4)
+            control()
+        }.padding(.horizontal, 15).padding(.vertical, 10).frame(minHeight: caption == nil ? 47 : 58)
+    }
+
     private var preview: some View {
         ZStack {
             PreviewArt()
             HStack {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("目前輸入法").font(.system(size: 12, weight: .medium)).foregroundColor(.white.opacity(0.76))
-                    Text(model.info.name).lineLimit(1).font(.system(size: 23, weight: .bold)).foregroundColor(
-                        .white)
-                    Text(model.integrationStatus).font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.white.opacity(0.9))
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("目前輸入法").font(.system(size: 12, weight: .medium)).foregroundColor(.white.opacity(0.8))
+                    Text(model.info.name).lineLimit(1).font(.system(size: 21, weight: .semibold)).foregroundColor(.white)
+                    Text(model.integrationStatus).font(.system(size: 12)).foregroundColor(.white.opacity(0.95))
                 }
                 Spacer()
                 Image(nsImage: KeyArt.picture(model.info, dark: dark)).resizable().interpolation(.high)
@@ -151,83 +231,99 @@ struct SettingsView: View {
                            height: KeyArt.canvas.height * model.prefs.scale)
                     .opacity(model.prefs.opacity).shadow(color: .black.opacity(0.22), radius: 8, y: 4)
                     .accessibilityLabel(model.info.accessibility)
-            }.padding(.horizontal, 24)
-        }.frame(height: 112)
+            }.padding(.horizontal, 22)
+        }.frame(height: 104)
     }
-    private func tile<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        VStack(spacing: 0) { content() }.background(box, in: RoundedRectangle(cornerRadius: 13))
-            .overlay(RoundedRectangle(cornerRadius: 13).stroke(.primary.opacity(0.08), lineWidth: 0.8))
+    private var inputCaption: String {
+        if model.inputBusy { return "正在驗證注音元件…" }
+        if model.onboard { return "已啟用" }
+        if model.storage.string(forKey: BundledInput.installedBuildKey) != nil {
+            return "已安裝，等待 macOS 啟用輸入來源。"
+        }
+        return "啟用後即可從 macOS 輸入法選單切換。"
     }
-    private func row<Content: View>(
-        _ icon: String, _ text: String, caption: String? = nil, @ViewBuilder control: () -> Content
-    ) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon).font(.system(size: 15, weight: .medium)).foregroundColor(tint).frame(width: 20)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(text).font(.system(size: 13, weight: .medium))
-                if let caption {
-                    Text(caption).foregroundStyle(.secondary).font(.system(size: 11.5)).fixedSize(
-                        horizontal: false, vertical: true)
+    private var general: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            preview
+            tile {
+                if model.includesInput {
+                    row("keyboard", "小古注音", caption: inputCaption) {
+                        if model.inputBusy || model.awaitingConsent {
+                            ProgressView().controlSize(.small)
+                        } else if model.onboard {
+                            Button("修復輸入法選單") { model.onInstallInput?() }
+                                .controlSize(.small).disabled(model.updateStatus != nil)
+                                .help("重新向 macOS 登記小古注音，保留目前輸入來源。")
+                        } else {
+                            Button("啟用內建注音") { model.onInstallInput?() }
+                                .buttonStyle(.borderedProminent).controlSize(.small)
+                                .disabled(model.updateStatus != nil)
+                        }
+                    }
+                    rule
+                }
+                row("power", "登入時啟動", caption: model.loginNotice) {
+                    Toggle("登入時啟動", isOn: Binding(get: { model.login }, set: model.setLogin)).labelsHidden()
                 }
             }
-            Spacer(minLength: 4)
-            control()
-        }.padding(.horizontal, 15).frame(minHeight: caption == nil ? 48 : 57)
-    }
-    private var display: some View {
-        VStack(spacing: 13) {
+            if let notice = model.inputNotice {
+                Text(notice).font(.system(size: 12)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
             tile {
-                row(
-                    "rectangle.topthird.inset.filled", "右上角浮窗",
-                    caption: model.prefs.locked
-                        ? "常駐顯示輸入法與繁簡狀態。可在「浮窗外觀」解除鎖定。"
-                        : "常駐顯示輸入法與繁簡狀態。拖曳浮窗可移動位置。"
-                ) {
+                if model.onboard {
+                    row("character.bubble", "注音輸出") {
+                        Picker("注音輸出", selection: $typing.chineseConversionEnabled) {
+                            Text("繁體").tag(false)
+                            Text("簡體").tag(true)
+                        }.labelsHidden().pickerStyle(.segmented).frame(width: 155)
+                    }
+                    rule
+                }
+                row("arrow.left.arrow.right", "繁簡切換", caption: "點浮窗右側切換，或按 Fn + 3 繁體、Fn + 4 簡體。") {
+                    Toggle("繁簡切換", isOn: Binding(get: { model.prefs.mcIntegration }, set: model.setIntegration))
+                        .labelsHidden().disabled(!model.hasMc && !model.prefs.mcIntegration)
+                }
+                if model.onboard {
+                    rule
+                    row("quote.opening", "使用半形標點符號") {
+                        Toggle("使用半形標點符號", isOn: $typing.halfWidthPunctuationEnabled).labelsHidden()
+                    }
+                    rule
+                    row("text.append", "聯想詞") {
+                        Toggle("聯想詞", isOn: $typing.associatedPhrasesEnabled).labelsHidden()
+                    }
+                }
+            }
+        }
+    }
+
+    private var display: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            preview
+            tile {
+                row("rectangle.topthird.inset.filled", "右上角浮窗") {
                     Toggle("右上角浮窗", isOn: $model.prefs.showHUD).labelsHidden()
                 }
                 rule
-                row(
-                    "character.cursor.ibeam", "文字游標提示",
-                    caption: "先向編輯器取得游標位置，無法取得時才推算。密碼欄也會顯示輸入法。"
-                ) {
+                row("character.cursor.ibeam", "文字游標提示", caption: "密碼欄也會顯示輸入法。") {
+                    if model.prefs.smartCaret {
+                        ForEach(["A", "あ", "繁", "简"], id: \.self) { glyph in
+                            Image(nsImage: CaretArt.image(glyph, capsLock: model.info.capsLock))
+                                .accessibilityLabel(model.info.capsLock ? glyph + "，Caps Lock 已開啟" : glyph)
+                        }
+                    }
                     Toggle("文字游標提示", isOn: $model.prefs.smartCaret).labelsHidden()
                 }
                 if model.prefs.smartCaret {
-                    HStack(spacing: 12) {
-                        Image(systemName: "lock.shield").symbolRenderingMode(.monochrome)
-                            .font(.system(size: 16, weight: .medium)).foregroundColor(tint).frame(width: 20)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(model.caretTrusted ? "輔助定位已開啟" : "英日文與備援定位需要「輔助使用」").font(.system(size: 12, weight: .semibold))
-                            Text(model.caretTrusted ? "無精確位置時，會參考文字框、最近點擊或系統的切換提示。" : "小古注音可直接向編輯器取得位置，無須此權限。")
-                                .font(.system(size: 11.5)).foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 0)
-                        Button("開啟系統設定…") { model.openCaretAccess() }
-                            .controlSize(.small)
+                    rule
+                    row("lock.shield", "輔助定位", caption: model.caretTrusted
+                        ? "已開啟。無法取得游標位置時，小古會推算位置。"
+                        : "英日文與備援定位需要「輔助使用」權限。") {
+                        Button("開啟系統設定…") { model.openCaretAccess() }.controlSize(.small)
                     }
-                    .padding(.horizontal, 15).padding(.vertical, 12)
-                    .background(tint.opacity(0.08))
-                    .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 13, bottomTrailingRadius: 13))
                 }
             }
-            tile {
-                row("menubar.rectangle", "系統輸入法選單", caption: model.onboard
-                    ? "切到小古注音後，用 macOS 輸入法選單調整。也可以重新開啟 App 回到設定。"
-                    : "啟用小古注音後，就能從 macOS 輸入法選單調整浮窗和游標提示。") {
-                    Button("注音與繁簡") { model.settingsPage = 2 }.controlSize(.small)
-                }
-            }
-            if model.prefs.smartCaret {
-                HStack(spacing: 10) {
-                    Text("游標提示預覽").font(.system(size: 12, weight: .medium))
-                    Spacer()
-                    ForEach(["A", "あ", "繁", "简"], id: \.self) { glyph in
-                        Image(nsImage: CaretArt.image(glyph, capsLock: model.info.capsLock))
-                            .accessibilityLabel(model.info.capsLock ? glyph + "，Caps Lock 已開啟" : glyph)
-                    }
-                }.padding(.horizontal, 15).padding(.vertical, 4).foregroundStyle(.secondary)
-            }
+            appearance
         }
     }
     private var appearance: some View {
@@ -260,7 +356,7 @@ struct SettingsView: View {
                     Toggle("鎖定浮窗位置", isOn: $model.prefs.locked).labelsHidden()
                 }
             }
-            Text("點左側換輸入法，點右側設定或切換繁簡。右鍵開啟選單。")
+            Text("點浮窗左側切換輸入法，點右側切換繁簡。按右鍵開啟選單。")
                 .font(.system(size: 12)).foregroundStyle(.secondary).frame(
                     maxWidth: .infinity, alignment: .leading
                 ).padding(.horizontal, 3)
@@ -269,7 +365,7 @@ struct SettingsView: View {
     private var controls: some View {
         VStack(spacing: 12) {
             tile {
-                row("arrow.triangle.2.circlepath", "點左側循環切換", caption: "關閉後改為展開輸入法選單。") {
+                row("arrow.triangle.2.circlepath", "點浮窗左側循環切換", caption: "關閉後改為展開輸入法選單。") {
                     Toggle("點左側循環切換", isOn: $model.prefs.clickSwitch).labelsHidden()
                 }
                 rule
@@ -290,14 +386,6 @@ struct SettingsView: View {
                         maxWidth: .infinity, alignment: .leading
                     ).padding(.horizontal, 14).padding(.bottom, 8)
                 }
-                rule
-                row("power", "登入時啟動") {
-                    Toggle("登入時啟動", isOn: Binding(get: { model.login }, set: { model.setLogin($0) }))
-                        .labelsHidden()
-                }
-                if let error = model.loginNotice {
-                    Text(error).font(.system(size: 11)).foregroundStyle(.orange).padding(.bottom, 7)
-                }
             }
             tile {
                 row("globe", "Fn 數字快捷鍵") {
@@ -305,127 +393,119 @@ struct SettingsView: View {
                         "Fn 數字快捷鍵", isOn: Binding(get: { model.prefs.directKeys }, set: { model.setDirect($0) })
                     ).labelsHidden()
                 }
-                HStack(spacing: 0) {
-                    ForEach(0..<4, id: \.self) { i in
-                        if i > 0 { Divider().frame(height: 24) }
+                ForEach(0..<4, id: \.self) { i in
+                    rule
+                    HStack(spacing: 12) {
+                        Text(["A", "あ", "繁", "簡"][i])
+                            .font(.system(size: 14, weight: .semibold)).foregroundStyle(tint)
+                            .frame(width: 22, height: 22)
+                        Text(["英文", "日文", "注音 · 繁體", "注音 · 簡體"][i])
+                        Spacer()
+                        if !model.keyAvailable(i + 1) {
+                            Text("尚未啟用").font(.caption).foregroundStyle(.secondary)
+                        }
                         HStack(spacing: 5) {
                             Text("Fn + " + String(i + 1)).font(
                                 .system(size: 11.5, weight: .semibold, design: .rounded)
                             ).padding(.horizontal, 6).padding(.vertical, 4).background(
                                 .quaternary, in: RoundedRectangle(cornerRadius: 6))
-                            Text(["A", "あ", "繁", "簡"][i]).font(.system(size: 14, weight: .semibold))
-                        }.frame(maxWidth: .infinity).opacity(model.keyAvailable(i + 1) ? 1 : 0.38)
-                    }
-                }.opacity(model.prefs.directKeys ? 1 : 0.45).padding(.bottom, 13)
+                        }
+                    }.padding(.horizontal, 15).frame(minHeight: 46)
+                        .opacity(model.prefs.directKeys && model.keyAvailable(i + 1) ? 1 : 0.5)
+                }
             }
             Text(
                 model.keyNotice
-                    ?? (model.keyAvailable(3) ? "Fn + 3、Fn + 4 會直接切到注音，並指定繁體或簡體。" : "灰色按鍵尚未啟用。可在「注音與繁簡」設定繁簡切換。")
+                    ?? (model.keyAvailable(3) ? "Fn + 3、Fn + 4 會直接切到注音，並指定繁體或簡體。" : "灰色按鍵尚未啟用。可在「一般」設定繁簡切換。")
             )
             .font(.system(size: 12)).foregroundStyle(model.keyNotice == nil ? Color.secondary : Color.orange)
             .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 3)
         }
     }
-    private var inputCaption: String {
-        if model.inputBusy { return "正在驗證注音元件…" }
-        if model.onboard { return "小麥注音 3.1.1 核心 · 已啟用" }
-        if model.storage.string(forKey: BundledInput.installedBuildKey) != nil {
-            return "已安裝，等待 macOS 啟用輸入來源。"
-        }
-        return "啟用小古注音後，即可從 macOS 輸入法選單切換。"
+    private var support: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("注音組字、選字和詞庫都在 Mac 上處理。檢查更新時會連線至 GitHub。")
+                .foregroundStyle(.secondary)
+            HStack(spacing: 18) {
+                ForEach(["index", "privacy"], id: \.self) { name in
+                    if let url = Bundle.main.url(forResource: name, withExtension: "html", subdirectory: "docs") {
+                        Button(name == "index" ? "使用說明與支援" : "隱私政策") { NSWorkspace.shared.open(url) }
+                            .buttonStyle(.link)
+                    }
+                }
+            }
+        }.font(.system(size: 12))
     }
 
-    private var integration: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            tile {
-                if model.includesInput {
-                    row("keyboard", "小古注音", caption: inputCaption) {
-                        if model.inputBusy || model.awaitingConsent {
-                            ProgressView().controlSize(.small)
-                        } else if model.onboard {
-                            Button("修復輸入法選單") { model.onInstallInput?() }
-                                .controlSize(.small).disabled(model.updateStatus != nil)
-                                .help("重新向 macOS 登記小古注音，保留目前輸入來源。")
-                            Button("進階設定…") { model.onEngineSettings?() }.controlSize(.small)
-                        } else {
-                            Button("啟用內建注音") { model.onInstallInput?() }
-                                .buttonStyle(.borderedProminent).controlSize(.small)
-                                .disabled(model.updateStatus != nil)
-                        }
-                    }.padding(.vertical, 5)
-                    rule
-                }
-                row("character.bubble", "繁簡切換", caption: "點浮窗右側切換，Fn + 3 繁體、Fn + 4 簡體。") {
-                    Toggle("繁簡切換", isOn: Binding(get: { model.prefs.mcIntegration }, set: model.setIntegration))
-                        .labelsHidden().disabled(!model.hasMc && !model.prefs.mcIntegration)
-                }
-            }
-            if let notice = model.inputNotice {
-                Text(notice).font(.system(size: 12)).foregroundStyle(.orange).lineLimit(3).fixedSize(horizontal: false, vertical: true)
-            } else if model.hasMc && model.prefs.mcIntegration && model.info.simplified == nil {
-                Text("尚未取得繁簡狀態。原版小麥可先在輸入法選單切換一次繁簡。")
-                    .font(.system(size: 12)).foregroundStyle(.secondary)
-            }
-            tile {
-                VStack(alignment: .leading, spacing: 8) {
-                    Label("隱私與更新", systemImage: "hand.raised").font(.system(size: 14, weight: .semibold))
-                    Text("注音組字、選字和詞庫都在 Mac 上處理。開啟繁簡切換後，浮窗會同步注音的繁簡設定。")
-                    Text("檢查更新時會連線至 GitHub。內建注音會隨主程式更新。")
-                    if let policy = Bundle.main.url(forResource: "privacy", withExtension: "html", subdirectory: "docs") {
-                        Button("閱讀完整隱私政策") { NSWorkspace.shared.open(policy) }.buttonStyle(.link)
-                    }
-                }.font(.system(size: 12)).lineSpacing(1.5)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(14)
-            }
+    @ViewBuilder private var page: some View {
+        switch model.settingsPage {
+        case .general: general
+        case .typing: typingPage
+        case .dictionary: dictionaryPage
+        case .shortcuts: controls
+        case .display: display
+        case .advanced:
+            advancedPage
+            support
         }
     }
+
     var body: some View {
-        VStack(spacing: 14) {
-            header
-            preview
-            Picker("設定", selection: $model.settingsPage) {
-                Text("顯示方式").tag(3)
-                Text("浮窗外觀").tag(0)
-                Text("切換與啟動").tag(1)
-                Text("注音與繁簡").tag(2)
-            }.labelsHidden().pickerStyle(.segmented).frame(width: 426).padding(.vertical, 1)
-            if model.settingsPage == 3 {
-                display
-            } else if model.settingsPage == 0 {
-                appearance
-            } else if model.settingsPage == 1 {
-                controls
-            } else {
-                integration
+        HStack(spacing: 0) {
+            sidebar
+            Divider()
+            VStack(alignment: .leading, spacing: 0) {
+                Text(model.settingsPage.rawValue)
+                    .font(.system(size: 21, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.horizontal, 26).padding(.top, 21).padding(.bottom, 16)
+                if let error = typing.error {
+                    HStack {
+                        Text(error).font(.system(size: 12)).foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Button("關閉") { typing.error = nil }.controlSize(.small)
+                    }.padding(.horizontal, 26).padding(.bottom, 12)
+                }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        page
+                    }
+                    .padding(.horizontal, 26).padding(.top, 1).padding(.bottom, 24)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                }.id(model.settingsPage)
             }
-            Spacer(minLength: 0)
         }
         .toggleStyle(.switch).controlSize(.regular).tint(tint)
-        .padding(.horizontal, 22).padding(.top, 15).padding(.bottom, 16)
-        .frame(width: 492, height: 584, alignment: .top)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .frame(minWidth: 767, minHeight: 470)
+        .background(scheme == .dark ? Color(nsColor: .windowBackgroundColor) : Color(white: 0.963))
     }
 }
 
-final class SettingsWindow: NSWindowController {
-    init(_ model: AppModel, page: Int = 3) {
+final class SettingsWindow: NSWindowController, NSWindowDelegate {
+    private let typing: TypingPreferences
+
+    init(_ model: AppModel, typing: TypingPreferences? = nil) {
+        let preferences = typing ?? TypingPreferences()
+        self.typing = preferences
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 492, height: 584),
-            styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+            contentRect: NSRect(x: 0, y: 0, width: 767, height: 584),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         win.title = "小古注音設定"
-        win.titleVisibility = .hidden
         win.titlebarAppearsTransparent = true
         win.isReleasedWhenClosed = false
         win.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-        model.settingsPage = page
-        win.contentView = NSHostingView(rootView: SettingsView(model: model))
+        win.contentView = NSHostingView(rootView: SettingsView(model: model, typing: preferences))
+        win.contentMinSize = NSSize(width: 767, height: 470)
         win.center()
         super.init(window: win)
+        win.delegate = self
     }
     required init?(coder: NSCoder) { fatalError() }
+    func windowDidBecomeKey(_ notification: Notification) { typing.refresh() }
     func present() {
+        if window?.isKeyWindow == true { typing.refresh() }
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
     }

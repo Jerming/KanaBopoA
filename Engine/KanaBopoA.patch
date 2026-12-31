@@ -2,35 +2,39 @@
 +++ b/McBopomofo.xcodeproj/project.pbxproj
 @@ -9,0 +10 @@
 +		02D74516912343A98AA3902D /* Notices in Resources */ = {isa = PBXBuildFile; fileRef = 12D74516912343A98AA3902D /* Notices */; };
-@@ -56,0 +58,3 @@
+@@ -56,0 +58,4 @@
 +		CEF0A71010A1F41FAB425D51 /* MenuAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF0A71010A1F41FAB425D50 /* MenuAction.swift */; };
 +		CEF0A71010A1F41FAB425D61 /* InputCaret.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF0A71010A1F41FAB425D60 /* InputCaret.swift */; };
 +		CEF0A71010A1F41FAB425D71 /* AboutPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF0A71010A1F41FAB425D70 /* AboutPanel.swift */; };
-@@ -129,0 +134 @@
++		CEF0A71010A1F41FAB425D81 /* SettingsRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF0A71010A1F41FAB425D80 /* SettingsRoute.swift */; };
+@@ -129,0 +135 @@
 +		12D74516912343A98AA3902D /* Notices */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Notices; sourceTree = "<group>"; };
-@@ -206,0 +212,3 @@
+@@ -206,0 +213,4 @@
 +		CEF0A71010A1F41FAB425D50 /* MenuAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuAction.swift; sourceTree = "<group>"; };
 +		CEF0A71010A1F41FAB425D60 /* InputCaret.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputCaret.swift; sourceTree = "<group>"; };
 +		CEF0A71010A1F41FAB425D70 /* AboutPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutPanel.swift; sourceTree = "<group>"; };
-@@ -343,0 +352,3 @@
++		CEF0A71010A1F41FAB425D80 /* SettingsRoute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsRoute.swift; sourceTree = "<group>"; };
+@@ -343,0 +354,4 @@
 +				CEF0A71010A1F41FAB425D50 /* MenuAction.swift */,
 +				CEF0A71010A1F41FAB425D60 /* InputCaret.swift */,
 +				CEF0A71010A1F41FAB425D70 /* AboutPanel.swift */,
-@@ -410,0 +422 @@
++				CEF0A71010A1F41FAB425D80 /* SettingsRoute.swift */,
+@@ -410,0 +425 @@
 +				12D74516912343A98AA3902D /* Notices */,
-@@ -691,0 +704 @@
+@@ -691,0 +707 @@
 +				02D74516912343A98AA3902D /* Notices in Resources */,
-@@ -736,0 +750,3 @@
+@@ -736,0 +753,4 @@
 +				CEF0A71010A1F41FAB425D51 /* MenuAction.swift in Sources */,
 +				CEF0A71010A1F41FAB425D61 /* InputCaret.swift in Sources */,
 +				CEF0A71010A1F41FAB425D71 /* AboutPanel.swift in Sources */,
-@@ -1102,2 +1118,3 @@
++				CEF0A71010A1F41FAB425D81 /* SettingsRoute.swift in Sources */,
+@@ -1102,2 +1122,3 @@
 -				PRODUCT_BUNDLE_IDENTIFIER = org.openvanilla.inputmethod.McBopomofo;
 -				PRODUCT_NAME = "$(TARGET_NAME)";
 +				PRODUCT_BUNDLE_IDENTIFIER = local.jerming.inputmethod.KanaBopoA;
 +				PRODUCT_NAME = KanaBopoAIME;
 +				PRODUCT_MODULE_NAME = McBopomofo;
-@@ -1156,2 +1173,3 @@
+@@ -1156,2 +1177,3 @@
 -				PRODUCT_BUNDLE_IDENTIFIER = org.openvanilla.inputmethod.McBopomofo;
 -				PRODUCT_NAME = "$(TARGET_NAME)";
 +				PRODUCT_BUNDLE_IDENTIFIER = local.jerming.inputmethod.KanaBopoA;
@@ -177,16 +181,29 @@
 @@ -164 +29 @@
 -class AppDelegate: NSObject, NSApplicationDelegate, NonModalAlertWindowControllerDelegate {
 +class AppDelegate: NSObject, NSApplicationDelegate {
-@@ -168,2 +32,0 @@
+@@ -166,0 +32 @@
++    @MainActor private lazy var settingsRoute = SettingsRoute()
+@@ -168,2 +34,3 @@
 -    private var checkTask: URLSessionTask?
 -    private var updateNextStepURL: URL?
-@@ -190,5 +52,0 @@
--
++    private var creatingReport = false
++    private var watchedFolder: String?
++    private var watchedPlainPhrases = false
+@@ -174,0 +42,4 @@
++        let folder = LanguageModelManager.dataFolderPath
++        guard (folder as NSString).isAbsolutePath else { return }
++        watchedFolder = folder
++        watchedPlainPhrases = Preferences.enableUserPhrasesInPlainBopomofo
+@@ -182 +53 @@
+-            path: LanguageModelManager.dataFolderPath, queue: DispatchQueue(label: "User Phrases"))
++            path: folder, queue: DispatchQueue(label: "User Phrases"))
+@@ -191,5 +61,0 @@
 -        if UserDefaults.standard.object(forKey: kCheckUpdateAutomatically) == nil {
 -            UserDefaults.standard.set(true, forKey: kCheckUpdateAutomatically)
 -            UserDefaults.standard.synchronize()
 -        }
-@@ -212,7 +70,15 @@
+-
+@@ -212,7 +78,15 @@
 -        checkForUpdate()
 -    }
 -
@@ -207,23 +224,29 @@
 +            name: MenuAction.name, object: nil, suspensionBehavior: .deliverImmediately)
 +        if let action = MenuAction(arguments: CommandLine.arguments) {
 +            performMenuAction(action)
-+        } else if CommandLine.arguments.dropFirst().first == "--preferences" {
++        } else if CommandLine.arguments.dropFirst().elementsEqual(["--preferences"]) {
 +            showPreferences()
-@@ -220 +85,0 @@
+@@ -220 +93,0 @@
 -        preferencesWindowController?.showAndActivate()
-@@ -223,3 +88,3 @@
+@@ -223,3 +96,3 @@
 -    @objc(checkForUpdate)
 -    func checkForUpdate() {
 -        checkForUpdate(forced: false)
 +    @objc private func receiveMenuAction(_ notification: Notification) {
 +        guard let action = MenuAction(notification: notification) else { return }
 +        DispatchQueue.main.async { [weak self] in self?.performMenuAction(action) }
-@@ -228,5 +93,7 @@
+@@ -228,11 +101,13 @@
 -    @objc(checkForUpdateForced:)
 -    func checkForUpdate(forced: Bool) {
 -        if checkTask != nil {
 -            // busy
 -            return
+-        }
+-
+-        // time for update?
+-        if !forced {
+-            if UserDefaults.standard.bool(forKey: kCheckUpdateAutomatically) == false {
+-                return
 +    @MainActor private func performMenuAction(_ action: MenuAction) {
 +        switch action {
 +        case .userPhrases: openUserPhrases(nil)
@@ -231,31 +254,33 @@
 +        case .reloadPhrases: McBopomofoInputMethodController.reloadSharedPhrases()
 +        case .syncSettings: syncInputSettings()
 +        case .about: XiaoGuAbout.show()
-@@ -233,0 +101 @@
-+    }
-@@ -235,11 +103,3 @@
--        // time for update?
--        if !forced {
--            if UserDefaults.standard.bool(forKey: kCheckUpdateAutomatically) == false {
--                return
--            }
++        case .systemReport:
++            guard !creatingReport else { return }
++            creatingReport = true
++            Task { @MainActor in
++                defer { self.creatingReport = false }
++                _ = await PreferencesViewModel.createAndOpenSystemReport()
+@@ -240,4 +115,5 @@
 -            let now = Date()
 -            let date = UserDefaults.standard.object(forKey: kNextUpdateCheckDateKey) as? Date ?? now
 -            if now.compare(date) == .orderedAscending {
 -                return
--            }
--        }
++        case .preferencesChanged:
++            syncInputSettings()
++            if watchedFolder != LanguageModelManager.dataFolderPath ||
++               watchedPlainPhrases != Preferences.enableUserPhrasesInPlainBopomofo {
++                updateUserPhrases()
+@@ -244,0 +121 @@
++            NotificationCenter.default.post(name: MenuAction.preferencesDidChange, object: nil)
+@@ -245,0 +123 @@
++    }
+@@ -247,2 +125,3 @@
+-        let nextUpdateDate = Date(timeInterval: kNextCheckInterval, since: Date())
+-        UserDefaults.standard.set(nextUpdateDate, forKey: kNextUpdateCheckDateKey)
 +    @objc private func syncConversion(_ notification: Notification) {
 +        syncInputSettings()
 +    }
-@@ -247,2 +107,4 @@
--        let nextUpdateDate = Date(timeInterval: kNextCheckInterval, since: Date())
--        UserDefaults.standard.set(nextUpdateDate, forKey: kNextUpdateCheckDateKey)
-+    private func syncInputSettings() {
-+        UserDefaults.standard.synchronize()
-+        NotificationCenter.default.post(name: MenuAction.settingsDidSync, object: nil)
-+    }
-@@ -250,50 +112,2 @@
+@@ -250,50 +129,3 @@
 -        checkTask = VersionUpdateApi.check(forced: forced) { result in
 -            defer {
 -                self.checkTask = nil
@@ -306,26 +331,40 @@
 -                }
 -            }
 -        }
-+    @objc private func openEnginePreferences(_ notification: Notification) {
-+        DispatchQueue.main.async { [weak self] in self?.showPreferences() }
-@@ -302,5 +116,2 @@
++    private func syncInputSettings() {
++        UserDefaults.standard.synchronize()
++        NotificationCenter.default.post(name: MenuAction.settingsDidSync, object: nil)
+@@ -302,5 +134,3 @@
 -    func nonModalAlertWindowControllerDidConfirm(_ controller: NonModalAlertWindowController) {
 -        if let updateNextStepURL = updateNextStepURL {
 -            NSWorkspace.shared.open(updateNextStepURL)
 -        }
 -        updateNextStepURL = nil
-+    @MainActor @IBAction func showAbout(_ sender: Any?) {
-+        XiaoGuAbout.show()
-@@ -309,2 +120,6 @@
++    @objc private func openEnginePreferences(_ notification: Notification) {
++        guard notification.object == nil, notification.userInfo?.isEmpty != false else { return }
++        DispatchQueue.main.async { [weak self] in self?.showPreferences() }
+@@ -309,2 +139,2 @@
 -    func nonModalAlertWindowControllerDidCancel(_ controller: NonModalAlertWindowController) {
 -        updateNextStepURL = nil
++    @MainActor @IBAction func showAbout(_ sender: Any?) {
++        XiaoGuAbout.show()
+@@ -311,0 +142,15 @@
++
++    @MainActor @IBAction func openUnifiedSettings(_ sender: Any?) {
++        showPreferences()
++    }
++
 +    @MainActor
 +    @objc func showPreferences() {
-+        if preferencesWindowController == nil {
-+            preferencesWindowController = PreferencesWindowController()
++        settingsRoute.show { [weak self] in
++            guard let self else { return }
++            if self.preferencesWindowController == nil {
++                self.preferencesWindowController = PreferencesWindowController()
++            }
++            self.preferencesWindowController?.showAndActivate()
 +        }
-+        preferencesWindowController?.showAndActivate()
-@@ -344,0 +160 @@
++    }
+@@ -344,0 +190 @@
 +        guard MenuAction.isPhraseFile(url) else { return }
 --- a/Source/Base.lproj/InfoPlist.strings
 +++ b/Source/Base.lproj/InfoPlist.strings
@@ -373,7 +412,13 @@
 @@ -23 +23 @@
 -                                    <action selector="orderFrontStandardAboutPanel:" target="-2" id="142"/>
 +                                    <action selector="showAbout:" target="494" id="142"/>
-@@ -35 +35 @@
+@@ -25,0 +26,5 @@
++                            <menuItem title="小古注音設定…" keyEquivalent="," id="XGu-A1-Cfg">
++                                <connections>
++                                    <action selector="openUnifiedSettings:" target="494" id="XGu-A2-Cfg"/>
++                                </connections>
++                            </menuItem>
+@@ -35 +40 @@
 -                            <menuItem title="Hide McBopomofo" keyEquivalent="h" id="134">
 +                            <menuItem title="Hide 小古注音" keyEquivalent="h" id="134">
 --- a/Source/Base.lproj/template-data.txt
@@ -383,7 +428,7 @@
 +#   小古注音 ㄒㄧㄠˇ-ㄍㄨˇ-ㄓㄨˋ-ㄧㄣ
 --- a/Source/InputMethodController.swift
 +++ b/Source/InputMethodController.swift
-@@ -53,0 +54,20 @@
+@@ -53,0 +54,44 @@
 +    // IMK callbacks are not main-actor isolated. Defer all caret work until
 +    // after the input event, and keep activation and refreshes in FIFO order.
 +    @MainActor private lazy var inputCaret = InputCaret()
@@ -404,10 +449,36 @@
 +        }
 +    }
 +
-@@ -65,0 +86,2 @@
++    private var preferencesPending = false
++    private var appliedBasisLayout: String?
++
++    @objc private func preferencesChanged(_ notification: Notification) {
++        guard currentClient != nil else { return }
++        preferencesPending = true
++        applyPreferencesIfIdle()
++    }
++
++    // setKeyboardLayout clears the Hanyu Pinyin sequence. Wait until the
++    // current composition (including candidate selection) is finished.
++    private func applyPreferencesIfIdle() {
++        guard preferencesPending, currentClient != nil,
++              state is InputState.Empty || state is InputState.EmptyIgnoringPreviousState ||
++              state is InputState.Committing else { return }
++        preferencesPending = false
++        keyHandler.syncWithPreferences()
++        let layout = Preferences.basisKeyboardLayout
++        if layout != appliedBasisLayout, let active = client() ?? (currentClient as? IMKTextInput) {
++            appliedBasisLayout = layout
++            active.overrideKeyboard(withKeyboardNamed: layout)
++        }
++    }
++
+@@ -65,0 +110,4 @@
 +        NotificationCenter.default.addObserver(
 +            self, selector: #selector(refreshInputCaret(_:)), name: MenuAction.settingsDidSync, object: nil)
-@@ -153,0 +176,18 @@
++        NotificationCenter.default.addObserver(
++            self, selector: #selector(preferencesChanged(_:)), name: MenuAction.preferencesDidChange, object: nil)
+@@ -153,0 +202,18 @@
 +        let showSwitcher = switcherRunning
 +        if showSwitcher {
 +            // IMK forwards selectors, so don't rely on a represented object
@@ -426,19 +497,19 @@
 +            }
 +            menu.addItem(NSMenuItem.separator())
 +        }
-@@ -156,0 +197,5 @@
-+        if showSwitcher {
-+            menu.addItem(
-+                withTitle: "小古注音切換設定…",
-+                action: #selector(showSwitcherSettings(_:)), keyEquivalent: "")
-+        }
-@@ -158,4 +203 @@
+@@ -155 +221 @@
+-            withTitle: NSLocalizedString("McBopomofo Preferences", comment: ""),
++            withTitle: "小古注音設定…",
+@@ -158,4 +224 @@
 -            withTitle: NSLocalizedString("Check for Updates…", comment: ""),
 -            action: #selector(checkForUpdate(_:)), keyEquivalent: "")
 -        menu.addItem(
 -            withTitle: NSLocalizedString("About McBopomofo…", comment: ""),
 +            withTitle: NSLocalizedString("About 小古注音…", value: "關於小古注音…", comment: ""),
-@@ -179,2 +221,8 @@
+@@ -175,0 +239,2 @@
++        appliedBasisLayout = Preferences.basisKeyboardLayout
++        preferencesPending = false
+@@ -179,2 +244,8 @@
 -
 -        (NSApp.delegate as? AppDelegate)?.checkForUpdate()
 +        DispatchQueue.main.async {
@@ -449,15 +520,19 @@
 +                return self.currentClient as? IMKTextInput
 +            }
 +        }
-@@ -183,0 +232 @@
+@@ -183,0 +255 @@
 +        DispatchQueue.main.async { self.inputCaret.deactivate() }
-@@ -189,0 +239 @@
+@@ -184,0 +257 @@
++        preferencesPending = false
+@@ -189,0 +263 @@
 +        defer { refreshInputCaret() }
-@@ -208,0 +259 @@
+@@ -197,0 +272 @@
++            appliedBasisLayout = Preferences.basisKeyboardLayout
+@@ -208,0 +284 @@
 +        defer { refreshInputCaret() }
-@@ -262,0 +314 @@
+@@ -262,0 +339 @@
 +        recordInputCaret(textFrame)
-@@ -277,0 +330,17 @@
+@@ -277,0 +355,11 @@
 +
 +    private var switcherRunning: Bool {
 +        NSRunningApplication.runningApplications(withBundleIdentifier: SwitcherAction.domain)
@@ -469,44 +544,46 @@
 +        DistributedNotificationCenter.default().postNotificationName(
 +            SwitcherAction.name, object: action.rawValue, userInfo: nil, deliverImmediately: true)
 +    }
-+
+@@ -278,0 +367,6 @@
 +    @objc func switcherHUD(_ sender: Any?) { sendSwitcherAction(.hud) }
 +    @objc func switcherCaret(_ sender: Any?) { sendSwitcherAction(.caret) }
 +    @objc func switcherLock(_ sender: Any?) { sendSwitcherAction(.lock) }
 +    @objc func switcherReset(_ sender: Any?) { sendSwitcherAction(.reset) }
 +    @objc func switcherUpdate(_ sender: Any?) { sendSwitcherAction(.update) }
-@@ -278,0 +348,7 @@
-+    @objc func showSwitcherSettings(_ sender: Any?) {
-+        guard switcherRunning else { return }
-+        DistributedNotificationCenter.default().postNotificationName(
-+            Notification.Name("local.jerming.TypeSwitchMini.present"),
-+            object: nil, userInfo: nil, deliverImmediately: true)
-+    }
 +
-@@ -283,0 +360 @@
+@@ -280 +374 @@
+-        super.showPreferences(sender)
++        DispatchQueue.main.async { (NSApp.delegate as? AppDelegate)?.showPreferences() }
+@@ -283,0 +378 @@
 +        defer { refreshInputCaret() }
-@@ -324,4 +400,0 @@
+@@ -324,4 +418,0 @@
 -    @objc func checkForUpdate(_ sender: Any?) {
 -        (NSApp.delegate as? AppDelegate)?.checkForUpdate(forced: true)
 -    }
 -
-@@ -348,0 +422,5 @@
+@@ -348,0 +440,5 @@
 +        Self.reloadSharedPhrases()
 +        checkUserFileIssues()
 +    }
 +
 +    static func reloadSharedPhrases() {
-@@ -355,2 +433 @@
+@@ -355,2 +451 @@
 -        McBopomofoInputMethodController.latestUserFileIssues = []
 -        checkUserFileIssues()
 +        latestUserFileIssues = []
-@@ -383,2 +460 @@
+@@ -383,2 +478 @@
 -        NSApp.orderFrontStandardAboutPanel(sender)
 -        NSApp.activate(ignoringOtherApps: true)
 +        DispatchQueue.main.async { XiaoGuAbout.show() }
-@@ -898,0 +975 @@
+@@ -393,0 +488,5 @@
++        defer {
++            if preferencesPending {
++                DispatchQueue.main.async { [weak self] in self?.applyPreferencesIfIdle() }
++            }
++        }
+@@ -898,0 +998 @@
 +        recordInputCaret(lineHeightRect)
-@@ -931,0 +1009 @@
+@@ -931,0 +1032 @@
 +        recordInputCaret(lineHeightRect)
 --- a/Source/KeyHandler.mm
 +++ b/Source/KeyHandler.mm
@@ -541,10 +618,10 @@
 +	<string>小古注音</string>
 @@ -18 +20 @@
 -	<string>3.1.1</string>
-+	<string>1.4.9</string>
++	<string>4.0.0</string>
 @@ -22 +24 @@
 -	<string>2510</string>
-+	<string>22</string>
++	<string>23</string>
 @@ -27 +29 @@
 -			<key>org.openvanilla.inputmethod.McBopomofo.Bopomofo</key>
 +			<key>local.jerming.inputmethod.KanaBopoA.Bopomofo</key>
@@ -562,40 +639,43 @@
 @@ -91 +93 @@
 -	<string>McBopomofo_1_Connection</string>
 +	<string>KanaBopoA_1_Connection</string>
-@@ -118 +120 @@
+@@ -96,2 +97,0 @@
+-	<key>InputMethodServerPreferencesWindowControllerClass</key>
+-	<string>PreferencesWindowController</string>
+@@ -118 +118 @@
 -				<string>Add to McBopomofo User Phrases</string>
 +				<string>小古注音 – Add to User Phrases</string>
-@@ -134 +136 @@
+@@ -134 +134 @@
 -				<string>Add Bopomofo Readings to Text</string>
 +				<string>小古注音 – Add Bopomofo Readings to Text</string>
-@@ -155 +157 @@
+@@ -155 +155 @@
 -				<string>Add Hanyu Pinyin to Text</string>
 +				<string>小古注音 – Add Hanyu Pinyin to Text</string>
-@@ -176 +178 @@
+@@ -176 +176 @@
 -				<string>Convert Text to Bopomofo Readings</string>
 +				<string>小古注音 – Convert Text to Bopomofo Readings</string>
-@@ -197 +199 @@
+@@ -197 +197 @@
 -				<string>Convert Text to Hanyu Pinyin</string>
 +				<string>小古注音 – Convert Text to Hanyu Pinyin</string>
-@@ -218 +220 @@
+@@ -218 +218 @@
 -				<string>Convert Text to Unicode Taiwanese Braille</string>
 +				<string>小古注音 – Convert Text to Unicode Taiwanese Braille</string>
-@@ -239 +241 @@
+@@ -239 +239 @@
 -				<string>Convert Text to ASCII Taiwanese Braille</string>
 +				<string>小古注音 – Convert Text to ASCII Taiwanese Braille</string>
-@@ -260 +262 @@
+@@ -260 +260 @@
 -				<string>Convert Unicode Taiwanese Braille to Text</string>
 +				<string>小古注音 – Convert Unicode Taiwanese Braille to Text</string>
-@@ -281 +283 @@
+@@ -281 +281 @@
 -				<string>Convert ASCII Taiwanese Braille to Text</string>
 +				<string>小古注音 – Convert ASCII Taiwanese Braille to Text</string>
-@@ -302 +304 @@
+@@ -302 +302 @@
 -				<string>Add Variant Annotation (Need BPMF IVS Font Support)</string>
 +				<string>小古注音 – Add Variant Annotation (Need BPMF IVS Font Support)</string>
-@@ -323 +325 @@
+@@ -323 +323 @@
 -	<string>org.openvanilla.inputmethod.McBopomofo</string>
 +	<string>local.jerming.inputmethod.KanaBopoA</string>
-@@ -328,4 +329,0 @@
+@@ -328,4 +327,0 @@
 -	<key>UpdateInfoEndpoint</key>
 -	<string>https://mcbopomofo.openvanilla.org/updates/Info.plist</string>
 -	<key>UpdateInfoSite</key>
@@ -624,7 +704,10 @@
 +        lines.append("- 小古注音 Settings")
 --- a/Source/PreferencesUI/PreferencesModel.swift
 +++ b/Source/PreferencesUI/PreferencesModel.swift
-@@ -173,10 +172,0 @@
+@@ -170,10 +169,0 @@
+-        }
+-    }
+-
 -    var checkForUpdatesAutomatically: Bool {
 -        get {
 -            UserDefaults.standard.object(forKey: "CheckUpdateAutomatically") as? Bool ?? true
@@ -632,9 +715,17 @@
 -        set {
 -            objectWillChange.send()
 -            UserDefaults.standard.set(newValue, forKey: "CheckUpdateAutomatically")
--        }
--    }
--
+@@ -323,0 +314,6 @@
++        latestSystemReport = await Self.createAndOpenSystemReport()
++    }
++
++    // The main app can request the same local report without instantiating a
++    // second settings model or re-populating its defaults.
++    static func createAndOpenSystemReport() async -> String {
+@@ -327 +322,0 @@
+-        latestSystemReport = report
+@@ -337,0 +333 @@
++        return report
 --- a/Source/PreferencesUI/PreferencesView.swift
 +++ b/Source/PreferencesUI/PreferencesView.swift
 @@ -520,6 +519,0 @@
@@ -750,7 +841,13 @@
 @@ -23 +23 @@
 -                                    <action selector="orderFrontStandardAboutPanel:" target="-2" id="142"/>
 +                                    <action selector="showAbout:" target="494" id="142"/>
-@@ -35 +35 @@
+@@ -25,0 +26,5 @@
++                            <menuItem title="小古注音設定…" keyEquivalent="," id="XGu-A1-Cfg">
++                                <connections>
++                                    <action selector="openUnifiedSettings:" target="494" id="XGu-A2-Cfg"/>
++                                </connections>
++                            </menuItem>
+@@ -35 +40 @@
 -                            <menuItem title="Hide McBopomofo" keyEquivalent="h" id="134">
 +                            <menuItem title="Hide 小古注音" keyEquivalent="h" id="134">
 --- a/Source/zh-Hant.lproj/ServicesMenu.strings

@@ -88,6 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DistributedNotificationCenter.default().addObserver(
             self, selector: #selector(fromSystemMenu(_:)), name: Self.switcherCommand,
             object: nil, suspensionBehavior: .deliverImmediately)
+        if CommandLine.arguments.dropFirst().first == "--settings" { openPreferences() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in self?.initialLaunch = false }
     }
     func configure(_ model: AppModel, testing: Bool = false, caretEnvironment: SmartCaret.Environment = .init()) {
@@ -109,7 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.installInput(self.model.onboard ? .repair : .enable)
             }
             model.onSourceCheck = { [weak self] in self?.scheduleSourceCheck() }
-            model.onEngineSettings = { [weak self] in self?.showEngineSettings() }
+            model.onEngineCommand = { [weak self] command in self?.sendToEngine(command) }
         }
         model.onUpdate = { [weak self] in self?.checkForUpdates() }
         model.onCenter = { [weak self] in self?.hud.resetPosition() }
@@ -211,10 +212,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             group.submenu = phrases
             group.isEnabled = !model.inputBusy
-            row("注音進階設定…", #selector(showEngineSettings), "keyboard").isEnabled = !model.inputBusy
         } else {
             label(model.integrationStatus)
-            _ = row("注音與繁簡…", #selector(openIntegration), "character.bubble")
         }
         menu.addItem(.separator())
         row("右上角浮窗", #selector(toggleHUD)).state = model.prefs.showHUD ? .on : .off
@@ -259,8 +258,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
     @objc func openIntegration() {
+        model.settingsPage = .general
         openPreferences()
-        model.settingsPage = 2
     }
     @objc private func checkSources(_ note: Notification) { scheduleSourceCheck() }
 
@@ -388,13 +387,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
     }
-    private enum EngineCommand: String { case userPhrases, excludedPhrases, reloadPhrases, about }
     @objc private func phraseCommand(_ sender: NSMenuItem) {
         if let action = sender.representedObject as? EngineCommand { sendToEngine(action) }
     }
     @objc private func showAbout() { sendToEngine(.about) }
-    @objc private func showEngineSettings() { sendToEngine(nil) }
-    private func sendToEngine(_ command: EngineCommand?) {
+    private func sendToEngine(_ command: EngineCommand) {
         guard !model.inputBusy, model.onboard else { return }
         model.inputBusy = true
         Task { @MainActor in
@@ -405,12 +402,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if NSRunningApplication.runningApplications(withBundleIdentifier: InputChoice.integratedDomain)
                     .contains(where: { $0.bundleURL?.standardizedFileURL == url.standardizedFileURL }) {
                     DistributedNotificationCenter.default().postNotificationName(
-                        Notification.Name(command == nil ? "com.jerming.KanaBopoA.engine.preferences"
-                                                        : "com.jerming.KanaBopoA.engine.action"),
-                        object: command?.rawValue, userInfo: nil, deliverImmediately: true)
+                        Notification.Name("com.jerming.KanaBopoA.engine.action"),
+                        object: command.rawValue, userInfo: nil, deliverImmediately: true)
                 } else {
                     let config = NSWorkspace.OpenConfiguration()
-                    config.arguments = command.map { ["--action", $0.rawValue] } ?? ["--preferences"]
+                    config.arguments = ["--action", command.rawValue]
                     _ = try await NSWorkspace.shared.openApplication(at: url, configuration: config)
                 }
             } catch {

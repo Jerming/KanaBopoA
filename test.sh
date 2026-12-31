@@ -24,6 +24,11 @@ xcrun swiftc -swift-version 5 -target arm64-apple-macosx27.0 -module-cache-path 
   "$project/Sources/InputEngine.swift" "$project/Tests/Sync/Sync.swift" -o "$build/Sync"
 "$build/Sync"
 
+xcrun swiftc -swift-version 5 -target arm64-apple-macosx27.0 -module-cache-path "$build/swift-cache" \
+  "$project/Sources/InputEngine.swift" "$project/Sources/TypingPreferences.swift" \
+  "$project/Tests/TypingPreferences/main.swift" -o "$build/TypingPreferences"
+"$build/TypingPreferences"
+
 xcrun swiftc -swift-version 5 -D TESTS -target arm64-apple-macosx27.0 -module-cache-path "$build/swift-cache" \
   "$project"/Sources/*.swift "$project/Tests/Update/Update.swift" -o "$build/Update"
 "$build/Update"

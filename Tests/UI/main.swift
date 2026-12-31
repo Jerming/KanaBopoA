@@ -51,7 +51,7 @@ let mock = InputEngine(
             conversionRequests.append(value)
             mode = value
             return true
-        }))
+        }, integrated: .init(read: { mode }, write: { mode = $0; return true })))
 let domain = "local.KanaBopoA.Tests." + UUID().uuidString
 let storage = UserDefaults(suiteName: domain)!
 defer { storage.removePersistentDomain(forName: domain) }
@@ -128,9 +128,11 @@ choices.append(integrated)
 controller.fill(menu)
 precondition(menu.items.compactMap { $0.representedObject as? String }.count == 3)
 precondition(menu.items.filter { $0.title.contains("小麥注音") }.isEmpty)
-for title in ["輸出簡體中文", "使用半形標點符號", "聯想詞", "注音進階設定…", "小古注音設定…", "關於小古注音…"] {
+for title in ["輸出簡體中文", "使用半形標點符號", "聯想詞", "小古注音設定…", "關於小古注音…"] {
     precondition(menu.item(withTitle: title) != nil, title)
 }
+precondition(menu.items.filter { $0.title.contains("設定") }.map(\.title) == ["小古注音設定…"])
+precondition(menu.item(withTitle: "小古注音設定…")?.action == #selector(AppDelegate.openPreferences))
 precondition(menu.item(withTitle: "使用者詞彙")?.submenu?.items.count == 3)
 print("PASS • unified menu, one source, options, phrase commands, settings")
 let initialHUD = model.prefs.showHUD
@@ -172,27 +174,60 @@ precondition(model.info.letter == "ㄅ" && model.info.conversion == "简")
 click(80)
 precondition(model.info.letter == "ㄅ" && model.info.conversion == "繁")
 precondition(conversionRequests == [true, false])
-precondition(model.settingsPage == 3)
-for i in 0...3 {
-    let w = SettingsWindow(model, page: i)
-    w.window!.setFrameOrigin(NSPoint(x: -5700, y: -5700))
-    w.window!.appearance = NSAppearance(named: i == 0 ? .aqua : .darkAqua)
-    w.window!.orderFrontRegardless()
+precondition(model.settingsPage == .general)
+let isolatedPreferences = MainActor.assumeIsolated { TypingPreferences(domain: domain) }
+do {
+    let w = SettingsWindow(model, typing: isolatedPreferences)
+    let panel = w.window!
+    panel.setFrameOrigin(NSPoint(x: -5700, y: -5700))
+    panel.appearance = NSAppearance(named: .darkAqua)
+    panel.orderFrontRegardless()
     run(0.32)
-    capture("settings\(i)", w.window!.contentView!)
-    if i == 2 {
-        let previous = active
-        choices.append(integrated)
-        active = integrated.id
-        mock.refresh()
-        run(0.2)
-        precondition(model.onboard && model.includesInput)
-        capture("settings-repair", w.window!.contentView!)
-        active = previous
-        choices.removeLast()
-        mock.refresh()
+    capture("settings-enable", panel.contentView!)
+    let previous = active
+    choices.append(integrated)
+    active = integrated.id
+    mock.refresh()
+    run(0.25)
+    precondition(model.onboard && model.includesInput)
+    let frame = panel.frame
+    func settingsClick(_ x: CGFloat, _ y: CGFloat) {
+        let point = NSPoint(x: x, y: panel.contentView!.bounds.height - y)
+        for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = NSEvent.mouseEvent(with: kind, location: point, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+                context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+            panel.sendEvent(event)
+        }
+        run(0.17)
     }
+    for (i, page) in SettingsPage.allCases.enumerated() {
+        settingsClick(85, CGFloat(103 + i * 40))
+        precondition(model.settingsPage == page, "Sidebar failed at " + page.rawValue)
+        precondition(frame == panel.frame && w.window === panel)
+        capture("settings-\(i)", panel.contentView!)
+        if page == .typing {
+            settingsClick(696, 367)
+            precondition(storage.object(forKey: "ChooseCandidateUsingSpaceKey") as? Bool == false)
+            settingsClick(696, 367)
+            precondition(storage.object(forKey: "ChooseCandidateUsingSpaceKey") as? Bool == true)
+        }
+        if page == .display {
+            settingsClick(696, 207)
+            precondition(!model.prefs.showHUD)
+            settingsClick(696, 207)
+            precondition(model.prefs.showHUD)
+        }
+    }
+    model.settingsPage = .general
+    panel.appearance = NSAppearance(named: .aqua)
+    run(0.27)
+    capture("settings-light", panel.contentView!)
     w.close()
+    active = previous
+    choices.removeLast()
+    mock.refresh()
+    print("PASS • one settings entry and six working sidebar buttons in one stable window")
 }
 click(80)
 precondition(model.info.conversion == "简")
@@ -545,7 +580,8 @@ precondition(!model.caretTrusted && caret.panel == nil && queryLock.withLock { q
 queryLock.withLock { allowed = true }
 caret.refreshAccess()
 eventually("Grant access") { model.caretTrusted }
-let trustedWindow = SettingsWindow(model, page: 3)
+model.settingsPage = .display
+let trustedWindow = SettingsWindow(model, typing: isolatedPreferences)
 trustedWindow.window!.setFrameOrigin(NSPoint(x: -5500, y: -5500))
 trustedWindow.window!.appearance = NSAppearance(named: .darkAqua)
 trustedWindow.window!.orderFrontRegardless()

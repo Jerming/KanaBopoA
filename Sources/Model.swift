@@ -92,6 +92,10 @@ struct Preferences {
     }
 }
 
+enum EngineCommand: String {
+    case userPhrases, excludedPhrases, reloadPhrases, systemReport, about
+}
+
 final class AppModel: ObservableObject {
     let storage: UserDefaults
     let engine: InputEngine
@@ -111,7 +115,7 @@ final class AppModel: ObservableObject {
     }
     @Published private(set) var info = BadgeInfo(nil, nil)
     @Published private(set) var login = false
-    @Published var settingsPage = 3
+    @Published var settingsPage = SettingsPage.general
     @Published var caretTrusted = false
     @Published var updateStatus: String?
     @Published var inputBusy = false
@@ -121,7 +125,7 @@ final class AppModel: ObservableObject {
     @Published var includesInput = BundledInput.available
     var onInstallInput: (() -> Void)?
     var onSourceCheck: (() -> Void)?
-    var onEngineSettings: (() -> Void)?
+    var onEngineCommand: ((EngineCommand) -> Void)?
     var onUpdate: (() -> Void)?
     var onCaretAccess: (() -> Void)?
     var onDirectSelection: (() -> Void)?

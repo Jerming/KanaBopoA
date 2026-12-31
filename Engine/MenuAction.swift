@@ -41,9 +41,12 @@ enum MenuAction: String, Sendable {
     case reloadPhrases
     case syncSettings
     case about
+    case systemReport
+    case preferencesChanged
 
     static let name = Notification.Name("com.jerming.KanaBopoA.engine.action")
     static let settingsDidSync = Notification.Name("KanaBopoAEngineSettingsDidSync")
+    static let preferencesDidChange = Notification.Name("KanaBopoAEnginePreferencesDidChange")
 
     init?(notification: Notification) {
         guard notification.name == Self.name, notification.userInfo?.isEmpty != false,

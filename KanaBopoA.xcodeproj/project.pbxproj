@@ -9,6 +9,8 @@
 /* Begin PBXBuildFile section */
 		FB121A040000000000000001 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000001 /* App.swift */; };
 		FB121A040000000000000015 /* KeyboardIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000015 /* KeyboardIndex.swift */; };
+		FB121A040000000000000017 /* TypingSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000017 /* TypingSections.swift */; };
+		FB121A040000000000000016 /* TypingPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000016 /* TypingPreferences.swift */; };
 		FB121A040000000000000014 /* BundledInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000014 /* BundledInput.swift */; };
 		FB121A040000000000000013 /* Updater.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000013 /* Updater.swift */; };
 		FB121A040000000000000012 /* UpdatePackage.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000012 /* UpdatePackage.swift */; };
@@ -27,6 +29,8 @@
 /* Begin PBXFileReference section */
 		FB121A030000000000000001 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		FB121A030000000000000015 /* KeyboardIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardIndex.swift; sourceTree = "<group>"; };
+		FB121A030000000000000017 /* TypingSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TypingSections.swift; sourceTree = "<group>"; };
+		FB121A030000000000000016 /* TypingPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TypingPreferences.swift; sourceTree = "<group>"; };
 		FB121A030000000000000014 /* BundledInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BundledInput.swift; sourceTree = "<group>"; };
 		FB121A030000000000000013 /* Updater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Updater.swift; sourceTree = "<group>"; };
 		FB121A030000000000000012 /* UpdatePackage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdatePackage.swift; sourceTree = "<group>"; };
@@ -73,6 +77,8 @@
 			children = (
 				FB121A030000000000000001 /* App.swift */,
 				FB121A030000000000000015 /* KeyboardIndex.swift */,
+				FB121A030000000000000017 /* TypingSections.swift */,
+				FB121A030000000000000016 /* TypingPreferences.swift */,
 				FB121A030000000000000014 /* BundledInput.swift */,
 				FB121A030000000000000013 /* Updater.swift */,
 				FB121A030000000000000012 /* UpdatePackage.swift */,
@@ -179,6 +185,8 @@
 			files = (
 				FB121A040000000000000001 /* App.swift in Sources */,
 				FB121A040000000000000015 /* KeyboardIndex.swift in Sources */,
+				FB121A040000000000000017 /* TypingSections.swift in Sources */,
+				FB121A040000000000000016 /* TypingPreferences.swift in Sources */,
 				FB121A040000000000000014 /* BundledInput.swift in Sources */,
 				FB121A040000000000000013 /* Updater.swift in Sources */,
 				FB121A040000000000000012 /* UpdatePackage.swift in Sources */,

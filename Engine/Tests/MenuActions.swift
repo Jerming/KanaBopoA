@@ -2,7 +2,7 @@ import Foundation
 
 @main
 enum MenuActionTest {
-    @MainActor static func main() throws {
+    @MainActor static func main() async throws {
         var status = InputCaretStatus()
         let now = ContinuousClock.now
         precondition(InputCaretStatus.channel.rawValue == "com.jerming.KanaBopoA.engine.caret")
@@ -97,10 +97,17 @@ enum MenuActionTest {
         print("PASS switcher menu titles, commands and checkmarks")
 
         precondition(MenuAction.about.rawValue == "about")
-        for action in [MenuAction.userPhrases, .excludedPhrases, .reloadPhrases, .syncSettings, .about] {
+        precondition(MenuAction.systemReport.rawValue == "systemReport")
+        precondition(MenuAction.preferencesChanged.rawValue == "preferencesChanged")
+        precondition(MenuAction.settingsDidSync != MenuAction.preferencesDidChange)
+        for action in [MenuAction.userPhrases, .excludedPhrases, .reloadPhrases, .syncSettings, .about,
+                       .systemReport, .preferencesChanged] {
             let notification = Notification(name: MenuAction.name, object: action.rawValue)
             precondition(MenuAction(notification: notification) == action)
             precondition(MenuAction(arguments: ["engine", "--action", action.rawValue]) == action)
+            precondition(MenuAction(arguments: ["engine", "--action", action.rawValue, "/tmp/file"]) == nil)
+            precondition(MenuAction(notification: .init(name: MenuAction.name, object: action.rawValue,
+                                                       userInfo: ["path": "/tmp/file"])) == nil)
         }
         for invalid in ["", "preferences", "showAbout:", "about ", "userPhrases ", "/tmp/data.txt", "file:///tmp/a",
                         "https://example.com/", "syncSettings=true", "reloadPhrases\n", "runScript"] {
@@ -130,5 +137,32 @@ enum MenuActionTest {
         try fm.linkItem(at: file, to: hard)
         precondition(!MenuAction.isPhraseFile(hard))
         print("PASS menu actions, argument validation and phrase file checks")
+
+        precondition(SettingsRoute.present.rawValue == "local.jerming.TypeSwitchMini.present")
+        precondition(SettingsRoute.launchArguments == ["--settings"])
+        precondition(!SettingsRoute.trusted(root))
+        precondition(!SettingsRoute.trusted(link))
+        precondition(!SettingsRoute.trusted(URL(string: "https://example.org")!))
+        let running = await SettingsRoute.openHost(
+            notify: { true }, locate: { fatalError() }, launch: { _ in fatalError() })
+        precondition(running)
+        var polls = 0
+        let justStarted = await SettingsRoute.openHost(
+            notify: { polls += 1; return polls == 2 }, locate: { nil }, launch: { _ in fatalError() })
+        precondition(justStarted)
+        let missing = await SettingsRoute.openHost(
+            notify: { false }, locate: { nil }, launch: { _ in fatalError() })
+        precondition(!missing)
+        for canLaunch in [true, false] {
+            var attempts = 0
+            let result = await SettingsRoute.openHost(
+                notify: { false }, locate: { root }, launch: { url in
+                    precondition(url == root)
+                    attempts += 1
+                    return canLaunch
+                })
+            precondition(attempts == 1 && result == canLaunch)
+        }
+        print("PASS unified settings route, trust checks, startup race and local recovery")
     }
 }

@@ -2,6 +2,8 @@
 
 這個 InputMethodKit 元件沿用[小麥注音 3.1.1](https://github.com/openvanilla/McBopomofo/tree/f5ba010ce8795d283ee336ca7d16380f200bd2ec)的注音引擎、選字與詞庫。主程式負責安裝和更新，元件沒有獨立的更新檢查。
 
+4.0.0（23）將浮窗、切換與注音偏好整合到同一個「小古注音設定…」視窗。從輸入法選單或浮窗右鍵選單都能開啟。只有主程式無法啟動時，引擎才顯示備用的注音設定視窗。
+
 1.4.8（21）讓原生輸入法選單和浮窗選單開啟同一個「關於小古注音」視窗。原生選單在主程式未執行時也能開啟這個視窗。
 
 1.4.6（19）將繁簡游標提示的 Caps Lock 綠點放大到直徑 13 pt。圓心距原圖左側 4.5 pt、上緣 1.5 pt。面板固定在左側保留 2 pt、上緣保留 5 pt，讓綠點跨出外框，開關時原有 34 × 30 pt 圖面保持原位。元件顯示提示時會讀取當下的 Caps Lock 狀態，再沿用既有的 150 毫秒計時器更新。游標靜止或暫停位置查詢時仍會更新，無需額外的鍵盤監聽或權限。
@@ -33,7 +35,7 @@ out=$(mktemp -d /private/tmp/KanaBopoA-IME.XXXXXXXX)
 - IMK 連線名稱為 `KanaBopoA_1_Connection`。預設個人詞庫位於 `~/Library/Application Support/KanaBopoA/Engine/`，格式沿用小麥注音。既有資料的匯入由主程式處理。
 - `ChineseConversionEnabled` 設為真時輸出簡體，未設定時輸出繁體。引擎啟動時不回寫此鍵。`ChineseConversionStyle` 預設為 0，候選字保留繁體，送出時轉換。設為 1 會連同候選字一起轉換。
 - 變更繁簡後，寫入方同步偏好設定並發送 `com.jerming.KanaBopoA.engine.conversionChanged`。接收方只重新讀取，不再發送。
-- 開啟注音設定時，主程式對已啟動的引擎發送 `com.jerming.KanaBopoA.engine.preferences`，冷啟動則傳入 `--preferences`。主程式執行中時，原生輸入法選單也會提供「小古注音切換設定…」，透過 `local.jerming.TypeSwitchMini.present` 顯示主程式設定。
+- 引擎的原生輸入法選單、應用程式選單與舊版入口（`com.jerming.KanaBopoA.engine.preferences` 或 `--preferences`）共用相同流程。主程式執行中時，引擎以 `local.jerming.TypeSwitchMini.present` 要求顯示設定。否則引擎在 `/Applications` 和 `~/Applications` 尋找 `あㄅA 輸入切換.app` 或 `小古注音.app`，核對 Developer ID、團隊與套件識別碼後以 `--settings` 啟動主程式。
 
 1.4.1 起，主程式可將下列單一指令放在分散式通知 `com.jerming.KanaBopoA.engine.action` 的 `object` 欄位，冷啟動則傳入 `--action` 與指令名稱。不接受檔案路徑、網址、指令碼、額外參數或自訂 `userInfo`。
 
@@ -43,6 +45,8 @@ out=$(mktemp -d /private/tmp/KanaBopoA-IME.XXXXXXXX)
 | `excludedPhrases` | 開啟一般注音的排除詞庫 |
 | `reloadPhrases` | 重新載入注音詞庫、排除詞和替換表 |
 | `syncSettings` | 同步偏好設定，包括半形標點 `HalfWidthPunctuationEnable` 和聯想詞 `AssociatedPhrasesEnabled`，兩者預設均關閉 |
+| `preferencesChanged` | 重讀注音偏好並刷新游標提示。詞庫位置變更時重新載入與監看資料夾，組字或選字完成後才套用鍵盤配置與轉換模式 |
+| `systemReport` | 由引擎沿用既有功能建立並開啟本機系統資訊報告，不會傳送報告 |
 | `about` | 顯示「關於小古注音」視窗 |
 
 詞庫位置由引擎既有偏好設定決定。選單僅開啟一般文字檔，拒絕別名和連結。通知不包含輸入文字或詞庫內容。

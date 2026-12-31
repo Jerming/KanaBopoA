@@ -31,7 +31,7 @@ cmp LICENSE.txt "$engine/Notices/McBopomofo.txt"
 cmp ACKNOWLEDGEMENTS.md "$engine/Notices/Acknowledgements.txt"
 cmp "$engine/../LICENSE" "$engine/Notices/XiaoGu.txt"
 cp -R "$engine/Notices" Source/
-cp "$engine/MenuAction.swift" "$engine/InputCaret.swift" "$engine/AboutPanel.swift" Source/
+cp "$engine/MenuAction.swift" "$engine/InputCaret.swift" "$engine/AboutPanel.swift" "$engine/SettingsRoute.swift" Source/
 for locale in Base en; do
     cp "$engine/Credits.rtf" "Source/$locale.lproj/Credits.rtf"
 done
