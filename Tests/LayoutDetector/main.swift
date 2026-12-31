@@ -24,6 +24,11 @@ let positive = [
     "su3cl3!!g4ru,4": "你好！！世界", "su3cl3? y94ru04": "你好？再見",
     "Su3cla87?": "你好嗎？", "Vu,4vu,4su3!": "謝謝你！", "Y94ru04.": "再見。",
     "vm,6vul4gk6ak7g6c.4d9 cjo4?": "學校什麼時候開會？",  // 26 keys plus punctuation
+    "fu/3jp4vm,6vul4gk6ak7g6c.4d9 cjo4?": "請問學校什麼時候開會？",
+    "au/6wu0 vm,6vul4gk6ak7g6c.4g;4dk4?": "明天學校什麼時候上課？",
+    "au/6su06vm,6vul4gk6ak7g6c.4tj/6ru04?": "明年學校什麼時候重建？", // exactly 36 bytes
+    "i 2u04sl3a87?": "喔電腦嗎？", "I 2U04SL3A87?": "喔電腦嗎？",
+    "i su3cl3a87!": "喔你好嗎！", "p d9 xk7a87?": "恩開了嗎？",
     "ji3dk3u3u4fu3d04gj ?": "我可以一起看書？",  // 3 singletons plus 2 multi-character entries
     "ji3dk3u3u4fu3d04gj?": "我可以一起看書？",
     "Okay su3cl3": "Okay 你好", "hi gj bj4z83": "hi 輸入法", "OK su3cl3!": "OK 你好！",
@@ -62,7 +67,16 @@ precondition(medial.missing == "u" && !medial.transposed)
 precondition(medial.reading == detector.detect("2u04sl3hk4g4")?.reading)
 precondition(detector.detect("vm,6vul4c06ru/4")?.missing == "j")
 
+let opening = detector.detect("i 2u04sl3a87?")!
+precondition(opening.score >= 0.995 && opening.missing.isEmpty && !opening.transposed)
+precondition(opening.reading == "ㄛ　ㄉㄧㄢˋ　ㄋㄠˇ　ㄇㄚ˙" && opening.word == "喔電腦嗎？")
+
 let negative = [
+    "i su3cl3", "i su3cla87?", "i 2u04sl3a87.com", "i 2u04sl3a87??", "i  2u04sl3a87?",
+    "i coffee", "i need 2k7a87", "I 2u04SL3A87?", "p echo", "p git status",
+    "fu/3jp4vm,6vul4gk6ak7g6c.4d9 cjo4??", "fu/3jp4vm,6vul4gk6ak7g6c.4d9 cjo",
+    "fu/3jp4vm,6vul4gk6ak7g6c.4d9 cjo4.com", "su3cl3g4ru,4su3cl3g4ru,4su3cl3",
+    "au/6su06vm,6vul4gk6ak7g6c.4tj/6ru04?!", // exceeds the 36-byte bound
     "204sl3", "204sl3e03xu3", "vm,6vul4c06ru/6", "204sl3hk4g4.com",
     "vm,6vul4w06m06", // either 團員 or 田園 could complete this phrase
     "vm,6vul4s06a03", // two different syllables could be missing a medial
@@ -125,6 +139,17 @@ for i in 0..<count {
 precondition(hits <= 5, "synthetic token regressions: \(hits)")
 precondition(sentenceHits <= 5, "punctuated synthetic token regressions: \(sentenceHits)")
 precondition(mixedHits <= 5, "mixed synthetic token regressions: \(mixedHits)")
+// Preserve the previous three random streams. Probe the expanded window
+// separately, including first-tone openers followed by unrelated tokens.
+var longHits = 0
+var vowelHits = 0
+for _ in 0..<count {
+    let length = randomIndex(10) + 27
+    let token = String(decoding: (0..<length).map { _ in alphabet[randomIndex(alphabet.count)] }, as: UTF8.self)
+    if detector.detect(token) != nil { longHits += 1 }
+    if detector.detect("i " + token.prefix(12) + "?") != nil { vowelHits += 1 }
+}
+precondition(longHits <= 5 && vowelHits <= 5, "long synthetic hits \(longHits), vowel hits \(vowelHits)")
 var converted = 0
 let inference = clock.measure {
     for _ in 0..<1_000 {
@@ -137,4 +162,5 @@ precondition(converted == positive.count * 1_000)
 print("PASS • LayoutDetector: \(positive.count) readings, \(negative.count) controls, \(hits)/\(count) synthetic hits")
 print("Capitalized synthetic inputs with punctuation: \(sentenceHits)/\(count) hits")
 print("One known group followed by synthetic inputs: \(mixedHits)/\(count) hits")
+print("Long synthetic inputs: \(longHits)/\(count) hits, first-tone openers: \(vowelHits)/\(count) hits")
 print("Model load: \(load), mean positive inference: \(inference / converted)")

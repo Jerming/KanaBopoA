@@ -15,7 +15,7 @@
 
 **guBopomofo** is an open-source Zhuyin (Bopomofo) IME for Apple Silicon Macs running macOS 27 or later. Built on [McBopomofo](https://github.com/openvanilla/McBopomofo), it shows the active mode beside the cursor. Pick a Traditional candidate (國) and commit its Simplified form (国). We used Codex to build and test the app. Typing happens locally on your Mac.
 
-## 4.1.5（31）｜打成 su3cla87，也能轉回「你好嗎」
+## 4.1.6（32）｜打成 su3cla87，也能轉回「你好嗎」
 
 兩項功能都在 **設定 → 注音與選字**，可以分別開關。下載前請先在 [GitHub Releases](https://github.com/Jerming/guBopomofo/releases/latest) 確認版本，4.0.2 及更早版本沒有這兩項設定。
 
@@ -30,7 +30,9 @@
 
 **忘了關 Caps Lock？** 在小古一般注音裡，打英文時可以照常用 Caps Lock。若誤打的 `su3cla87` 或 `SU3CLA87` 成功轉回「你好嗎」，小古會關閉 Caps Lock，下一個字就能接著打注音。從 U.S. 或 ABC 開始輸入、轉回日文或替換失敗時，鎖定狀態不變。復原會還原文字和大小寫，不會重新開啟 Caps Lock。
 
-4.1.5 修正部分網頁編輯器漏掉首字、回報已替換卻仍顯示原文的問題。若一個介音漏打，只有詞庫和上下文能唯一確定補法時才會補字。送出後的訊息無法追回，請等文字轉換完成再按 Return。這項功能只處理文末剛輸入的短字串。代號也可能像注音，若判斷有誤，請在 **6 秒內**點「復原」，並保持原來的欄位、游標、文字與輸入來源不變。密碼欄、安全輸入和不支援讀寫指定範圍的編輯器會略過。
+4.1.6 保留句首單韻母的第一聲空白。連標點最多辨識 36 鍵，超過 26 個注音鍵或 8 個音節時，整句都要能在詞庫組成多字詞。小古的本機神經網路有 673 個參數，負責辨識輸入模式，選字則使用詞庫。macOS 若只允許直接替換文字，部分網頁編輯器無法寫回。
+
+若一個介音漏打，只有詞庫和上下文能唯一確定補法時才會補字。送出後的訊息無法追回，請等文字轉換完成再按 Return。這項功能只處理文末剛輸入的短字串。代號也可能像注音，若判斷有誤，請在 **6 秒內**點「復原」，並保持原來的欄位、游標、文字與輸入來源不變。密碼欄、安全輸入和不支援讀寫指定範圍的編輯器會略過。
 
 **錯字提示只看正在組的字。** 內建清單收錄 116 種四字詞誤寫，包含繁簡字形。它不檢查已送出的文章，也不會自動改字。各 App 顯示的標記和提示可能不同。
 

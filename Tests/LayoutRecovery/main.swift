@@ -29,6 +29,7 @@ struct NativeEditor: TailEditor {
     var focus: () -> Bool = { true }
     var afterSelection: () -> Void = {}
     var acceptWithoutWriting = false
+    var supportsDirectWrite = true
     var fallback: (String) -> Bool = { _ in fatalError("unexpected secondary delivery") }
     func insertUnicode(_ value: String) -> Bool { fallback(value) }
     init(_ view: NSTextView) {
@@ -50,11 +51,25 @@ struct NativeEditor: TailEditor {
     }
     func write(_ value: String) -> Bool {
         precondition(isWritable && focus())
+        if !supportsDirectWrite { return insertUnicode(value) }
         if !acceptWithoutWriting { view.setAccessibilitySelectedText(value) }
         return true
     }
 }
 
+precondition(RecoveryAccess(trusted: false, postEvents: true) == .unavailable)
+precondition(RecoveryAccess(trusted: true, postEvents: false) == .directOnly)
+precondition(RecoveryAccess(trusted: true, postEvents: true).notice == nil)
+for select in [false, true] {
+    for post in [false, true] {
+        precondition(RecoveryAccess.allowsEditing(selection: select, text: true,
+                                                 explicitlyEditable: false, postEvents: post) == select)
+        precondition(!RecoveryAccess.allowsEditing(selection: select, text: false,
+                                                  explicitlyEditable: false, postEvents: post))
+        precondition(RecoveryAccess.allowsEditing(selection: select, text: false,
+                                                 explicitlyEditable: true, postEvents: post) == (select && post))
+    }
+}
 precondition(EditField.ordinary(kAXTextAreaRole, nil, false))
 precondition(EditField.ordinary(kAXTextFieldRole, "AXStandardTextField", false))
 precondition(!EditField.ordinary(kAXTextFieldRole, kAXSecureTextFieldSubrole, false))
@@ -198,9 +213,14 @@ reset(raw)
 web.fallback = { _ in deliveries += 1; return false }
 precondition(!web.replace(raw, with: word, while: { true }))
 precondition(deliveries == 2 && text.string == raw && NativeEditor(text).atEnd)
+web.supportsDirectWrite = false
+web.fallback = { _ in deliveries += 1; return true } // successful event, no change
+precondition(!web.replace(raw, with: word, while: { true }))
+precondition(deliveries == 3 && text.string == raw && NativeEditor(text).atEnd)
+web.supportsDirectWrite = true
 var checks = 0
 precondition(!web.replace(raw, with: word, while: { checks += 1; return checks <= 2 }))
-precondition(deliveries == 2 && text.string == raw && NativeEditor(text).atEnd)
+precondition(deliveries == 3 && text.string == raw && NativeEditor(text).atEnd)
 reset(raw)
 let initial = NativeEditor(text)
 text.isEditable = false

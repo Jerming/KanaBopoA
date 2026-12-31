@@ -27,6 +27,33 @@ enum CapsLock {
     }
 }
 
+// macOS can allow accessibility for selected apps without allowing
+// keyboard event delivery. Never request broader access automatically.
+enum RecoveryAccess: String {
+    case unavailable, directOnly, directAndUnicode
+
+    init(trusted: Bool, postEvents: Bool) {
+        self = !trusted ? .unavailable : (postEvents ? .directAndUnicode : .directOnly)
+    }
+
+    static var current: Self {
+        let trusted = AXIsProcessTrusted()
+        return Self(trusted: trusted, postEvents: trusted && CGPreflightPostEventAccess())
+    }
+
+    var notice: String? {
+        switch self {
+        case .unavailable: return "請在 macOS 隱私權設定中允許小古注音使用輔助使用功能。"
+        case .directOnly: return "macOS 只允許直接替換文字。部分網頁編輯器無法自動轉換。"
+        case .directAndUnicode: return nil
+        }
+    }
+
+    static func allowsEditing(selection: Bool, text: Bool, explicitlyEditable: Bool, postEvents: Bool) -> Bool {
+        selection && (text || (explicitlyEditable && postEvents))
+    }
+}
+
 enum RecoverySource {
     static func accepts(_ current: InputChoice?, capsLock: Bool) -> Bool {
         guard let current else { return false }
@@ -41,7 +68,7 @@ enum RecoverySource {
 /// Lengths only until a pause, never a document snapshot or a key stream.
 /// Require a run of actual insertions at the end of the same text control.
 struct InsertionRun {
-    // An optional 8-letter prefix and space, 26 layout keys and punctuation.
+    // Entire run, including any English prefix, first-tone spaces and punctuation.
     static let maxLength = 36
     private(set) var start = 0
     private(set) var end = 0
@@ -97,6 +124,8 @@ struct EditField: TailEditor {
     let pid: pid_t
     let element: AXUIElement
     let textArea: Bool
+    let explicitlyEditable: Bool
+    let supportsDirectWrite: Bool
     let selection: NSRange
     let count: Int
 
@@ -145,7 +174,13 @@ struct EditField: TailEditor {
         guard AXValueGetValue(values[0] as! AXValue, .cfRange, &selected),
               selected.location >= 0, selected.length >= 0, selected.location <= n,
               selected.length <= n - selected.location else { return nil }
+        // Freeze the first transport for this snapshot. A changed settable
+        // attribute after selection must never send a second Unicode event.
+        var canSet: DarwinBoolean = false
+        let direct = AXUIElementIsAttributeSettable(field, kAXSelectedTextAttribute as CFString, &canSet)
         return Self(pid: pid, element: field, textArea: kind[0] as? String == kAXTextAreaRole,
+                    explicitlyEditable: kind[4] as? Bool == true,
+                    supportsDirectWrite: direct == .success && canSet.boolValue,
                     selection: NSRange(location: selected.location, length: selected.length), count: n)
     }
 
@@ -181,17 +216,21 @@ struct EditField: TailEditor {
         return AXUIElementSetAttributeValue(element,kAXSelectedTextRangeAttribute as CFString,param) == .success
     }
 
+    private func writable(_ attribute: String) -> Bool {
+        var flag: DarwinBoolean = false
+        return AXUIElementIsAttributeSettable(element, attribute as CFString, &flag) == .success && flag.boolValue
+    }
+
     var isWritable: Bool {
-        for attr in [kAXSelectedTextAttribute, kAXSelectedTextRangeAttribute] {
-            var writable: DarwinBoolean = false
-            guard AXUIElementIsAttributeSettable(element, attr as CFString, &writable) == .success,
-                  writable.boolValue else { return false }
-        }
-        return true
+        return RecoveryAccess.allowsEditing(selection: writable(kAXSelectedTextRangeAttribute), text: supportsDirectWrite,
+            explicitlyEditable: explicitlyEditable, postEvents: !supportsDirectWrite && explicitlyEditable && CGPreflightPostEventAccess())
     }
 
     func write(_ value: String) -> Bool {
-        !IsSecureEventInputEnabled() &&
+        if !supportsDirectWrite {
+            return explicitlyEditable && insertUnicode(value)
+        }
+        return !IsSecureEventInputEnabled() &&
             AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, value as CFString) == .success
     }
 
@@ -234,6 +273,7 @@ protocol TailEditor {
     func matches(_ expected: NSRange) -> Bool
     func select(_ range: NSRange) -> Bool
     func write(_ value: String) -> Bool
+    var supportsDirectWrite: Bool { get }
     func insertUnicode(_ value: String) -> Bool
     func refreshed() -> Self?
 }
@@ -271,7 +311,7 @@ extension TailEditor {
         // Try the alternate transport only on a proven no-op. No second
         // attempt after a timeout, partial commit, changed focus or new edit.
         guard matches(span), text(span) == old else { return false }
-        if valid(), insertUnicode(new), confirmed() == true { return true }
+        if supportsDirectWrite, valid(), insertUnicode(new), confirmed() == true { return true }
         if matches(span), text(span) == old { _ = select(selection) }
         return false
     }
@@ -560,10 +600,11 @@ final class LayoutRecovery: NSObject {
             if model.layoutNotice != nil { model.layoutNotice = nil }
             return
         }
-        let trusted = AXIsProcessTrusted()
+        let access = RecoveryAccess.current
+        let trusted = access != .unavailable
         caps = CapsLock.isOn
         if trusted { startPulse() } else { stopPulse() }
-        let notice = trusted ? nil : "要使用此功能，請在「隱私權與安全性 → 輔助使用」允許小古注音。"
+        let notice = access.notice
         if model.layoutNotice != notice { model.layoutNotice = notice }
         if !trusted && NSApp.isActive && !requestedAccess {
             requestedAccess = true

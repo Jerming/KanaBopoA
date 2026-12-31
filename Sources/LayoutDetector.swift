@@ -116,7 +116,9 @@ nonisolated struct LayoutDetector: Sendable {
             }
         }
         let count = keys.utf8.count
-        guard (5...27).contains(count), let last = keys.last, count <= 26 || "?!.".contains(last) else { return nil }
+        guard count >= 5, let last = keys.last else { return nil }
+        let short = count <= 26 || (count == 27 && "?!.".contains(last))
+        guard short || prefix.isEmpty else { return nil }
         // Normalize an all-uppercase token without changing mixed-case identifiers.
         let allUppercase = !keys.utf8.contains { (97...122).contains($0) }
             && keys.utf8.filter { (65...90).contains($0) }.count >= 2
@@ -131,6 +133,7 @@ nonisolated struct LayoutDetector: Sendable {
             return LayoutDetection(word: prefix + single.word, reading: single.reading,
                                    missing: single.missing, score: single.score, transposed: single.transposed)
         }
+        guard short else { return nil }
         // A complete sentence on each side makes repeated emphasis distinct
         // from a bare identifier with punctuation or an unfinished question.
         if let gap = keys.firstIndex(where: { $0 == "?" || $0 == "!" }) {
@@ -164,11 +167,11 @@ nonisolated struct LayoutDetector: Sendable {
         return nil
     }
 
-    /// A single sentence terminator may follow up to 26 phonetic keystrokes.
+    /// The caller bounds the entire run, including any terminator, to 36 bytes.
     /// Never lowercase a whole identifier or trim arbitrary punctuation.
     private func detectGroup(_ raw: String) -> LayoutDetection? {
-        var bytes = Array(raw.utf8.prefix(28))
-        guard (5...27).contains(bytes.count) else { return nil }
+        var bytes = Array(raw.utf8)
+        guard bytes.count >= 5 else { return nil }
         let suffix: String
         switch bytes.last {
         case UInt8(ascii: "?"): suffix = "？"
@@ -179,12 +182,13 @@ nonisolated struct LayoutDetector: Sendable {
         }
         if !suffix.isEmpty { bytes.removeLast() }
         if (65...90).contains(bytes[0]) { bytes[0] += 32 }  // sentence-initial auto-capitalization
-        guard (5...26).contains(bytes.count), let last = bytes.last,
+        guard bytes.count >= 5, let last = bytes.last,
               bytes.filter({ (97...122).contains($0) }).count >= 2,
               !bytes.contains(UInt8(ascii: "-")), bytes[0] != UInt8(ascii: "/"), bytes[0] != UInt8(ascii: "."),
               !bytes.starts(with: "0x".utf8) else { return nil }
         // One accidentally repeated initial vowel before a tone is unambiguous
         // only if the rest of the phrase can be read without any repairs.
+        let longRun = bytes.count > 26
         let doubled = bytes[0] == bytes[1] && Self.groupID[bytes[0]] == 3
             && (97...122).contains(bytes[0]) && Self.groupID[bytes[2]] == 4
         if doubled { bytes.removeFirst() }
@@ -214,25 +218,46 @@ nonisolated struct LayoutDetector: Sendable {
             if bytes.count - start == 1, suffix.isEmpty, (97...122).contains(last) { return nil }
             syllables.append(String(decoding: bytes[start...], as: UTF8.self))
         }
-        guard (2...8).contains(syllables.count),
+        guard syllables.count >= 2,
               syllables.count < 3 || !syllables.dropFirst().allSatisfy({ $0 == syllables[0] }) else { return nil }
         let score = classify(bytes.filter { $0 != 32 }, finalFirstTone: last == 32 || implicitFinal)
 
         func detection(_ word: String, _ pieces: [String], missing: String = "",
-                       swapScore: Double? = nil) -> LayoutDetection {
+                       confidence: Double = score, transposed: Bool = false) -> LayoutDetection {
             let phonetic = pieces.map { String($0.utf8.compactMap { Self.phonetic[$0] }) }
             return LayoutDetection(word: word + suffix, reading: phonetic.joined(separator: "　"),
-                                   missing: missing, score: swapScore ?? score, transposed: swapScore != nil)
+                                   missing: missing, score: confidence, transposed: transposed)
         }
 
         // Prefer an exact reading. Repair only one malformed syllable, and
         // never alter an explicit tone.
         let malformed = syllables.indices.filter { model.vocab[syllables[$0]] == nil }
-        if score >= 0.998, !implicitFinal, malformed.isEmpty, syllables.count >= 5,
-           syllables[0].utf8.count == 2, Self.groupID[bytes[0]] == 3, Self.groupID[bytes[1]] == 4,
-           let intro = model.vocab[syllables[0]], intro.weight >= -5,
-           let tail = decode(Array(syllables.dropFirst()), singleLimit: 0) {
-            return detection(intro.word + tail.word, syllables)
+        // Beyond the normal repair window, require a full exact phrase
+        // parse. No repairs, implicit endings or low-diversity key runs.
+        if longRun || syllables.count > 8 {
+            guard score >= 0.998, !implicitFinal, !doubled, malformed.isEmpty,
+                  syllables.count >= 8, Set(syllables).count >= 5,
+                  let path = decode(syllables, singleLimit: 0) else { return nil }
+            return detection(path.word, syllables)
+        }
+        if !implicitFinal, malformed.isEmpty, syllables.count >= 4,
+           Self.groupID[bytes[0]] == 3, let intro = model.vocab[syllables[0]], intro.weight >= -5 {
+            if score >= 0.998, syllables.count >= 5, Self.groupID[bytes[1]] == 4,
+               let tail = decode(Array(syllables.dropFirst()), singleLimit: 0) {
+                return detection(intro.word + tail.word, syllables)
+            }
+            // Dropping an explicit first-tone space after a standalone
+            // vowel erases its only boundary. Score both the full sequence
+            // with those boundaries and the unmodified phrase after it.
+            if bytes[1] == 32, (97...122).contains(bytes[0]),
+               bytes.filter({ Self.groupID[$0] == 4 }).count >= 2,
+               let tail = decode(Array(syllables.dropFirst())) {
+                let confidence = min(classify(bytes, finalFirstTone: false),
+                                     classify(Array(bytes.dropFirst(2)), finalFirstTone: false))
+                if confidence >= 0.995 {
+                    return detection(intro.word + tail.word, syllables, confidence: confidence)
+                }
+            }
         }
         guard !doubled else { return nil }
         if malformed.isEmpty {
@@ -284,7 +309,8 @@ nonisolated struct LayoutDetector: Sendable {
             if path.weight > best {
                 if path.word != result?.word { runnerUp = best }
                 best = path.weight
-                result = detection(path.word, pieces, missing: tone, swapScore: swapScore)
+                result = detection(path.word, pieces, missing: tone,
+                                   confidence: swapScore ?? score, transposed: swapScore != nil)
             } else if path.word != result?.word {
                 runnerUp = max(runnerUp, path.weight)
             }
