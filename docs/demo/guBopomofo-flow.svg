@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 404" width="1000" height="404" role="img" aria-labelledby="title desc" lang="zh-Hant">
+  <title id="title">小古注音的組字流程</title>
+  <desc id="desc">小麥詞庫先組字，小古控制器顯示預覽，也負責送字。停頓 160 毫秒後，符合條件的前文和候選會一起送給本機模型。模型回傳選詞和可選修正，並不直接改寫編輯器。</desc>
+  <rect width="1000" height="404" rx="28" fill="#151930"/>
+  <g stroke="#c4bafa" fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M261 100H346m-13-12 13 12-13 12M653 100H737m-13-12 13 12-13 12"/>
+    <path stroke="#6ce6cd" d="M415 164V280m-12-13 12 13 12-13M585 282V166m-12 13 12-13 12 13"/>
+  </g>
+  <g stroke-width="2">
+    <rect x="31" y="38" width="222" height="124" rx="19" fill="#222944" stroke="#535e81"/>
+    <rect x="355" y="38" width="290" height="124" rx="19" fill="#312d59" stroke="#bbafff"/>
+    <rect x="747" y="38" width="222" height="124" rx="19" fill="#222944" stroke="#535e81"/>
+    <rect x="306" y="290" width="388" height="82" rx="18" fill="#153541" stroke="#6ce6cd"/>
+  </g>
+  <g fill="#f4f5ff" font-family="PingFang TC, Noto Sans CJK TC, sans-serif" text-anchor="middle" font-weight="600" font-size="32">
+    <text x="142" y="92">小麥詞庫</text><text x="500" y="92">小古組字控制器</text><text x="858" y="92">編輯器</text>
+    <g fill="#d1d5ed" font-size="24" font-weight="400">
+      <text x="142" y="132">依注音找詞</text><text x="500" y="132">先預覽，再核對</text><text x="858" y="132">收到你送出的字</text>
+      <text x="389" y="243" text-anchor="end">停頓 160 ms 後</text><text x="611" y="243" text-anchor="start">可按 Esc 還原</text>
+    </g>
+    <g fill="#83efda" font-size="28">
+      <text x="389" y="209" text-anchor="end">前文 ＋ 候選</text><text x="611" y="209" text-anchor="start">選詞 ＋ 可選的修正</text>
+      <text x="500" y="341">本機 AI　最多一次推論</text>
+    </g>
+  </g>
+</svg>

@@ -52,7 +52,6 @@ struct Preferences {
     var mcIntegration: Bool
     var smartCaret: Bool
     var showHUD: Bool
-    var fixLayout: Bool
     var directKeys: Bool
     var clickSwitch: Bool
     var shortcut: Shortcut?
@@ -69,7 +68,6 @@ struct Preferences {
         mcIntegration = storage.object(forKey: "mcIntegration") as? Bool ?? upgraded
         smartCaret = storage.object(forKey: "smartCaret") as? Bool ?? true
         showHUD = storage.object(forKey: "showHUD") as? Bool ?? true
-        fixLayout = storage.bool(forKey: "fixLayout")
         directKeys = storage.object(forKey: "directKeys") as? Bool ?? true
         clickSwitch = storage.object(forKey: "clickSwitch") as? Bool ?? true
         if let data = storage.data(forKey: "shortcut") {
@@ -84,7 +82,6 @@ struct Preferences {
         storage.set(smartCaret, forKey:"smartCaret")
         storage.set(showHUD, forKey:"showHUD")
         storage.set(mcIntegration, forKey: "mcIntegration")
-        storage.set(fixLayout, forKey: "fixLayout")
         storage.set(directKeys, forKey: "directKeys")
         storage.set(clickSwitch, forKey: "clickSwitch")
         if let shortcut, let data = try? JSONEncoder().encode(shortcut) {
@@ -143,7 +140,6 @@ final class AppModel: ObservableObject {
         if availableUpdateVersion != nil { return "arrow.down.circle.fill" }
         return isUpToDate ? "checkmark.circle" : "arrow.triangle.2.circlepath"
     }
-    @Published var layoutNotice: String?
     @Published var inputBusy = false
     @Published var awaitingConsent = false
     @Published var inputNotice: String?

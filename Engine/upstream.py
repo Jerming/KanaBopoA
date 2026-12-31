@@ -11,7 +11,9 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 PIN = json.loads((HERE / "upstream.lock.json").read_text())
-PATCHES = ["KanaBopoA.patch", "Trim.patch", "TypoHighlight.patch"]
+PATCHES = ["KanaBopoA.patch", "Trim.patch", "TypoHighlight.patch",
+           "ZhuyinOptions.patch", "SmartInput.patch"]
+SWIFT_UNITS = ["LocalAdvisor", "Composition", "CompositionAdvice", "TypoHighlight"]
 COPIES = ["MenuAction.swift", "InputCaret.swift", "AboutPanel.swift", "SettingsRoute.swift", "PhraseHook.swift"]
 HEADER = re.compile(rb"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@.*")
 
@@ -103,12 +105,8 @@ def prepare(src, local=None):
     for name in PATCHES:
         patch(src, name)
     source = src / "Source"
-    for name in COPIES:
+    for name in COPIES + [unit + ".swift" for unit in SWIFT_UNITS]:
         shutil.copyfile(HERE / name, source / name)
-    with (source / "InputMethodController.swift").open("ab") as f:
-        f.write(b"\n" + (HERE.parent / "Sources/NativeTransport.swift").read_bytes())
-        f.write(b"\n" + (HERE / "NativeClient.swift").read_bytes())
-        f.write(b"\n" + (HERE / "TypoHighlight.swift").read_bytes())
     for file, notice in [("LICENSE.txt", "McBopomofo"), ("ACKNOWLEDGEMENTS.md", "Acknowledgements")]:
         require(digest(src / file) == digest(HERE / "Notices" / (notice + ".txt")), "review " + file)
     require(digest(HERE.parent / "LICENSE") == digest(HERE / "Notices/XiaoGu.txt"), "local license")

@@ -31,11 +31,16 @@ static void check(BOOL ok, const char *message) {
 @property(nonatomic, copy) NSString *sent;
 @end
 @implementation ProbeClient
+- (void)overrideKeyboardWithKeyboardNamed:(NSString *)layout {}
+- (NSRange)markedRange { return self.marked.length ? NSMakeRange(0, self.marked.length) : NSMakeRange(NSNotFound, 0); }
 - (void)insertText:(id)text replacementRange:(NSRange)range {
+    check(range.location == NSNotFound, "explicit commit outside composition");
     check(self.sent == nil && [text isKindOfClass:NSString.class], "duplicate or styled commit");
     self.sent = text;
+    self.marked = nil;
 }
 - (void)setMarkedText:(id)text selectionRange:(NSRange)selection replacementRange:(NSRange)range {
+    check(range.location == NSNotFound, "explicit overwrite of client text");
     self.marked = [text isKindOfClass:NSString.class] ? [[NSAttributedString alloc] initWithString:text] : text;
     self.selection = selection;
 }
@@ -77,7 +82,7 @@ static IMKInputController *controller(void) {
 }
 
 // Construct a key value and pass it directly to the controller. No NSApp or
-// system event queue receives it. Neither activation nor menu() is called.
+// system event queue receives it.
 static void typeKey(IMKInputController *ime, ProbeClient *target, NSString *text, unsigned short code,
                     NSEventModifierFlags flags) {
     NSEvent *key = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:flags
@@ -90,12 +95,14 @@ static void type(IMKInputController *ime, ProbeClient *target, NSString *text, u
     typeKey(ime, target, text, code, 0);
 }
 
-// Caps Lock must pass ordinary text through. The host can then inspect a
-// complete, high-confidence sequence without guessing on individual keys.
+// Keep advice at its default. Even a fully decodable Zhuyin sequence must
+// reach the client one literal character at a time while Caps Lock is held.
 static void capsEnglish(BOOL uppercase) {
     configure(NO, NO, YES);
     IMKInputController *ime = controller();
     ProbeClient *client = [ProbeClient new];
+    [ime activateServer:client];
+    hint = nil;
     NSString *letters = @"hello su3cl3a87";
     unsigned short codes[] = {4, 14, 37, 37, 31, 49, 1, 32, 20, 8, 37, 20, 0, 28, 26};
     for (NSUInteger i = 0; i < letters.length; i++) {
@@ -104,7 +111,18 @@ static void capsEnglish(BOOL uppercase) {
         check([client.sent isEqual:expected] && !client.marked.length, "Caps Lock must commit lowercase letters and digits");
         client.sent = nil;
     }
-    printf("PASS Caps Lock %s → raw lowercase English, spaces and tone digits\n", uppercase ? "uppercase" : "lowercase");
+    [ime commitComposition:client];
+    check(!hint && !client.sent && !client.marked.length, "delayed or duplicated Caps Lock input");
+    type(ime, client, @"e", 14);
+    type(ime, client, @"j", 38);
+    type(ime, client, @"i", 34);
+    type(ime, client, @"6", 22);
+    check([client.marked.string isEqual:@"國"] && !client.sent, "failed to resume Zhuyin after Caps Lock");
+    type(ime, client, @"\r", 36);
+    [ime deactivateServer:client];
+    check([client.sent isEqual:@"國"], "Caps Lock leaked into next composition");
+    printf("PASS default advice, Caps Lock %s → literal lowercase English, spaces and digits, then Zhuyin\n",
+           uppercase ? "uppercase" : "lowercase");
 }
 
 static void country(BOOL simplified) {
@@ -181,6 +199,27 @@ static void typo(BOOL enabled) {
     printf("PASS typo %s, original committed unchanged\n", enabled ? "highlight and suggestion" : "off");
 }
 
+#include "ZhuyinOptions.inc"
+
+static void commitOwnership(void) {
+    configure(YES, NO, YES);
+    IMKInputController *ime = controller();
+    ProbeClient *owner = [ProbeClient new];
+    ProbeClient *other = [ProbeClient new];
+    [ime activateServer:owner];
+    type(ime, owner, @"e", 14);
+    type(ime, owner, @"j", 38);
+    type(ime, owner, @"i", 34);
+    type(ime, owner, @"6", 22);
+    [ime commitComposition:other];
+    check(!other.sent && !other.marked, "foreign commit wrote to a different client");
+    check(!owner.sent && [owner.marked.string isEqual:@"國"], "foreign commit consumed the owner's input");
+    [ime commitComposition:owner];
+    [ime deactivateServer:owner];
+    check([owner.sent isEqual:@"国"] && !owner.marked.length, "owner lost composition or script conversion");
+    puts("PASS forced Zhuyin commit goes to the owner exactly once");
+}
+
 int probeMain(void) {
     @autoreleasepool {
         setbuf(stdout, NULL);
@@ -196,6 +235,8 @@ int probeMain(void) {
         capsEnglish(YES);
         capsEnglish(NO);
         features();
+        commitOwnership();
+        zhuyinOptions();
         configure(NO, NO, YES);
         [LanguageModelManager loadUserPhrasesWithPlainBopomofoEnabled:NO];
         typo(YES);

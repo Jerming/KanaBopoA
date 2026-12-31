@@ -271,6 +271,11 @@ final class TypingPreferences: ObservableObject {
             && !(path as NSString).standardizingPath.lowercased().hasSuffix(".app/contents/resources/add-phrase-hook.sh")
     }
 
+    var onDeviceAdvice: Bool {
+        get { read("OnDeviceAdvice", true) }
+        set { write("OnDeviceAdvice", newValue) }
+    }
+
     var highlightTypos: Bool {
         get { read("HighlightTypos", true) }
         set { write("HighlightTypos", newValue) }

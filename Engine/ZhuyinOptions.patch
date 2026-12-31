@@ -1,0 +1,126 @@
+--- a/Source/KeyHandler.h
++++ b/Source/KeyHandler.h
+@@ -67,6 +67,9 @@
+                       maxCandidateCount:(size_t)maxCandidateCount;
+ 
+ - (void)syncWithPreferences;
++- (NSArray<NSString *> *)compositionOptions NS_SWIFT_NAME(compositionOptions());
++- (BOOL)applyCompositionOption:(NSString *)value NS_SWIFT_NAME(applyCompositionOption(_:));
++
+ - (void)fixNodeWithReading:(NSString *)reading
+                                  value:(NSString *)value
+                    originalCursorIndex:(size_t)originalCursorIndex
+--- a/Source/KeyHandler.mm
++++ b/Source/KeyHandler.mm
+@@ -47,6 +47,58 @@
+ 
+ InputMode InputModeBopomofo = @"local.jerming.inputmethod.KanaBopoA.Bopomofo";
+ InputMode InputModePlainBopomofo = @"local.jerming.inputmethod.KanaBopoA.PlainBopomofo";
++
++namespace {
++using Grid = Formosa::Gramambular2::ReadingGrid;
++constexpr size_t kMaxReadings = 64;
++constexpr size_t kMaxOptions = 8;
++
++struct Composition {
++    double score = 0;
++    std::string text;
++    std::vector<std::pair<Grid::NodePtr, size_t>> path;
++};
++
++// N-best version of the grid walk. Keep distinct prefixes at each reading
++// boundary, allowing the same text to come from different word boundaries.
++std::vector<Composition> rankedCompositions(const Grid& grid)
++{
++    if (!grid.length() || grid.length() > kMaxReadings) return {};
++    std::vector<std::vector<Composition>> best(grid.length() + 1);
++    best.front().emplace_back();
++    for (size_t i = 0; i < grid.length(); ++i) {
++        const auto& reading = grid.readings()[i];
++        if (reading.empty() || reading.front() == '_' || reading == " ") return {};
++        const auto& span = grid.spans()[i];
++        for (size_t n = 1; n <= span.maxLength(); ++n) {
++            const auto& node = span.nodeOf(n);
++            if (!node) continue;
++            if (node->isOverridden()) return {};
++            const auto& words = node->unigrams(); // already sorted by score
++            auto& dest = best[i + n];
++            for (const auto& prefix : best[i]) {
++                for (size_t j = 0; j < std::min(words.size(), kMaxOptions); ++j) {
++                    double score = prefix.score + words[j].score();
++                    if (dest.size() == kMaxOptions && score <= dest.back().score) break;
++                    // Standalone phonetic symbols are also dictionary entries.
++                    if (words[j].value() == node->reading()) continue;
++                    auto text = prefix.text + words[j].value();
++                    auto same = std::find_if(dest.begin(), dest.end(), [&](const auto& c) { return c.text == text; });
++                    if (same != dest.end()) {
++                        if (same->score >= score) continue;
++                        dest.erase(same);
++                    }
++                    auto pos = std::find_if(dest.begin(), dest.end(), [&](const auto& c) { return c.score < score; });
++                    auto added = dest.insert(pos, Composition{score, std::move(text), prefix.path});
++                    added->path.emplace_back(node, j);
++                    if (dest.size() > kMaxOptions) dest.pop_back();
++                }
++            }
++        }
++    }
++    return std::move(best.back());
++}
++} // namespace
+ 
+ @implementation KeyHandler {
+     std::shared_ptr<Formosa::Gramambular2::LanguageModel> _emptySharedPtr;
+@@ -166,6 +218,52 @@
+         Preferences.keyboardLayout = KeyboardLayoutStandard;
+     }
+     _languageModel->setExternalConverterEnabled(Preferences.chineseConversionStyle == ChineseConversionStyleModel);
++}
++
++- (std::vector<Composition>)_rankedCompositionOptions
++{
++    if (_inputMode != InputModeBopomofo || !_bpmfReadingBuffer->isEmpty() ||
++        _grid->cursor() != _grid->length() || _grid->length() != _latestWalk.totalReadings ||
++        Preferences.bopomofoFontAnnotationSupportEnabled) return {};
++    for (const auto& node : _latestWalk.nodes) {
++        if (node->isOverridden() || node->value() == node->reading() ||
++            node->score() == McBopomofo::UserPhrasesLM::kUserUnigramScore) return {};
++    }
++    return rankedCompositions(*_grid);
++}
++
++- (NSArray<NSString *> *)compositionOptions
++{
++    auto options = [self _rankedCompositionOptions];
++    if (options.empty()) return @[];
++    NSString *current = ((InputStateInputting *)[self buildInputtingState]).composingBuffer;
++    NSMutableOrderedSet<NSString *> *result = [NSMutableOrderedSet orderedSetWithObject:current];
++    for (const auto& item : options) {
++        NSString *text = @(item.text.c_str());
++        if (text.length) [result addObject:text];
++    }
++    return result.array;
++}
++
++- (BOOL)applyCompositionOption:(NSString *)value
++{
++    // Revalidate against the live lattice, then change only the current walk.
++    // Editing walks the original grid again. No override or training is stored.
++    for (const auto& option : [self _rankedCompositionOptions]) {
++        if (![value isEqualToString:@(option.text.c_str())]) continue;
++        std::vector<Grid::NodePtr> nodes;
++        for (const auto& [node, index] : option.path) {
++            if (!index) {
++                nodes.push_back(node);
++            } else {
++                std::vector<Formosa::Gramambular2::LanguageModel::Unigram> word{node->unigrams()[index]};
++                nodes.push_back(std::make_shared<Grid::Node>(node->reading(), node->spanningLength(), std::move(word)));
++            }
++        }
++        _latestWalk.nodes = std::move(nodes);
++        return YES;
++    }
++    return NO;
+ }
+ 
+ - (void)fixNodeWithReading:(NSString *)reading value:(NSString *)value originalCursorIndex:(size_t)originalCursorIndex useMoveCursorAfterSelectionSetting:(BOOL)flag

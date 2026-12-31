@@ -4,16 +4,11 @@ extension SettingsView {
     var typingPage: some View {
         VStack(alignment: .leading, spacing: 16) {
             tile {
-                typingToggle("text.badge.checkmark", "標出疑似錯字", $typing.highlightTypos,
-                             caption: "組字時標出常見誤寫並建議正字，保留原文。")
+                typingToggle("sparkles", "本機 AI 選詞與校對", $typing.onDeviceAdvice,
+                             caption: "一般注音用 Apple Intelligence 選詞，按 Esc 還原。")
                 rule
-                typingToggle("keyboard.badge.ellipsis", "自動轉回注音或日文", $model.prefs.fixLayout,
-                             caption: "英文誤打 su3cla87 可轉回「你好嗎」，aiueo 可轉回「あいうえお」。透過輔助使用在本機辨識。")
-                if model.prefs.fixLayout {
-                    Text(model.layoutNotice ?? "在小古用 Caps Lock 打英文時，成功轉回中文會自動關閉 Caps Lock。日文需加入 macOS 日文羅馬字輸入法。")
-                        .font(.system(size: 12)).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true).padding(.leading, 47).padding(.bottom, 12)
-                }
+                typingToggle("text.badge.checkmark", "標出疑似錯字", $typing.highlightTypos,
+                             caption: "組字時標出疑似錯字。按 Tab 接受 AI 建議，Esc 忽略。")
             }
             tile {
                 row("keyboard", "注音鍵盤") {

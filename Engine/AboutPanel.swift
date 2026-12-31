@@ -90,7 +90,7 @@ private struct AboutContent: View {
             }
             Divider()
             HStack {
-                Text("誤打辨識在 Mac 上執行，打字內容不會傳給雲端 AI。")
+                Text("錯字提示只檢查組字中的文字，不會改動已輸入的內容。")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
                 Spacer()
                 Button("授權與致謝…") { showingLicenses = true }.controlSize(.small)

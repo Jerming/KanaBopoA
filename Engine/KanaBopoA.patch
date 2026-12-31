@@ -514,14 +514,14 @@
 -        (NSApp.delegate as? AppDelegate)?.checkForUpdate()
 +        DispatchQueue.main.async {
 +            guard self.currentClient != nil else { return }
-+            NativeClient.activate(self); self.inputCaret.activate { [weak self] in
++            self.inputCaret.activate { [weak self] in
 +                guard let self, self.currentClient != nil else { return nil }
 +                if let live = self.client() { return live }
 +                return self.currentClient as? IMKTextInput
 +            }
 +        }
 @@ -183,0 +255 @@
-+        DispatchQueue.main.async { NativeClient.deactivate(self); self.inputCaret.deactivate() }
++        DispatchQueue.main.async { self.inputCaret.deactivate() }
 @@ -184,0 +257 @@
 +        preferencesPending = false
 @@ -189,0 +263 @@
@@ -618,10 +618,10 @@
 +	<string>小古注音</string>
 @@ -18 +20 @@
 -	<string>3.1.1</string>
-+	<string>4.1.9</string>
++	<string>5.0.3</string>
 @@ -22 +24 @@
 -	<string>2510</string>
-+	<string>35</string>
++	<string>44</string>
 @@ -27 +29 @@
 -			<key>org.openvanilla.inputmethod.McBopomofo.Bopomofo</key>
 +			<key>local.jerming.inputmethod.KanaBopoA.Bopomofo</key>

@@ -1,5 +1,4 @@
 """Fail before compiling if an upstream update undoes a guBopomofo integration."""
-import json
 from pathlib import Path
 import plistlib
 import re
@@ -102,13 +101,14 @@ def check(src, read=read_text):
         main.swift AppDelegate.swift InputState.swift InputMethodController.swift
         InputMethodController+KeyHandlerDelegate.swift InputMethodController+CandidateControllerDelegate.swift
         Preferences.swift KeyHandler.mm LanguageModelManager.mm MenuAction.swift
-        InputCaret.swift SettingsRoute.swift AboutPanel.swift PhraseHook.swift""", IME, source)
+        InputCaret.swift SettingsRoute.swift AboutPanel.swift PhraseHook.swift TypoHighlight.swift
+        LocalAdvisor.swift Composition.swift CompositionAdvice.swift""", IME, source)
     expect("IME project", project, forbidden=("PreferencesWindowController.swift", "PreferencesView.swift",
                                              "PreferencesModel.swift", "add-phrase-hook.sh"))
-    target_sources(code(read(ROOT / "KanaBopoA.xcodeproj/project.pbxproj")), "KanaBopoA", """
+    host_files = target_sources(code(read(ROOT / "KanaBopoA.xcodeproj/project.pbxproj")), "KanaBopoA", """
         App.swift Model.swift TypingPreferences.swift TypingSections.swift InputEngine.swift
         SmartCaret.swift GlobalShortcut.swift Settings.swift BundledInput.swift UpdatePackage.swift
-        LayoutWeights.swift LayoutDetector.swift LayoutRecovery.swift NativeTransport.swift RomajiDetector.swift""", HOST, host)
+        HUD.swift KeyboardIndex.swift ReleaseFeed.swift UpdateMonitor.swift UpdateReminders.swift Updater.swift""", HOST, host)
 
     meta = plistlib.loads(read(source / "McBopomofo-Info.plist").encode())
     main = plistlib.loads(read(ROOT / "Info.plist").encode())
@@ -185,19 +185,55 @@ def check(src, read=read_text):
            "setMarkedText(presentation.marked,selectionRange:NSMakeRange(Int(state.cursorIndex),0)",
            "show(tooltip:presentation.tooltip,", forbidden=("insertText(", "commit("))
     typo = code(read(ROOT / "Engine/TypoHighlight.swift"))
-    require(controller.endswith(typo), "TypoHighlight not integrated")
+    require(ime("TypoHighlight.swift") == typo, "TypoHighlight not integrated")
     expect("typo privacy", typo, "!secureInput()", "IsSecureEventInputEnabled()",
            'defaults.object(forKey:"HighlightTypos")as?Bool??true', "suggestion.isEmpty",
            "original.string.utf16", "marked?.addAttributes(", forbidden=("URLSession", "AXUIElement",
            "NSPasteboard", "insertText(", "replaceCharacters(", "NSLog(", "print("))
 
+    session, advice = ime("Composition.swift"), ime("CompositionAdvice.swift")
+    pipeline = controller + session + advice
+    require(sum(ime(f).count(".insertText(") for f in files if f.endswith(".swift")) == 1, "single IMK writer")
+    expect("single IMK writer", controller, "guardownsComposition(client)else", "varbuffer=text", "!converted.isEmpty")
+    # Checking a result before display and checking it again on Tab are separate
+    # obligations. A matching expression in another file cannot satisfy either.
+    expect("advice lifecycle", controller, "handleAdviceKey(event,client:client)",
+           "advice.invalidate(clearContext:true)", "scheduleAdvice(for:state,", "event.type==.keyUp")
+    expect("advice lifecycle", session, "range.length==text.utf16.count", "current==anchor")
+    expect("advice lifecycle", advice, "keyHandler.compositionOptions()", "keyHandler.applyCompositionOption(",
+           "generation==advice.generation", "live.markedRange()", "target.markedRange()", "fix.applying(to:text,at:anchor)",
+           "current==anchor", "ObjectIdentifier(liveasAnyObject)==owner", "LocalAdvisor.isHan(original)",
+           "!Task.isCancelled", "self?.advice.context", "LocalAdvisor.Request(context:context,current:original,candidates:options,",
+           "selected.range.location==anchor.range.location", "text:result.selection")
+    advisor = ime("LocalAdvisor.swift")
+    expect("one inference", advisor, "SystemLanguageModel.default", "checkedSuggestion(in:selection,",
+           "request.labels.firstIndex(of:label)", "session.respond(to:request.prompt,")
+    require(advice.count("LocalAdvisor.advise(") == 1 and advisor.count("awaitinfer(") == 1 and
+            (pipeline + advisor).count(".respond(") == 1, "one inference per composition")
+    expect("IMK native options", ime("KeyHandler.mm"), "compositionOptions", "applyCompositionOption:")
+    expect("retired mixed input", pipeline + ime("KeyHandler.mm") + ime("KeyHandler.h") + project +
+           app("TypingPreferences") + app("TypingSections") + ime("LocalAdvisor.swift"),
+           forbidden=("MixedInput", "mixedInput", "MixedToken", "JapaneseCandidates", "Japanese.tsv",
+                      "decodeZhuyin:", "pendingStandardKeys", "isZhuyinPrefix:", "discardPendingReading",
+                      "finishMixed(", "中英日混打"))
+    require(not (source / "Japanese.tsv").exists() and not (source / "Notices/Mozc.txt").exists(),
+            "retired mixed input resources")
+    for module in ("LocalAdvisor", "Composition", "CompositionAdvice"):
+        unit = code(read(ROOT / ("Engine/" + module + ".swift")))
+        require(unit and ime(module + ".swift") == unit, "Missing smart input module " + module)
+        expect("private composition", unit, forbidden=("AXUIElement", "NSPasteboard", "CGEvent",
+               "URLSession", "NSLog(", "print(", "selectedRange(", "attributedSubstring(",
+               "UserDefaults.standard.set(", "DistributedNotificationCenter", "IOHID", "socket("))
+    expect("smart settings", session, 'object(forKey:"OnDeviceAdvice")')
+    expect("on-device inference", advice, "!IsSecureEventInputEnabled()")
     settings = app("TypingPreferences")
     expect("host defaults", settings, 'read("Big5InputEnabled",false)', 'read("HighlightTypos",true)',
            'write("HighlightTypos",newValue)', 'read("AddPhraseHookEnabled",false)',
            'read("AddPhraseHookPath","")', 'appending(path:"KanaBopoA/Engine")',
            'read("UseCustomUserPhraseLocation",false)', "InputChoice.integratedDomain")
-    expect("settings UI", app("TypingSections"), "$typing.highlightTypos", "$typing.big5InputEnabled",
-           "$model.prefs.fixLayout", "model.onEngineCommand?(.systemReport)")
+    expect("advice preferences", settings, 'read("OnDeviceAdvice",true)')
+    expect("settings UI", app("TypingSections"), "$typing.onDeviceAdvice", "$typing.highlightTypos", "$typing.big5InputEnabled",
+           "model.onEngineCommand?(.systemReport)")
     expect("app", app("App"), "caret.start()", "hud.show()", "monitor.start()", "sendToEngine(",
            "BundledInput.prepare(host:host,directory:BundledInput.folder,importing:false)")
     expect("install", app("BundledInput"), "tryUpdatePackage.verifyCode(app,identifier:InputChoice.integratedDomain",
@@ -206,81 +242,32 @@ def check(src, read=read_text):
     expect("shortcuts", app("GlobalShortcut"), "[kVK_ANSI_1,kVK_ANSI_2,kVK_ANSI_3,kVK_ANSI_4].map",
            "modifiers:UInt32(kEventKeyModifierFnMask)")
     expect("host model", app("Model"), "self.performDirect(index+1)", "engine.direct(number)",
-           '!IsSecureEventInputEnabled()', 'storage.set(fixLayout,forKey:"fixLayout")')
-    assignments = [code(line) for line in read(host / "Model.swift").splitlines()
-                   if re.match(r'^\s*(?:self\.)?fixLayout\s*=', line)]
-    require(assignments == ['fixLayout=storage.bool(forKey:"fixLayout")'], "recovery opt-in default")
+           "!IsSecureEventInputEnabled()")
     expect("languages", app("InputEngine"), f'letintegratedDomain="{IME}"',
            'case2:target=sources.first{$0.id=="com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese"}',
            "case3,4:", "write?(number==4)")
     expect("protected fields", app("SmartCaret"), "kAXSecureTextFieldSubrole", "geometryOnly:true",
            "IsSecureEventInputEnabled()")
-    expect("local classifier", app("LayoutDetector"), "LayoutWeights.json.utf8", "funcdetect(",
-           "model.nn", forbidden=("URLSession", "NSPasteboard"))
-    expect("recovery wiring", app("App"), "layoutRecovery=LayoutRecovery(model)", "layoutRecovery?.refresh()", "layoutRecovery?.stop()")
-    recovery = app("LayoutRecovery")
-    expect("recovery opt-in", recovery,
-           "letactive=model.prefs.fixLayout&&model.onboard&&!model.inputBusyif!active||pid!=undoPID{dismiss()}",
-           "guardactiveelse{events?.stop();events=nil", "guardtrusted,letpid,pid!=getpid(),letsource=english()",
-           "model.prefs.fixLayout,!model.inputBusy,model.engine.isCurrent(source)else{return}",
-           "guardself.model.engine.isCurrent(expected),self.model.prefs.fixLayoutelse{return}")
-    # Check complete predicates and ordering, not only the presence of field
-    # names. Protected editors must be rejected before querying text length.
-    expect("recovery privacy", recovery,
-           '->Bool{!protected&&[kAXTextFieldRole,kAXTextAreaRole].contains(role??"")'
-           '&&(subrole==nil||subrole==""||subrole=="AXStandardTextField")}',
-           "guard!IsSecureEventInputEnabled(),AXIsProcessTrusted(),"
-           "NSWorkspace.shared.frontmostApplication?.processIdentifier==pidelse{returnnil}",
-           'guardletkind=attributes([kAXRoleAttribute,kAXSubroleAttribute,"AXProtectedContent",'
-           'kAXEnabledAttribute,"AXEditable"]),ordinary(kind[0]as?String,kind[1]as?String,kind[2]as?Bool==true),'
-           'kind[3]as?Bool!=false,kind[4]as?Bool!=false,!IsSecureEventInputEnabled(),'
-           'letvalues=attributes([kAXSelectedTextRangeAttribute,kAXNumberOfCharactersAttribute])',
-           "kAXStringForRangeParameterizedAttribute", "AXUIElementIsAttributeSettable",
-           "guardatEnd,length>0,length<=min(count,InsertionRun.maxLength)",
-           "guardisWritable,matches(selection),text(span)==old,valid(),matches(selection),valid(),write(new)",
-           "field.count==stagedEnd.location&&field.text(span)==old&&field.text(appended)==new",
-           "guardletstaged=verifyAppend(),valid(),staged.isWritable,staged.matches(staged.selection),both(staged),valid()",
-           'guardstaged.select(span),staged.matches(span),both(staged),valid(),staged.matches(span),valid(),staged.write("")',
-           "final.count==end.location,final.selection==end,final.text(result)==new,valid()",
-           "guardokelse{model.onFlash?",
-           "!IsSecureEventInputEnabled()&&AXUIElementSetAttributeValue(element,kAXSelectedTextAttribute",
-           "LayoutDetector.bundled()",
-           "detector.detect(raw)", "model.engine.select(target.id)", "undoChange()", "field.atEnd",
-           forbidden=("NSPasteboard", "kAXValueAttribute", "CGEvent.tapCreate", "NSEvent.addGlobalMonitor",
-                      "URLSession", "NSLog(", "print("))
-    transaction = recovery[recovery.find("funcreplace(_old:String"):recovery.find("enumRecoveredText:")]
-    require(transaction.count("select(span)") == 1 and transaction.count('write("")') == 1
-            and transaction.find("write(new)") < transaction.find("verifyAppend(),valid()")
-            < transaction.find("staged.select(span)") < transaction.find('staged.write("")')
-            < transaction.find("final.text(result)==new") and ".postToPid(" not in recovery,
-            "recovery privacy: append and verify both ranges before removing the original")
+    expect("Caps Lock indicator", app("SmartCaret"),
+           "model.setCapsLock(CGEventSource.flagsState(.combinedSessionState).contains(.maskAlphaShift))")
+    # SmartCaret may ask about geometry. It must not read content, change
+    # selections, or reintroduce a second writer for already committed text.
+    for name in sorted(host_files):
+        text = code(read(host / name))
+        expect("host editor access", text, forbidden=(
+            "AXUIElementSetAttributeValue(", "AXStringForRange", "AXAttributedStringForRange",
+            "AXStringForTextMarkerRange", "AXAttributedStringForTextMarkerRange",
+            "kAXValueAttribute", "kAXSelectedTextAttribute", '"AXValue"', '"AXSelectedText"',
+            "CGEvent.tapCreate(", ".postToPid(", "IOHIDSetModifierLockState("))
+        expect("retired layout conversion", text, forbidden=(
+            "fixLayout", "LayoutRecovery", "LayoutDetector", "LayoutWeights", "RomajiDetector",
+            "NativeTransport", "NativeClient", "socket(AF_UNIX,"))
+    expect("retired IMK receiver", active, forbidden=(
+        "NativeClient", "NativeTransport", "fixLayout", "socket(AF_UNIX,"))
     bridge = code(read(src / "Packages/OpenCCBridge/Sources/OpenCCBridge/OpenCCBridge.swift"))
     for converter in ("t2s", "s2t"):
         expect("nonempty conversion", bridge, "guardletresult=" + converter +
                "?.convert(string),!result.isEmptyelse{returnstring}returnresult")
-    transport = app("NativeTransport")
-    require(transport in controller, "authenticated IMK delivery: transport mismatch")
-    expect("authenticated IMK delivery", transport, "LOCAL_PEERTOKEN", "SecCodeCheckValidity(",
-           "trusted(fd,id:ime,pid:pid)", "trusted(fd,id:host)", "req.stamp>latest",
-           "socket(AF_UNIX,SOCK_STREAM,0)", "SecCodeSignatureFlags.runtime.rawValue",
-           forbidden=("AF_INET", "NSPasteboard", "URLSession", "NSLog(", "print("))
-    expect("IMK edit checks", controller, "NativeClient.activate(self)", "NativeClient.deactivate(self)",
-           "guardreq.valid,!IsSecureEventInputEnabled()", "client.bundleIdentifier()==id",
-           "guardletprior=appended,prior.editor==req.editor", "selected==NSRange(location:req.start,length:req.length)",
-           "client.insertText(req.text,replacementRange:NSRange(location:NSNotFound,length:NSNotFound))")
-    expect("IMK unchanged only", recovery, "letignored=!native&&unchanged&&valid()",
-           "guard!ok,ignored,case.zhuyin=match,target.isIntegrated,!target.isPlain,Self.idle(since:started)",
-           "matches(value.isEmpty?span:selection)", "NativeTransport.send(", "guardokelse{model.onFlash?")
-    expect("Japanese recovery", recovery, "RomajiDetector.detect(raw)", "match.target(in:model.engine)",
-           'engine.sources.first{$0.id=="com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese"}',
-           "showUndo(pid:pid,source:expected,label:label)", "model.engine.current?.id!=undoSource")
-    expect("local romaji", app("RomajiDetector"), "funcdetect(",
-           forbidden=("NSPasteboard", "URLSession", "NSLog(", "print("))
-    payload = read(host / "LayoutWeights.swift").split('#"""', 1)
-    require(len(payload) == 2 and '"""#' in payload[1], "Missing local model")
-    weights = json.loads(payload[1].split('"""#', 1)[0])
-    require(weights.get("vocab") and all(weights.get("nn", [])) and weights.get("nn"),
-            "Empty layout model")
 
 
 if __name__ == "__main__":
