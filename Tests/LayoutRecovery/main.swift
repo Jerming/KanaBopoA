@@ -68,6 +68,15 @@ let us = InputChoice(id: "com.apple.keylayout.US", name: "U.S.", symbol: "英")
 let ja = InputChoice(id: "com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese", name: "日本語", symbol: "日")
 let other = InputChoice(id: "test.jp", name: "日本語", symbol: "日")
 let zh = InputChoice(id: InputChoice.integratedDomain + ".KanaBopoA.Bopomofo", name: "小古", symbol: "注")
+let plain = InputChoice(id: InputChoice.integratedDomain + ".PlainBopomofo", name: "傳統", symbol: "注")
+for caps in [false, true] {
+    precondition(RecoverySource.accepts(us, capsLock: caps))
+    precondition(RecoverySource.accepts(zh, capsLock: caps) == caps)
+    precondition(RecoverySource.accepts(ja, capsLock: caps) == caps)
+    precondition(!RecoverySource.accepts(other, capsLock: caps))
+    precondition(!RecoverySource.accepts(plain, capsLock: caps))
+    precondition(!RecoverySource.accepts(nil, capsLock: caps))
+}
 var sources = [us, other, zh]
 let engine = InputEngine(backend: .init(enabledSources: { sources }, currentID: { us.id },
                                         select: { _ in fatalError("no actual selection in a lookup test") },
@@ -79,6 +88,8 @@ precondition(hiragana?.target(in: engine) == nil)
 sources.append(ja)
 engine.refresh()
 precondition(hiragana?.target(in: engine)?.id == ja.id)
+precondition(RecoveredText.detect("SU3CLA87", using: detector, standard: true, simplified: false) == .zhuyin("你好嗎"))
+precondition(RecoveredText.detect("AIUEO", using: detector, standard: false, simplified: false) == .japanese("あいうえお"))
 let cn = RecoveredText.detect("su3cla87", using: detector, standard: true, simplified: true)
 precondition(cn == .zhuyin("你好吗") && cn?.target(in: engine)?.id == zh.id)
 precondition(RecoveredText.detect("su3cla87", using: detector, standard: false, simplified: true) == nil)
@@ -120,7 +131,7 @@ func reset(_ content: String) {
     text.setSelectedRange(NSRange(location: content.utf16.count, length: 0))
 }
 for prefix in ["", "前綴！", "𠮷 👩🏽‍💻 中\n"] {
-    for (input, output) in [(raw, word), (raw, simplified!), ("aiueo", "あいうえお")] {
+    for (input, output) in [(raw, word), (raw, simplified!), ("aiueo", "あいうえお"), ("AIUEO", "あいうえお"), ("SU3CLA87", word)] {
         reset(prefix)
         run.reset(text.accessibilityNumberOfCharacters())
         for (i, char) in input.enumerated() {

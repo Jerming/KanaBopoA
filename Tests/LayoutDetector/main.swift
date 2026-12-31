@@ -12,6 +12,10 @@ let positive = [
     "5j/ jp6": "中文", "gj bj4z83": "輸入法", "gjbj4z83": "輸入法", "vu,4vu,4": "謝謝",
     "ao6m/48 ": "沒用啊", "ao6m/48": "沒用啊", "ao6m/48!": "沒用啊！",
     "D9 xk7a87?": "開了嗎？", "d9 xk7a87?": "開了嗎？", "Su3cl3.": "你好。",
+    "SU3CL3?": "你好？", "SU3CLA87": "你好嗎", "D9 XK7A87?": "開了嗎？",
+    "Okay SU3CL3": "Okay 你好", "OK SU3CL3 G4RU,4!": "OK 你好 世界！",
+    "su3cl3g4ur,4": "你好世界", "vm,6vul4g86j5;4w94?": "學校啥狀態？",
+    "vm,6vul4g865j;4w94?": "學校啥狀態？",
     "Su3cla87?": "你好嗎？", "Vu,4vu,4su3!": "謝謝你！", "Y94ru04.": "再見。",
     "vm,6vul4gk6ak7g6c.4d9 cjo4?": "學校什麼時候開會？",  // 26 keys plus punctuation
     "ji3dk3u3u4fu3d04gj ?": "我可以一起看書？",  // 3 singletons plus 2 multi-character entries
@@ -43,6 +47,9 @@ precondition(detector.detect("D9 xk7a87?")?.score == detector.detect("d9 xk7a87"
 let mixed = detector.detect("Hey su3cl3 ii6su3cl3g4ru,4?")!
 precondition(mixed.reading == "ㄋㄧˇ　ㄏㄠˇ ㄛˊ　ㄋㄧˇ　ㄏㄠˇ　ㄕˋ　ㄐㄧㄝˋ")
 precondition(mixed.score >= 0.995 && mixed.missing.isEmpty)
+let swapped = detector.detect("su3cl3g4ur,4")!
+precondition(swapped.transposed && swapped.missing.isEmpty)
+precondition(swapped.reading == detector.detect("su3cl3g4ru,4")?.reading)
 
 let negative = [
     "git su3cl3", "echo su3cl3", "sudo su3cl3", "rm su3cl3", "nl su3cl3", "fm su3cl3", "ul su3cl3",
@@ -54,7 +61,10 @@ let negative = [
     "Hi su3cl3 i6", "Hey su3cl3 ii6su3cl3?", "Hey su3cl3 iii6su3cl3g4ru,4?",
     "wow ii6su3cla87", "hi ao6m/48 ", "Hey su3cl3 su3cla87?", "Hi su3cl3 su3cl3??",
     "Thankyou y94ru04 ii6vu,4vu,4y94ru04?!", "Hey y94ru04 ii6vu,4vu,4y94ru04?!",
-    "SU3CL3?", "D9 xK7a87?", "Su3cL3", "Su3cl3.com", "https://example.com/su3cl3?",
+    "g4ur,4", "us3cl3g4ur,4", "su3cl3g4ur,4 su3cl3", "vm,6vul4j5;4", "g86vm,6vul45j;4w94",
+    "SU3cL3?", "SU3CL3.com", "SU3CL3@EXAMPLE.ORG", "SU3CL3_123", "GIT SU3CL3", "X86_64",
+    "UTF8", "SHA256", "AB12CD34", "ABCDEF1234", "HTTPS://A.COM/SU3CL3", "HKEY_LOCAL_MACHINE",
+    "D9 xK7a87?", "Su3cL3", "Su3cl3.com", "https://example.com/su3cl3?",
     "Su3cl3@site.tw", "v4.3.6?", "Go1234!", "Gpt4?", "ABC123?", "git/Su3cl3!", "Su3cl3??",
     "Su3cl3.?", "D9  xk7a87?", "ao6m/48  ", "ao6m/48  ?", "su3cl3u", "Su3cl3 ?", "ao6m/48?!",
     "vm,6vul4gk6ak7g6c.4d9 cjo4??", "vm,6vul4gk6ak7g6c.4d9 cjo48", "vm,6vul4gk6ak7g6c.4d9 cjo48?",

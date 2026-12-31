@@ -1,6 +1,35 @@
 import AppKit
 import ApplicationServices
 import Carbon
+import OSLog
+
+// Optional, local test instrumentation. The only values it can emit are
+// fixed pipeline stages, never text, keys, editor identities or positions.
+private enum RecoveryStage: String {
+    case started, attached, unavailable, baseline, editing, candidate, matched, applied, rejected
+    private static let log: Logger? = CommandLine.arguments.contains("--diagnose-recovery")
+        ? Logger(subsystem: "local.jerming.TypeSwitchMini", category: "Recovery") : nil
+    private static let deadline = ProcessInfo.processInfo.systemUptime + 600
+    func trace() {
+        guard Self.log != nil, ProcessInfo.processInfo.systemUptime < Self.deadline else { return }
+        Self.log?.debug("stage=\(self.rawValue, privacy: .public)")
+    }
+}
+
+enum RecoverySource {
+    static func accepts(_ current: InputChoice?, capsLock: Bool) -> Bool {
+        guard let current else { return false }
+        switch current.id {
+        case "com.apple.keylayout.US", "com.apple.keylayout.ABC": return true
+        case "com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese": return capsLock
+        default: return capsLock && current.isIntegrated && !current.isPlain
+        }
+    }
+
+    static var capsLock: Bool {
+        CGEventSource.flagsState(.combinedSessionState).contains(.maskAlphaShift)
+    }
+}
 
 /// Lengths only until a pause, never a document snapshot or a key stream.
 /// Require a run of actual insertions at the end of the same text control.
@@ -236,6 +265,7 @@ private final class RecoverySession: @unchecked Sendable {
     private var previous: AXUIElement?
     private var run = InsertionRun()
     private var revision = 0
+    private var retryScheduled = false
     private static let queue = DispatchQueue(label:"guBopomofo.recovery", qos:.userInitiated)
     private static let detector = try? LayoutDetector.bundled()
     typealias Ready = @MainActor (String, RecoveredText, AXUIElement, Int) -> Void
@@ -246,16 +276,32 @@ private final class RecoverySession: @unchecked Sendable {
     func change(reset: Bool) {
         Self.queue.async { [weak self] in self?.sample(reset: reset) }
     }
-    private func sample(reset: Bool) {
+    private func sample(reset: Bool, retry: Bool = true) {
         guard live else { return }
-        if reset { previous = nil }
-        guard let field = EditField.current(pid), field.atEnd else {
-            revision += 1; previous = nil; return
+        if reset || IsSecureEventInputEnabled() { previous = nil; revision += 1 }
+        let focused = EditField.current(pid)
+        if let focused, focused.selection.length > 0 { previous = nil; revision += 1; return }
+        guard let field = focused, field.atEnd else {
+            // Some editors announce an edit before moving the caret. Allow
+            // one settling pass, but never bridge a selection or a new focus.
+            if retry, !IsSecureEventInputEnabled() {
+                guard !retryScheduled else { return }
+                retryScheduled = true
+                Self.queue.asyncAfter(deadline: .now() + .milliseconds(28)) { [weak self] in
+                    self?.retryScheduled = false
+                    self?.sample(reset: false, retry: false)
+                }
+            } else {
+                RecoveryStage.unavailable.trace()
+                revision += 1; previous = nil
+            }
+            return
         }
         if previous == nil || !CFEqual(previous!, field.element) {
             revision += 1
             previous = field.element
             run.reset(field.count)
+            RecoveryStage.baseline.trace()
             _ = Self.detector
             return
         }
@@ -263,6 +309,7 @@ private final class RecoverySession: @unchecked Sendable {
         revision += 1
         run.observe(field.count, now: ProcessInfo.processInfo.systemUptime)
         guard run.eligible else { return }
+        RecoveryStage.editing.trace()
         let stamp = revision
         Self.queue.asyncAfter(deadline: .now() + .milliseconds(300)) { [weak self] in
             guard let self, self.live, self.revision == stamp else { return }
@@ -278,6 +325,7 @@ private final class RecoverySession: @unchecked Sendable {
             || InsertionRun.boundary(field.text(NSRange(location:run.start-1,length:1)) ?? "")
         guard let raw = InsertionRun.token(added, afterBoundary: before),
               live, !IsSecureEventInputEnabled() else { return }
+        RecoveryStage.candidate.trace()
         let domain = InputChoice.integratedDomain as CFString
         let standard = (CFPreferencesCopyAppValue("KeyboardLayout" as CFString, domain) as? Int ?? 0) == 0
         let simplified = CFPreferencesCopyAppValue("ChineseConversionEnabled" as CFString, domain) as? Bool ?? false
@@ -285,6 +333,7 @@ private final class RecoverySession: @unchecked Sendable {
                                                simplified: simplified) else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self, self.live else { return }
+            RecoveryStage.matched.trace()
             self.ready(raw, match, field.element, field.count)
         }
     }
@@ -308,38 +357,49 @@ private final class RecoverySession: @unchecked Sendable {
 }
 
 private final class LayoutEvents {
-    private let observer: AXObserver
+    private var observer: AXObserver?
     let session: RecoverySession
-    init?(_ session: RecoverySession) {
+    init(_ session: RecoverySession) {
+        self.session = session
+        session.change(reset: true)
+        RecoveryStage.started.trace()
         var handle: AXObserver?
         guard AXObserverCreate(session.pid, { _, _, name, context in
             guard let context else { return }
             let owner = Unmanaged<LayoutEvents>.fromOpaque(context).takeUnretainedValue()
             owner.session.change(reset: name as String == kAXFocusedUIElementChangedNotification
                                     || name as String == kAXFocusedWindowChangedNotification)
-        }, &handle) == .success, let handle else { return nil }
+        }, &handle) == .success, let handle else { RecoveryStage.unavailable.trace(); return }
         self.observer = handle
-        self.session = session
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(handle), .commonModes)
         DispatchQueue.global(qos:.utility).async { [self] in
             let app = AXUIElementCreateApplication(session.pid)
             guard AXUIElementSetMessagingTimeout(app,0.06) == .success else { return }
+            var attached = false
             for name in [kAXFocusedUIElementChangedNotification, kAXFocusedWindowChangedNotification,
                          kAXSelectedTextChangedNotification, kAXValueChangedNotification] {
-                _ = AXObserverAddNotification(observer, app, name as CFString, Unmanaged.passUnretained(self).toOpaque())
+                let status = AXObserverAddNotification(handle, app, name as CFString,
+                                                       Unmanaged.passUnretained(self).toOpaque())
+                if status == .success && (name == kAXSelectedTextChangedNotification ||
+                                         name == kAXValueChangedNotification) { attached = true }
             }
-            session.change(reset: true)
+            (attached ? RecoveryStage.attached : .unavailable).trace()
+            session.change(reset: false)
         }
     }
     func stop() {
         session.stop()
-        CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
+        if let observer {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
+        }
     }
 }
 
 @MainActor
 final class LayoutRecovery: NSObject {
     private let model: AppModel
+    private var pulse: Timer?
+    private var caps = false
     private var events: LayoutEvents?
     private var expiry: Timer?
     private var undoPanel: NSPanel?
@@ -360,14 +420,39 @@ final class LayoutRecovery: NSObject {
 
     func stop() {
         if let observer { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
+        stopPulse()
         events?.stop()
         events = nil
         dismiss()
     }
 
     private func english() -> String? {
-        let current = model.engine.current?.id
-        return current == "com.apple.keylayout.US" || current == "com.apple.keylayout.ABC" ? current : nil
+        let current = model.engine.current
+        return RecoverySource.accepts(current, capsLock: caps) ? current?.id : nil
+    }
+
+    private func stopPulse() {
+        pulse?.invalidate()
+        pulse = nil
+    }
+
+    // AX notifications can be missing or coalesced. Sample only geometry
+    // while the keyboard is active. No keyboard hook, key codes or key text.
+    private func startPulse() {
+        guard pulse == nil else { return }
+        let timer = Timer(timeInterval: 0.075, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self else { timer.invalidate(); return }
+                if self.caps != RecoverySource.capsLock { self.refresh() }
+                guard !self.busy, let session = self.events?.session, !IsSecureEventInputEnabled(),
+                      CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) < 0.17
+                else { return }
+                session.change(reset: false)
+            }
+        }
+        timer.tolerance = 0.012
+        pulse = timer
+        RunLoop.main.add(timer, forMode: .common)
     }
 
     func refresh() {
@@ -376,10 +461,13 @@ final class LayoutRecovery: NSObject {
         if !active || pid != undoPID { dismiss() }
         guard active else {
             events?.stop(); events = nil
+            stopPulse()
             if model.layoutNotice != nil { model.layoutNotice = nil }
             return
         }
         let trusted = AXIsProcessTrusted()
+        caps = RecoverySource.capsLock
+        if trusted { startPulse() } else { stopPulse() }
         let notice = trusted ? nil : "要使用此功能，請在「隱私權與安全性 → 輔助使用」允許小古注音。"
         if model.layoutNotice != notice { model.layoutNotice = notice }
         if !trusted && NSApp.isActive && !requestedAccess {
@@ -395,7 +483,7 @@ final class LayoutRecovery: NSObject {
         }
         guard events?.session.pid != pid || events?.session.source != source else { return }
         events?.stop()
-        dismiss()
+        if model.engine.current?.id != undoSource { dismiss() }
         let session = RecoverySession(pid:pid,source:source) { [weak self] raw, match, field, length in
             self?.apply(pid:pid, source:source, raw:raw, match:match, field:field, length:length)
         }
@@ -405,6 +493,7 @@ final class LayoutRecovery: NSObject {
     private func apply(pid: pid_t, source: String, raw: String, match: RecoveredText, field: AXUIElement, length: Int) {
         guard !busy, let session = events?.session, session.pid == pid, session.source == source,
               let target = match.target(in: model.engine),
+              RecoverySource.accepts(model.engine.current, capsLock: RecoverySource.capsLock),
               model.prefs.fixLayout, !model.inputBusy, model.engine.isCurrent(source) else { return }
         // Leave an English greeting and its formatting intact. The selected
         // suffix alone is compared, replaced and held for undo.
@@ -422,10 +511,11 @@ final class LayoutRecovery: NSObject {
         RecoverySession.apply(pid:pid, target:field, length:length, raw:raw, word:word, session:session) { [weak self] ok in
             guard let self else { return }
             self.busy = false
+            (ok ? RecoveryStage.applied : .rejected).trace()
             guard ok, self.events?.session === session, self.model.prefs.fixLayout,
                   self.model.engine.isCurrent(source), !IsSecureEventInputEnabled(),
                   NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
-            let switched = self.model.engine.select(target.id)
+            let switched = source == target.id || self.model.engine.select(target.id)
             let expected = switched ? target.id : source
             let label = switched ? match.label : "已轉換文字，切換失敗"
             self.showUndo(pid: pid, source: expected, label: label) { [weak self] in
@@ -436,7 +526,7 @@ final class LayoutRecovery: NSObject {
                                       raw:word, word:raw, session:nil) { [weak self] reverted in
                     guard let self else { return }
                     self.busy = false
-                    if reverted && switched && self.model.engine.isCurrent(target.id)
+                    if reverted && switched && source != target.id && self.model.engine.isCurrent(target.id)
                         && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid {
                         _ = self.model.engine.select(source)
                     } else if !reverted { self.model.onFlash?("內容已變動，無法復原") }

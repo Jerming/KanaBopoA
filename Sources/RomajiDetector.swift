@@ -14,7 +14,13 @@ nonisolated enum RomajiDetector {
             input.removeLast()
         }
         guard (5...26).contains(input.count) else { return nil }
-        if (65...90).contains(input[0]) { input[0] += 32 } // sentence auto-capitalization
+        // A Caps Lock run must consist entirely of capitals. Mixed-case
+        // identifiers stay untouched, as do abbreviations outside the grammar.
+        if input.allSatisfy({ (65...90).contains($0) }) {
+            for i in input.indices { input[i] += 32 }
+        } else if (65...90).contains(input[0]) {
+            input[0] += 32 // sentence auto-capitalization
+        }
         guard input.allSatisfy({ (97...122).contains($0) }),
               let kana = parse(input) else { return nil }
         // Common phonetic spellings of the greeting particle.

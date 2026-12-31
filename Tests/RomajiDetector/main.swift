@@ -1,6 +1,7 @@
 import Foundation
 
 let examples = [
+    "AIUEO": "あいうえお", "KONNICHIWA!": "こんにちは！", "ARIGATOU": "ありがとう",
     "aiueo": "あいうえお", "Aiueo": "あいうえお", "Konnichiwa!": "こんにちは！",
     "konnichiha": "こんにちは", "konnichiwa": "こんにちは", "konnitiwa": "こんにちは",
     "konbanwa": "こんばんは", "konnbannha": "こんばんは", "ohayougozaimasu": "おはようございます",
@@ -27,7 +28,7 @@ for (raw, expected) in examples {
     precondition(RomajiDetector.detect(raw) == expected, "Unexpected result for \(raw)")
 }
 let rejected = [
-    "", "a", "ai", "to", "no", "go", "to no go", "aiue", "AIUEO", "aiUEo", "nihonGo",
+    "", "a", "ai", "to", "no", "go", "to no go", "aiue", "AIUEO_URL", "TOKYO", "SUSHI", "HELLO", "HTTP", "JAPAN", "AIUEO.NET", "aiUEo", "nihonGo",
     "sushi", "sushi!", "anime", "Tokyo", "tokyo", "toukyou", "romaji", "kawaii", "kawaii?",
     "ramen", "sake", "karaoke", "samurai", "ninja", "katakana", "hiragana", "pokemon", "emoji",
     "banana", "Canada", "tomato", "casino", "motto", "piano", "tuna", "hello", "world", "sense", "matte",
