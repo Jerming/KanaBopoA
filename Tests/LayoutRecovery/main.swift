@@ -28,6 +28,9 @@ struct NativeEditor: TailEditor {
     let selection: NSRange
     var focus: () -> Bool = { true }
     var afterSelection: () -> Void = {}
+    var acceptWithoutWriting = false
+    var fallback: (String) -> Bool = { _ in fatalError("unexpected secondary delivery") }
+    func insertUnicode(_ value: String) -> Bool { fallback(value) }
     init(_ view: NSTextView) {
         self.view = view
         count = view.accessibilityNumberOfCharacters()
@@ -47,7 +50,7 @@ struct NativeEditor: TailEditor {
     }
     func write(_ value: String) -> Bool {
         precondition(isWritable && focus())
-        view.setAccessibilitySelectedText(value)
+        if !acceptWithoutWriting { view.setAccessibilitySelectedText(value) }
         return true
     }
 }
@@ -177,6 +180,27 @@ for prefix in ["", "前綴！", "𠮷 👩🏽‍💻 中\n"] {
         precondition(text.string == prefix + input && NativeEditor(text).atEnd)
     }
 }
+// Rich editors can acknowledge the AX write while ignoring its value.
+// A fallback must prove the original selection was untouched, once.
+reset(raw)
+var web = NativeEditor(text)
+web.acceptWithoutWriting = true
+var deliveries = 0
+web.fallback = { newText in
+    precondition(text.accessibilitySelectedText() == raw)
+    deliveries += 1
+    text.setAccessibilitySelectedText(newText)
+    return true
+}
+precondition(web.replace(raw, with: word, while: { true }))
+precondition(deliveries == 1 && text.string == word && NativeEditor(text).atEnd)
+reset(raw)
+web.fallback = { _ in deliveries += 1; return false }
+precondition(!web.replace(raw, with: word, while: { true }))
+precondition(deliveries == 2 && text.string == raw && NativeEditor(text).atEnd)
+var checks = 0
+precondition(!web.replace(raw, with: word, while: { checks += 1; return checks <= 2 }))
+precondition(deliveries == 2 && text.string == raw && NativeEditor(text).atEnd)
 reset(raw)
 let initial = NativeEditor(text)
 text.isEditable = false

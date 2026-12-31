@@ -71,7 +71,8 @@ struct InsertionRun {
     // Limit delayed work by actual edits, not by the global keyboard clock.
     // Remote keyboards and accessibility clients can update the editor
     // without resetting the local session's key-down timestamp.
-    func settled(at now: Double) -> Bool { eligible && (0.16...1.45).contains(now - time) }
+    static let quiet: TimeInterval = 0.11
+    func settled(at now: Double) -> Bool { eligible && (Self.quiet...1.45).contains(now - time) }
 
     var eligible: Bool { additions >= 3 && (5...Self.maxLength).contains(end - start) }
     var range: NSRange { NSRange(location: start, length: end - start) }
@@ -95,6 +96,7 @@ struct InsertionRun {
 struct EditField: TailEditor {
     let pid: pid_t
     let element: AXUIElement
+    let textArea: Bool
     let selection: NSRange
     let count: Int
 
@@ -143,7 +145,7 @@ struct EditField: TailEditor {
         guard AXValueGetValue(values[0] as! AXValue, .cfRange, &selected),
               selected.location >= 0, selected.length >= 0, selected.location <= n,
               selected.length <= n - selected.location else { return nil }
-        return Self(pid: pid, element: field,
+        return Self(pid: pid, element: field, textArea: kind[0] as? String == kAXTextAreaRole,
                     selection: NSRange(location: selected.location, length: selected.length), count: n)
     }
 
@@ -163,8 +165,14 @@ struct EditField: TailEditor {
     }
 
     func matches(_ expected: NSRange) -> Bool {
-        guard let other = refreshed() else { return false }
-        return count == other.count && expected == other.selection
+        // Web accessibility trees can lag a successful range selection.
+        for delay in [0.0, 0.005, 0.011, 0.016] {
+            if delay > 0 { Thread.sleep(forTimeInterval: delay) }
+            guard let other = refreshed(), count == other.count else { return false }
+            if other.selection == expected { return true }
+            guard expected.length > 0, other.selection == selection else { return false }
+        }
+        return false
     }
 
     func select(_ range: NSRange) -> Bool {
@@ -187,6 +195,29 @@ struct EditField: TailEditor {
             AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, value as CFString) == .success
     }
 
+    // Some rich editors acknowledge AXSelectedText without applying it.
+    // One printable Unicode payload to the verified process only. No paste,
+    // shortcut, deletion, Return, global event stream or per-key sequence.
+    func insertUnicode(_ value: String) -> Bool {
+        let units = Array(value.utf16)
+        guard (1...InsertionRun.maxLength).contains(units.count),
+              value.unicodeScalars.allSatisfy({ (32...126).contains($0.value) ||
+                  (0x3000...0x30ff).contains($0.value) || (0x3400...0x9fff).contains($0.value) ||
+                  [0xff01, 0xff1f].contains($0.value) }),
+              let down = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true),
+              let up = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false) else { return false }
+        for event in [down, up] {
+            event.flags = []
+            event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+        }
+        guard !IsSecureEventInputEnabled(), AXIsProcessTrusted(), CGPreflightPostEventAccess(),
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+              CGEventSource.flagsState(.combinedSessionState).intersection([.maskControl, .maskCommand, .maskAlternate, .maskShift]).isEmpty else { return false }
+        down.postToPid(pid)
+        up.postToPid(pid)
+        return true
+    }
+
     func refreshed() -> Self? {
         guard let after = Self.current(pid), CFEqual(element, after.element) else { return nil }
         return after
@@ -203,6 +234,7 @@ protocol TailEditor {
     func matches(_ expected: NSRange) -> Bool
     func select(_ range: NSRange) -> Bool
     func write(_ value: String) -> Bool
+    func insertUnicode(_ value: String) -> Bool
     func refreshed() -> Self?
 }
 
@@ -219,12 +251,29 @@ extension TailEditor {
             if matches(span) { _ = select(selection) }
             return false
         }
-        // Some editors keep inserted text selected. Collapse only that exact range.
         let changed = NSRange(location: span.location, length: new.utf16.count)
-        guard let after = refreshed(),
-              after.count == NSMaxRange(changed), after.text(changed) == new else { return false }
-        if after.selection == changed { _ = after.select(NSRange(location: after.count, length: 0)) }
-        return true
+        // Read back, never assume that a successful API call changed text.
+        // Return nil when focus, selection or contents have diverged.
+        func confirmed() -> Bool? {
+            for delay in [0.0, 0.006, 0.012, 0.018] {
+                if delay > 0 { Thread.sleep(forTimeInterval: delay) }
+                guard let after = refreshed() else { return nil }
+                if after.count == NSMaxRange(changed), after.text(changed) == new {
+                    if after.selection == changed { _ = after.select(NSRange(location: after.count, length: 0)) }
+                    return true
+                }
+                guard after.count == count, after.selection == span, after.text(span) == old else { return nil }
+            }
+            return false
+        }
+        guard let applied = confirmed() else { return false }
+        if applied { return true }
+        // Try the alternate transport only on a proven no-op. No second
+        // attempt after a timeout, partial commit, changed focus or new edit.
+        guard matches(span), text(span) == old else { return false }
+        if valid(), insertUnicode(new), confirmed() == true { return true }
+        if matches(span), text(span) == old { _ = select(selection) }
+        return false
     }
 }
 
@@ -280,6 +329,7 @@ private final class RecoverySession: @unchecked Sendable {
     func stop() { lock.withLock { stopped = true } }
 
     private var previous: AXUIElement?
+    private var emptyLine = false
     private var run = InsertionRun()
     private var revision = 0
     private var retryScheduled = false
@@ -290,14 +340,39 @@ private final class RecoverySession: @unchecked Sendable {
     init(pid: pid_t, source: String, ready: @escaping Ready) {
         self.pid = pid; self.source = source; self.ready = ready
     }
-    func change(reset: Bool) {
-        Self.queue.async { [weak self] in self?.sample(reset: reset) }
+    // Some web runtimes don't publish the editor until an assistive client
+    // requests the accessibility tree. This is scoped to the foreground
+    // application and uses the existing macOS grant. No system preference.
+    func prepareEditor(_ app: AXUIElement) {
+        guard live, !IsSecureEventInputEnabled(), AXIsProcessTrusted(),
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
+        var role: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXRoleAttribute as CFString, &role) == .success,
+              role as? String == kAXApplicationRole, EditField.current(pid) == nil,
+              live, !IsSecureEventInputEnabled(),
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+              AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue) == .success
+        else { return }
+        Self.queue.asyncAfter(deadline: .now() + 0.12) { [weak self] in self?.sample(reset: false) }
     }
-    private func sample(reset: Bool, retry: Bool = true) {
+    func change(reset: Bool, edited: Bool = false) {
+        Self.queue.async { [weak self] in self?.sample(reset: reset, edited: edited) }
+    }
+    private func sample(reset: Bool, edited: Bool = false, retry: Bool = true) {
         guard live else { return }
         if reset || IsSecureEventInputEnabled() { previous = nil; revision += 1 }
         let focused = EditField.current(pid)
         if let focused, focused.selection.length > 0 { previous = nil; revision += 1; return }
+        // A blank contenteditable often exposes a placeholder line break
+        // (caret 0, count 1). Preserve zero until the first 1/1 edit. Never
+        // use the placeholder itself as text or operate on a non-tail range.
+        if let field = focused, field.textArea, field.count == 1, field.selection.location == 0 {
+            revision += 1
+            previous = field.element
+            emptyLine = true
+            run.reset(0)
+            return
+        }
         guard let field = focused, field.atEnd else {
             // Some editors announce an edit before moving the caret. Allow
             // one settling pass, but never bridge a selection or a new focus.
@@ -313,7 +388,11 @@ private final class RecoverySession: @unchecked Sendable {
             }
             return
         }
-        if previous == nil || !CFEqual(previous!, field.element) {
+        // A caret movement across one pre-existing character also goes
+        // from 0/1 to 1/1. It is not evidence of an insertion.
+        if emptyLine, field.count == 1, !edited, let previous, CFEqual(previous, field.element) { return }
+        defer { emptyLine = false }
+        if previous == nil || !CFEqual(previous!, field.element) || (emptyLine && field.count != 1) {
             revision += 1
             previous = field.element
             run.reset(field.count)
@@ -328,11 +407,11 @@ private final class RecoverySession: @unchecked Sendable {
         schedule(field, stamp: stamp, retry: false)
     }
     private func schedule(_ field: EditField, stamp: Int, retry: Bool) {
-        Self.queue.asyncAfter(deadline: .now() + .milliseconds(retry ? 105 : 185)) { [weak self] in
+        Self.queue.asyncAfter(deadline: .now() + (retry ? 0.045 : InsertionRun.quiet)) { [weak self] in
             guard let self, self.live, self.revision == stamp, !IsSecureEventInputEnabled(),
                   self.run.settled(at: ProcessInfo.processInfo.systemUptime) else { return }
             let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown)
-            guard idle >= 0.13, field.matches(field.selection) else {
+            guard idle >= InsertionRun.quiet, field.matches(field.selection) else {
                 if !retry { self.schedule(field, stamp: stamp, retry: true) }
                 return
             }
@@ -363,7 +442,7 @@ private final class RecoverySession: @unchecked Sendable {
             func valid() -> Bool {
                 let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:.keyDown)
                 guard let session else { return true }
-                return session.live && idle >= 0.13 && session.run.end == length
+                return session.live && idle >= InsertionRun.quiet && session.run.end == length
                     && session.run.settled(at: ProcessInfo.processInfo.systemUptime)
             }
             let field = EditField.current(pid)
@@ -386,13 +465,15 @@ private final class LayoutEvents {
             guard let context else { return }
             let owner = Unmanaged<LayoutEvents>.fromOpaque(context).takeUnretainedValue()
             owner.session.change(reset: name as String == kAXFocusedUIElementChangedNotification
-                                    || name as String == kAXFocusedWindowChangedNotification)
+                                    || name as String == kAXFocusedWindowChangedNotification,
+                                 edited: name as String == kAXValueChangedNotification)
         }, &handle) == .success, let handle else { return }
         self.observer = handle
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(handle), .commonModes)
         DispatchQueue.global(qos:.utility).async { [self] in
             let app = AXUIElementCreateApplication(session.pid)
             guard AXUIElementSetMessagingTimeout(app,0.06) == .success else { return }
+            session.prepareEditor(app)
             for name in [kAXFocusedUIElementChangedNotification, kAXFocusedWindowChangedNotification,
                          kAXSelectedTextChangedNotification, kAXValueChangedNotification] {
                 AXObserverAddNotification(handle, app, name as CFString,

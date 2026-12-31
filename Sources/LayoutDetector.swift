@@ -241,10 +241,32 @@ nonisolated struct LayoutDetector: Sendable {
             // Require at least four characters covered by multi-character entries
             // before allowing more than one standalone character.
             let limit = score >= 0.995 ? max(1, min(3, syllables.count - 4)) : 1
-            guard let best = decode(syllables, singleLimit: limit)
-                ?? (score >= 0.998 && !implicitFinal ? decode(syllables, bridge: true) : nil)
+            if let best = decode(syllables, singleLimit: limit)
+                ?? (score >= 0.998 && !implicitFinal ? decode(syllables, bridge: true) : nil) {
+                return detection(best.word, syllables)
+            }
+
+            // An omitted ㄧ/ㄨ/ㄩ can leave a valid but unrelated syllable.
+            // Only try this after exact decoding failed. Require four explicit
+            // tones, four phrase-backed characters and one unique repair.
+            guard score >= 0.998, !implicitFinal, bytes.filter({ Self.groupID[$0] == 4 }).count >= 4
             else { return nil }
-            return detection(best.word, syllables)
+            var repair: LayoutDetection?
+            for (index, syllable) in syllables.enumerated() {
+                let keys = Array(syllable.utf8)
+                guard keys.count == 3, let onset = Self.groupID[keys[0]], onset < 2,
+                      Self.groupID[keys[1]] == 3, Self.groupID[keys[2]] == 4 else { continue }
+                for medial in Self.groups[2] {
+                    var pieces = syllables
+                    pieces[index].insert(medial, at: syllable.index(after: syllable.startIndex))
+                    guard model.vocab[pieces[index]] != nil,
+                          let path = decode(pieces, singleLimit: min(1, pieces.count - 4),
+                                            bridge: true, phraseAt: index) else { continue }
+                    guard repair == nil else { return nil }
+                    repair = detection(path.word, pieces, missing: String(medial))
+                }
+            }
+            return repair
         }
         // Repair is intentionally stricter. Short codes like j3b94 can also
         // have a high layout score after inserting a speculative tone.

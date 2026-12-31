@@ -16,6 +16,8 @@ let positive = [
     "Okay SU3CL3": "Okay 你好", "OK SU3CL3 G4RU,4!": "OK 你好 世界！",
     "su3cl3g4ur,4": "你好世界", "vm,6vul4g86j5;4w94?": "學校啥狀態？",
     "vm,6vul4g865j;4w94?": "學校啥狀態？",
+    "204sl3hk4g4": "電腦測試", "2u04sl3e03xu3": "電腦管理",
+    "vm,6vul4c06ru/4.": "學校環境。", "vm,6vul4g865;4w94?": "學校啥狀態？",
     "us3cl38 ek ek ": "你好啊哥哥", "us3cl38 ek ek": "你好啊哥哥",
     "vu,4vu,4su3??? ao6m/48 ": "謝謝你？？？沒用啊",
     "vu,4vu,4su3??? ao6m/48": "謝謝你？？？沒用啊",
@@ -55,7 +57,16 @@ let swapped = detector.detect("su3cl3g4ur,4")!
 precondition(swapped.transposed && swapped.missing.isEmpty)
 precondition(swapped.reading == detector.detect("su3cl3g4ru,4")?.reading)
 
+let medial = detector.detect("204sl3hk4g4")!
+precondition(medial.missing == "u" && !medial.transposed)
+precondition(medial.reading == detector.detect("2u04sl3hk4g4")?.reading)
+precondition(detector.detect("vm,6vul4c06ru/4")?.missing == "j")
+
 let negative = [
+    "204sl3", "204sl3e03xu3", "vm,6vul4c06ru/6", "204sl3hk4g4.com",
+    "vm,6vul4w06m06", // either 團員 or 田園 could complete this phrase
+    "vm,6vul4s06a03", // two different syllables could be missing a medial
+    "vm,6vul4c06ru/4 g4ru,4", // do not repair a substring in a mixed token
     "us3cl38 ek xx", "us3cl38 ek ex", "us3cl38 ek e", "us3cl38 ek  ek",
     "su3cl3???? g4ru,4", "su3cl3???  g4ru,4", "su3cl3?! g4ru,4", "su3cl3??? echo",
     "sudo??? su3cl3", "test!!!su3cl3", "su3cl3!!! git", "su3cl3??? y94ru04.com",
