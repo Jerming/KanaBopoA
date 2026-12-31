@@ -97,6 +97,7 @@ struct EditField: TailEditor {
     let pid: pid_t
     let element: AXUIElement
     let textArea: Bool
+    var nativeSpan: NSRange? = nil
     let selection: NSRange
     let count: Int
 
@@ -149,6 +150,14 @@ struct EditField: TailEditor {
                     selection: NSRange(location: selected.location, length: selected.length), count: n)
     }
 
+    // Contenteditable preserves a typed trailing space as NBSP. Inserting
+    // more text can turn it back into a normal space. Keep every UTF-16
+    // offset intact and normalize only a trailing space of the checked run.
+    static func keyText(_ value: String, textArea: Bool) -> String {
+        guard textArea, value.last == "\u{a0}" else { return value }
+        return String(value.dropLast()) + " "
+    }
+
     func text(_ range: NSRange) -> String? {
         guard (1...InsertionRun.maxLength).contains(range.length), range.location >= 0, NSMaxRange(range) <= count,
               !IsSecureEventInputEnabled() else { return nil }
@@ -159,7 +168,7 @@ struct EditField: TailEditor {
             guard !IsSecureEventInputEnabled() else { return nil }
             if AXUIElementCopyParameterizedAttributeValue(element, key as CFString, param, &result) == .success,
                let text = (result as? String) ?? (result as? NSAttributedString)?.string,
-               text.utf16.count == range.length { return text }
+               text.utf16.count == range.length { return Self.keyText(text, textArea: textArea) }
         }
         return nil
     }
@@ -170,7 +179,7 @@ struct EditField: TailEditor {
             if delay > 0 { Thread.sleep(forTimeInterval: delay) }
             guard let other = refreshed(), count == other.count else { return false }
             if other.selection == expected { return true }
-            guard expected.length > 0, other.selection == selection else { return false }
+            guard other.selection == selection else { return false }
         }
         return false
     }
@@ -191,12 +200,20 @@ struct EditField: TailEditor {
     }
 
     func write(_ value: String) -> Bool {
+        if let span = nativeSpan {
+            guard AXIsProcessTrusted(), !IsSecureEventInputEnabled(),
+                  NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+                  matches(value.isEmpty ? span : selection) else { return false }
+            return NativeTransport.send(.init(editor: pid, stamp: ProcessInfo.processInfo.systemUptime,
+                text: value, start: value.isEmpty ? span.location : -1, length: value.isEmpty ? span.length : 0))
+        }
         return !IsSecureEventInputEnabled() &&
             AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, value as CFString) == .success
     }
 
     func refreshed() -> Self? {
-        guard let after = Self.current(pid), CFEqual(element, after.element) else { return nil }
+        guard var after = Self.current(pid), CFEqual(element, after.element) else { return nil }
+        after.nativeSpan = nativeSpan
         return after
     }
 }
@@ -220,7 +237,8 @@ extension TailEditor {
     // An AX setter may delete its selection and then fail to insert. Only
     // write nonempty text at an empty caret. Never select the original until
     // the same editor has independently returned both complete ranges.
-    func replace(_ old: String, with new: String, while valid: () -> Bool) -> Bool {
+    func replace(_ old: String, with new: String, onUnchanged: () -> Void = {},
+                 while valid: () -> Bool) -> Bool {
         let length = old.utf16.count
         let size = new.utf16.count
         guard atEnd, length > 0, length <= min(count, InsertionRun.maxLength),
@@ -249,6 +267,9 @@ extension TailEditor {
                 }
                 guard field.count == count, field.selection == selection, field.text(span) == old else { return nil }
             }
+            // No unfamiliar state, no changed text and no selection was ever
+            // observed. A clean no-op permits one native IMK attempt.
+            if valid() { onUnchanged() }
             return nil
         }
         guard let staged = verifyAppend(), valid(), staged.isWritable,
@@ -275,7 +296,7 @@ extension TailEditor {
                 if field.selection != end {
                     let start = NSRange(location: span.location, length: 0)
                     guard field.selection == start || field.selection == result,
-                          field.matches(field.selection), field.select(end) else { return false }
+                          field.matches(field.selection), field.select(end), field.matches(end) else { return false }
                 }
                 guard let final = refreshed(), final.count == end.location, final.selection == end,
                       final.text(result) == new, valid() else { return false }
@@ -448,8 +469,9 @@ private final class RecoverySession: @unchecked Sendable {
     }
 
     static func apply(pid: pid_t, target: AXUIElement, length: Int, raw: String, word: String,
-                      session: RecoverySession?, result: @escaping @MainActor (Bool) -> Void) {
-        let started = ProcessInfo.processInfo.systemUptime
+                      session: RecoverySession?, native: Bool = false,
+                      started: TimeInterval = ProcessInfo.processInfo.systemUptime,
+                      result: @escaping @MainActor (Bool, Bool) -> Void) {
         queue.async {
             func valid() -> Bool {
                 let elapsed = ProcessInfo.processInfo.systemUptime - started
@@ -461,11 +483,16 @@ private final class RecoverySession: @unchecked Sendable {
                 return session.live && idle >= InsertionRun.quiet && session.run.end == length
                     && session.run.settled(at: ProcessInfo.processInfo.systemUptime)
             }
-            let field = EditField.current(pid)
-            let ok = valid() && field.map {
-                $0.count == length && CFEqual($0.element,target) && $0.replace(raw, with: word, while: valid)
+            var unchanged = false
+            let ok = valid() && EditField.current(pid).map { snapshot in
+                var field = snapshot
+                let count = raw.utf16.count
+                guard field.count == length, length >= count, CFEqual(field.element,target) else { return false }
+                if native { field.nativeSpan = NSRange(location: length - count, length: count) }
+                return field.replace(raw, with: word, onUnchanged: { unchanged = true }, while: valid)
             } == true
-            DispatchQueue.main.async { result(ok) }
+            let ignored = !native && unchanged && valid()
+            DispatchQueue.main.async { result(ok, ignored) }
         }
     }
 }
@@ -619,27 +646,31 @@ final class LayoutRecovery: NSObject {
         }
         guard !raw.isEmpty, !word.isEmpty else { return }
         busy = true
-        RecoverySession.apply(pid:pid, target:field, length:length, raw:raw, word:word, session:session) { [weak self] ok in
-            guard let self else { return }
-            self.busy = false
-            guard self.events?.session === session, self.model.prefs.fixLayout,
-                  self.model.engine.isCurrent(source), !IsSecureEventInputEnabled(),
-                  NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
+        let started = ProcessInfo.processInfo.systemUptime
+        let old = raw, new = word
+        func stillHere() -> Bool {
+            model.prefs.fixLayout && model.onboard && !model.inputBusy && !IsSecureEventInputEnabled()
+                && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+        }
+        func finish(_ ok: Bool, native: Bool) {
+            busy = false
+            guard stillHere(), model.engine.isCurrent(native ? target.id : source) else { return }
             guard ok else {
-                self.model.onFlash?("未完成轉換，請確認文字")
+                model.onFlash?("未完成轉換，請確認文字")
+                if native && source != target.id && Self.idle(since: started) { _ = model.engine.select(source) }
                 return
             }
-            let switched = source == target.id || self.model.engine.select(target.id)
+            let switched = native || source == target.id || model.engine.select(target.id)
             let expected = switched ? target.id : source
             let label = switched
                 ? match.finish(from: source, to: target, capsLock: CapsLock.isOn, turnOff: CapsLock.turnOff)
                 : "已轉換文字，切換失敗"
-            self.showUndo(pid: pid, source: expected, label: label) { [weak self] in
+            showUndo(pid: pid, source: expected, label: label) { [weak self] in
                 guard let self, !self.busy else { return }
                 guard self.model.engine.isCurrent(expected), self.model.prefs.fixLayout else { return }
                 self.busy = true
-                RecoverySession.apply(pid:pid, target:field, length:length-raw.utf16.count+word.utf16.count,
-                                      raw:word, word:raw, session:nil) { [weak self] reverted in
+                RecoverySession.apply(pid:pid, target:field, length:length-old.utf16.count+new.utf16.count,
+                                      raw:new, word:old, session:nil, native:native) { [weak self] reverted, _ in
                     guard let self else { return }
                     self.busy = false
                     if reverted && switched && source != target.id && self.model.engine.isCurrent(target.id)
@@ -649,6 +680,31 @@ final class LayoutRecovery: NSObject {
                 }
             }
         }
+        RecoverySession.apply(pid:pid, target:field, length:length, raw:old, word:new, session:session,
+                              started:started) { ok, ignored in
+            guard self.events?.session === session, stillHere(), self.model.engine.isCurrent(source)
+            else { self.busy = false; return }
+            // A web editor may advertise a working AX setter, then leave
+            // the text untouched. IMK is available only while 小古 is active.
+            guard !ok, ignored, case .zhuyin = match, target.isIntegrated, !target.isPlain,
+                  Self.idle(since: started),
+                  source == target.id || self.model.engine.select(target.id)
+            else { finish(ok, native: false); return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + (source == target.id ? 0.02 : 0.14)) {
+                guard stillHere(), self.model.engine.isCurrent(target.id), Self.idle(since: started)
+                else { finish(false, native: true); return }
+                RecoverySession.apply(pid:pid, target:field, length:length, raw:old, word:new, session:nil,
+                                      native:true, started:started) { result, _ in
+                    finish(result, native: true)
+                }
+            }
+        }
+    }
+
+    private static func idle(since start: TimeInterval) -> Bool {
+        let age = ProcessInfo.processInfo.systemUptime - start
+        return age < 1 && CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType:.keyDown) >= age
+            && CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType:.leftMouseDown) >= age
     }
 
     private func showUndo(pid: pid_t, source: String, label: String, action: @escaping () -> Void) {

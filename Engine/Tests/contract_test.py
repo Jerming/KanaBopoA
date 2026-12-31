@@ -118,6 +118,12 @@ def main(src):
     change(src / "Packages/OpenCCBridge/Sources/OpenCCBridge/OpenCCBridge.swift",
            "!result.isEmpty", "true", "nonempty conversion")
     change(recovery, "text(span) == old", "true", "recovery privacy")
+    change(recovery, "!native && unchanged && valid()", "true", "IMK unchanged only")
+    change(recovery, "guard !ok, ignored, case", "guard !ok, case", "IMK unchanged only")
+    change(controller, "client.bundleIdentifier() == id", "true", "IMK edit checks")
+    change(controller, "prior.editor == req.editor", "true", "IMK edit checks")
+    change(app / "NativeTransport.swift", "trusted(fd, id: host)", "true", "authenticated IMK delivery")
+    change(app / "NativeTransport.swift", "trusted(fd, id: ime, pid: pid)", "true", "authenticated IMK delivery")
     change(recovery, "detector.detect(raw)", "ignored(raw)", "recovery privacy")
     change(recovery, "", "NSPasteboard.general.clearContents()", "recovery privacy")
     change(app / "App.swift", "layoutRecovery?.refresh()", "()", "recovery wiring")

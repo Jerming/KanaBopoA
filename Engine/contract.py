@@ -108,7 +108,7 @@ def check(src, read=read_text):
     target_sources(code(read(ROOT / "KanaBopoA.xcodeproj/project.pbxproj")), "KanaBopoA", """
         App.swift Model.swift TypingPreferences.swift TypingSections.swift InputEngine.swift
         SmartCaret.swift GlobalShortcut.swift Settings.swift BundledInput.swift UpdatePackage.swift
-        LayoutWeights.swift LayoutDetector.swift LayoutRecovery.swift RomajiDetector.swift""", HOST, host)
+        LayoutWeights.swift LayoutDetector.swift LayoutRecovery.swift NativeTransport.swift RomajiDetector.swift""", HOST, host)
 
     meta = plistlib.loads(read(source / "McBopomofo-Info.plist").encode())
     main = plistlib.loads(read(ROOT / "Info.plist").encode())
@@ -242,7 +242,7 @@ def check(src, read=read_text):
            "guardletstaged=verifyAppend(),valid(),staged.isWritable,staged.matches(staged.selection),both(staged),valid()",
            'guardstaged.select(span),staged.matches(span),both(staged),valid(),staged.matches(span),valid(),staged.write("")',
            "final.count==end.location,final.selection==end,final.text(result)==new,valid()",
-           "guardokelse{self.model.onFlash?",
+           "guardokelse{model.onFlash?",
            "!IsSecureEventInputEnabled()&&AXUIElementSetAttributeValue(element,kAXSelectedTextAttribute",
            "LayoutDetector.bundled()",
            "detector.detect(raw)", "model.engine.select(target.id)", "undoChange()", "field.atEnd",
@@ -258,9 +258,22 @@ def check(src, read=read_text):
     for converter in ("t2s", "s2t"):
         expect("nonempty conversion", bridge, "guardletresult=" + converter +
                "?.convert(string),!result.isEmptyelse{returnstring}returnresult")
+    transport = app("NativeTransport")
+    require(transport in controller, "authenticated IMK delivery: transport mismatch")
+    expect("authenticated IMK delivery", transport, "LOCAL_PEERTOKEN", "SecCodeCheckValidity(",
+           "trusted(fd,id:ime,pid:pid)", "trusted(fd,id:host)", "req.stamp>latest",
+           "socket(AF_UNIX,SOCK_STREAM,0)", "SecCodeSignatureFlags.runtime.rawValue",
+           forbidden=("AF_INET", "NSPasteboard", "URLSession", "NSLog(", "print("))
+    expect("IMK edit checks", controller, "NativeClient.activate(self)", "NativeClient.deactivate(self)",
+           "guardreq.valid,!IsSecureEventInputEnabled()", "client.bundleIdentifier()==id",
+           "guardletprior=appended,prior.editor==req.editor", "selected==NSRange(location:req.start,length:req.length)",
+           "client.insertText(req.text,replacementRange:NSRange(location:NSNotFound,length:NSNotFound))")
+    expect("IMK unchanged only", recovery, "letignored=!native&&unchanged&&valid()",
+           "guard!ok,ignored,case.zhuyin=match,target.isIntegrated,!target.isPlain,Self.idle(since:started)",
+           "matches(value.isEmpty?span:selection)", "NativeTransport.send(", "guardokelse{model.onFlash?")
     expect("Japanese recovery", recovery, "RomajiDetector.detect(raw)", "match.target(in:model.engine)",
            'engine.sources.first{$0.id=="com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese"}',
-           "self.showUndo(pid:pid,source:expected,label:label)", "model.engine.current?.id!=undoSource")
+           "showUndo(pid:pid,source:expected,label:label)", "model.engine.current?.id!=undoSource")
     expect("local romaji", app("RomajiDetector"), "funcdetect(",
            forbidden=("NSPasteboard", "URLSession", "NSLog(", "print("))
     payload = read(host / "LayoutWeights.swift").split('#"""', 1)

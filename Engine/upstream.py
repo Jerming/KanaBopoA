@@ -106,6 +106,8 @@ def prepare(src, local=None):
     for name in COPIES:
         shutil.copyfile(HERE / name, source / name)
     with (source / "InputMethodController.swift").open("ab") as f:
+        f.write(b"\n" + (HERE.parent / "Sources/NativeTransport.swift").read_bytes())
+        f.write(b"\n" + (HERE / "NativeClient.swift").read_bytes())
         f.write(b"\n" + (HERE / "TypoHighlight.swift").read_bytes())
     for file, notice in [("LICENSE.txt", "McBopomofo"), ("ACKNOWLEDGEMENTS.md", "Acknowledgements")]:
         require(digest(src / file) == digest(HERE / "Notices" / (notice + ".txt")), "review " + file)

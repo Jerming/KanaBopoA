@@ -6,6 +6,8 @@ let start = clock.now
 let detector = try LayoutDetector.bundled()
 let load = start.duration(to: clock.now)
 let positive = [
+    "p7 vu,4vu,48 ": "嗯 謝謝啊", "i6 2u04sl3i ": "哦 電腦喔",
+    "i6 vu,4vu,48 ": "哦 謝謝啊", "I6 VU,4VU,48 ": "哦 謝謝啊", "i6 2u04sl38 ": "哦 電腦啊",
     "su3cla87": "你好嗎", "su3cl3a87": "你好嗎", "su3cl3": "你好",
     "vu,4vu,4su3": "謝謝你", "g4ru,4": "世界", "284ru8cl3": "大家好",
     "su3cl3g4ru,4": "你好世界", "y94ru04": "再見", "hk4g4": "測試",
@@ -72,6 +74,11 @@ precondition(opening.score >= 0.995 && opening.missing.isEmpty && !opening.trans
 precondition(opening.reading == "ㄛ　ㄉㄧㄢˋ　ㄋㄠˇ　ㄇㄚ˙" && opening.word == "喔電腦嗎？")
 
 let negative = [
+    ".3 2u04sl3- ", "-4 2u04sl38 ", "i6 2u04sl3. ", "i6 2u04sl3- ", "i6 2u04sl3.8 ",
+    "i6 2u04sl3 8 ", "i6  2u04sl38 ", "i6 2u04sl38", "i6 2u04sl38  ", "i6 2u04sl38 !",
+    "i6 su3cl3.8 ", "i6 su3cl3 8 ", "i6 su3cl38", "i6 su3cl38  ", "i6  su3cl38 ", "i6 sudo8 ",
+    "i6 su3cla878 ", "i6 su3cl3.com8 ", "sudo i6 su3cl38 ", "i6 https://su3cl38 ",
+    "i6 su3cl3?8 ", "i6 su3cL38 ", "i6 su3cl38 !",
     "i su3cl3", "i su3cla87?", "i 2u04sl3a87.com", "i 2u04sl3a87??", "i  2u04sl3a87?",
     "i coffee", "i need 2k7a87", "I 2u04SL3A87?", "p echo", "p git status",
     "fu/3jp4vm,6vul4gk6ak7g6c.4d9 cjo4??", "fu/3jp4vm,6vul4gk6ak7g6c.4d9 cjo",

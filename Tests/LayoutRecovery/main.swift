@@ -79,6 +79,22 @@ precondition(!EditField.ordinary(kAXTextFieldRole, kAXSecureTextFieldSubrole, fa
 precondition(!EditField.ordinary(kAXTextAreaRole, nil, true))
 precondition(!EditField.ordinary(kAXTextFieldRole, "AXSearchField", false))
 precondition(!EditField.ordinary(kAXStaticTextRole, nil, false))
+precondition(EditField.keyText("ab\u{a0}c\u{a0}", textArea: true) == "ab\u{a0}c ")
+precondition(EditField.keyText("ab\u{a0}", textArea: false) == "ab\u{a0}")
+precondition(EditField.keyText("ab\u{200b}", textArea: true) == "ab\u{200b}")
+// Validate the wire format without contacting an application.
+func acceptsRequest(_ value: String, start: Int = -1, length: Int = 0, age: Double = 0) -> Bool {
+    NativeTransport.Request(editor: getpid() + 1111, stamp: ProcessInfo.processInfo.systemUptime - age,
+                            text: value, start: start, length: length).valid
+}
+precondition(acceptsRequest("春天！") && acceptsRequest("abc 34"))
+precondition(!acceptsRequest("a\nb") && !acceptsRequest(String(repeating: "a", count: 37)))
+precondition(!acceptsRequest("春天", age: 1) && !acceptsRequest("春天", age: -1))
+precondition(!acceptsRequest("春天", start: 0, length: 3))
+precondition(!acceptsRequest("") && !acceptsRequest("", start: 0))
+precondition(acceptsRequest("", start: 3, length: 36))
+precondition(!acceptsRequest("", start: Int(Int32.max), length: 1))
+precondition(!acceptsRequest("", start: 1, length: 37))
 for unsafe in ["@", ":", "/", "-", "_", ".", "a", "4", "#"] {
     precondition(!InsertionRun.boundary(unsafe))
 }
@@ -246,7 +262,9 @@ for (old, new) in [(raw, word), (word, raw)] {
             }
             return true
         }
-        precondition(!editor.replace(old, with: new, while: { true }))
+        var ignored = 0
+        precondition(!editor.replace(old, with: new, onUnchanged: { ignored += 1 }, while: { true }))
+        precondition(ignored == ((failure == "ignored" || failure == "deleteOnly") ? 1 : 0))
         precondition(attempts == 1 && text.string.hasPrefix(original))
         if failure != "partial" && failure != "wrong" { precondition(text.string == original) }
     }

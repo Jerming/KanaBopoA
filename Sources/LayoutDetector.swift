@@ -158,6 +158,39 @@ nonisolated struct LayoutDetector: Sendable {
         // Only split there, and only if BOTH complete groups independently pass.
         for gap in keys.indices where keys[gap] == " " && gap != keys.startIndex {
             guard "3467".contains(keys[keys.index(before: gap)]) else { continue }
+            // A standalone vowel with explicit tone can be a separate
+            // interjection. Require a complete phrase between that and a
+            // common, explicitly terminated first-tone vowel.
+            if prefix.isEmpty, keys[..<gap].utf8.count == 2, keys.last == " " {
+                let bytes = Array(keys.utf8)
+                guard bytes.count >= 10, !bytes.contains(45),
+                      (97...122).contains(bytes[0]), Self.groupID[bytes[0]] == 3,
+                      (48...57).contains(bytes[bytes.count - 2]) || (97...122).contains(bytes[bytes.count - 2]),
+                      Self.groupID[bytes[bytes.count - 2]] == 3,
+                      let first = model.vocab[String(keys.prefix(2))], first.weight >= -5,
+                      let last = model.vocab[String(keys.dropLast().suffix(1))], last.weight >= -4.6
+                else { return nil }
+                let core = Array(bytes.dropFirst(3).dropLast(2))
+                guard core.filter({ (97...122).contains($0) }).count >= 2,
+                      !core.starts(with: "0x".utf8) else { return nil }
+                var pieces = [String]()
+                var start = 0
+                for (i, key) in core.enumerated() where Self.groupID[key] == 4 {
+                    guard i > start else { return nil }
+                    pieces.append(String(decoding: core[start...i], as: UTF8.self))
+                    start = i + 1
+                }
+                guard start == core.count, pieces.count >= 2,
+                      let phrase = model.vocab[pieces.joined(separator: " ")],
+                      phrase.weight >= -4.2 else { return nil }
+                let confidence = classify(core, finalFirstTone: false)
+                guard confidence >= 0.995 else { return nil }
+                let readings = [String(keys.prefix(2))] + pieces + [String(keys.dropLast().suffix(1))]
+                let phonetic = readings.map { String($0.utf8.compactMap { Self.phonetic[$0] }) }
+                return LayoutDetection(word: first.word + " " + phrase.word + last.word,
+                                       reading: phonetic[0] + " " + phonetic.dropFirst().joined(separator: "　"),
+                                       missing: "", score: confidence)
+            }
             guard let a = detectGroup(String(keys[..<gap])), a.score >= 0.995,
                   let b = detectGroup(String(keys[keys.index(after: gap)...])), b.score >= 0.995,
                   a.missing.isEmpty, b.missing.isEmpty, !a.transposed, !b.transposed else { return nil }
