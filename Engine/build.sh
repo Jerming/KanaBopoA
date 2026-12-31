@@ -29,8 +29,13 @@ echo "$sha256  McBopomofo.tar.gz" | /usr/bin/shasum -a 256 -c -
 /usr/bin/patch -f -F0 -p1 < "$engine/KanaBopoA.patch"
 cmp LICENSE.txt "$engine/Notices/McBopomofo.txt"
 cmp ACKNOWLEDGEMENTS.md "$engine/Notices/Acknowledgements.txt"
+cmp "$engine/../LICENSE" "$engine/Notices/XiaoGu.txt"
 cp -R "$engine/Notices" Source/
-cp "$engine/MenuAction.swift" "$engine/InputCaret.swift" Source/
+cp "$engine/MenuAction.swift" "$engine/InputCaret.swift" "$engine/AboutPanel.swift" Source/
+for locale in Base en; do
+    cp "$engine/Credits.rtf" "Source/$locale.lproj/Credits.rtf"
+done
+cp "$engine/Credits-zh-Hant.rtf" Source/zh-Hant.lproj/Credits.rtf
 project=McBopomofo.xcodeproj
 locks="$project/project.xcworkspace/xcshareddata/swiftpm"
 mkdir -p "$locks"

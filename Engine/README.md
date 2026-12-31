@@ -2,7 +2,7 @@
 
 這個 InputMethodKit 元件沿用[小麥注音 3.1.1](https://github.com/openvanilla/McBopomofo/tree/f5ba010ce8795d283ee336ca7d16380f200bd2ec)的注音引擎、選字與詞庫。主程式負責安裝和更新，元件沒有獨立的更新檢查。
 
-1.4.7（20）沿用上一版的引擎與 IMK 連線名稱。安裝後的啟用檢查由主程式處理。
+1.4.8（21）讓原生輸入法選單和浮窗選單開啟同一個「關於小古注音」視窗。原生選單在主程式未執行時也能開啟這個視窗。
 
 1.4.6（19）將繁簡游標提示的 Caps Lock 綠點放大到直徑 13 pt。圓心距原圖左側 4.5 pt、上緣 1.5 pt。面板固定在左側保留 2 pt、上緣保留 5 pt，讓綠點跨出外框，開關時原有 34 × 30 pt 圖面保持原位。元件顯示提示時會讀取當下的 Caps Lock 狀態，再沿用既有的 150 毫秒計時器更新。游標靜止或暫停位置查詢時仍會更新，無需額外的鍵盤監聽或權限。
 
@@ -43,6 +43,7 @@ out=$(mktemp -d /private/tmp/KanaBopoA-IME.XXXXXXXX)
 | `excludedPhrases` | 開啟一般注音的排除詞庫 |
 | `reloadPhrases` | 重新載入注音詞庫、排除詞和替換表 |
 | `syncSettings` | 同步偏好設定，包括半形標點 `HalfWidthPunctuationEnable` 和聯想詞 `AssociatedPhrasesEnabled`，兩者預設均關閉 |
+| `about` | 顯示「關於小古注音」視窗 |
 
 詞庫位置由引擎既有偏好設定決定。選單僅開啟一般文字檔，拒絕別名和連結。通知不包含輸入文字或詞庫內容。
 
@@ -64,4 +65,4 @@ out=$(mktemp -d /private/tmp/KanaBopoA-IME.XXXXXXXX)
 
 ## 授權與致謝
 
-[Notices](Notices) 保留小麥注音的 MIT 授權、上游致謝與第三方授權，隨元件一同放入 `Contents/Resources/Notices/`。其中包括 SQLite.swift、SwiftyOpenCC、OpenCC、libmarisa、darts-clone 及上游致謝所列的注音 IVS 字型讀音資料。
+[Notices](Notices) 保留小古注音和小麥注音的 MIT 授權、上游致謝與第三方授權，隨元件一同放入 `Contents/Resources/Notices/`。其中包括 SQLite.swift、SwiftyOpenCC、OpenCC、libmarisa、darts-clone 及上游致謝所列的注音 IVS 字型讀音資料。

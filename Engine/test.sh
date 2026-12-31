@@ -15,6 +15,25 @@ xcrun swiftc -module-cache-path "$tests/Cache" -target arm64-apple-macosx27.0 \
     "$out"/Source.*/Source/MenuAction.swift "$out"/Source.*/Source/InputCaret.swift \
     "$engine/Tests/MenuActions.swift" "$engine/Tests/BadgeRendering.swift" -o "$tests/MenuActions"
 "$tests/MenuActions" "$tests"
+# Foundation uses the main bundle's available languages even for external
+# bundles. Give the test executable the archived resources, never the IME ID.
+check="$tests/AboutResources.app/Contents"
+mkdir -p "$check/MacOS"
+ln -s "$resources" "$check/Resources"
+cat > "$check/Info.plist" <<'PLIST'
+<?xml version="1.0"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>test.xiaogu.AboutResources</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleExecutable</key><string>AboutResources</string>
+<key>CFBundleDevelopmentRegion</key><string>English</string>
+</dict></plist>
+PLIST
+xcrun swiftc -module-cache-path "$tests/Cache" -target arm64-apple-macosx27.0 \
+    "$engine/Tests/AboutResources.swift" -o "$check/MacOS/AboutResources"
+for locale in ja en zh-Hant; do
+    "$check/MacOS/AboutResources" "$locale" -AppleLanguages "(\"$locale\")"
+done
 cp -R "$resources/SwiftyOpenCC_OpenCC.bundle" "$tests/"
 xcrun swiftc -module-cache-path "$tests/Cache" -target arm64-apple-macosx27.0 \
     -I "$products" -I "$out/Packages/checkouts/SwiftyOpenCC/Sources/copencc/include" \

@@ -40,6 +40,7 @@ enum MenuAction: String, Sendable {
     case excludedPhrases
     case reloadPhrases
     case syncSettings
+    case about
 
     static let name = Notification.Name("com.jerming.KanaBopoA.engine.action")
     static let settingsDidSync = Notification.Name("KanaBopoAEngineSettingsDidSync")

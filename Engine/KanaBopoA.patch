@@ -2,31 +2,35 @@
 +++ b/McBopomofo.xcodeproj/project.pbxproj
 @@ -9,0 +10 @@
 +		02D74516912343A98AA3902D /* Notices in Resources */ = {isa = PBXBuildFile; fileRef = 12D74516912343A98AA3902D /* Notices */; };
-@@ -56,0 +58,2 @@
+@@ -56,0 +58,3 @@
 +		CEF0A71010A1F41FAB425D51 /* MenuAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF0A71010A1F41FAB425D50 /* MenuAction.swift */; };
 +		CEF0A71010A1F41FAB425D61 /* InputCaret.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF0A71010A1F41FAB425D60 /* InputCaret.swift */; };
-@@ -129,0 +133 @@
++		CEF0A71010A1F41FAB425D71 /* AboutPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF0A71010A1F41FAB425D70 /* AboutPanel.swift */; };
+@@ -129,0 +134 @@
 +		12D74516912343A98AA3902D /* Notices */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Notices; sourceTree = "<group>"; };
-@@ -206,0 +211,2 @@
+@@ -206,0 +212,3 @@
 +		CEF0A71010A1F41FAB425D50 /* MenuAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuAction.swift; sourceTree = "<group>"; };
 +		CEF0A71010A1F41FAB425D60 /* InputCaret.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputCaret.swift; sourceTree = "<group>"; };
-@@ -343,0 +350,2 @@
++		CEF0A71010A1F41FAB425D70 /* AboutPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutPanel.swift; sourceTree = "<group>"; };
+@@ -343,0 +352,3 @@
 +				CEF0A71010A1F41FAB425D50 /* MenuAction.swift */,
 +				CEF0A71010A1F41FAB425D60 /* InputCaret.swift */,
-@@ -410,0 +419 @@
++				CEF0A71010A1F41FAB425D70 /* AboutPanel.swift */,
+@@ -410,0 +422 @@
 +				12D74516912343A98AA3902D /* Notices */,
-@@ -691,0 +701 @@
+@@ -691,0 +704 @@
 +				02D74516912343A98AA3902D /* Notices in Resources */,
-@@ -736,0 +747,2 @@
+@@ -736,0 +750,3 @@
 +				CEF0A71010A1F41FAB425D51 /* MenuAction.swift in Sources */,
 +				CEF0A71010A1F41FAB425D61 /* InputCaret.swift in Sources */,
-@@ -1102,2 +1114,3 @@
++				CEF0A71010A1F41FAB425D71 /* AboutPanel.swift in Sources */,
+@@ -1102,2 +1118,3 @@
 -				PRODUCT_BUNDLE_IDENTIFIER = org.openvanilla.inputmethod.McBopomofo;
 -				PRODUCT_NAME = "$(TARGET_NAME)";
 +				PRODUCT_BUNDLE_IDENTIFIER = local.jerming.inputmethod.KanaBopoA;
 +				PRODUCT_NAME = KanaBopoAIME;
 +				PRODUCT_MODULE_NAME = McBopomofo;
-@@ -1156,2 +1169,3 @@
+@@ -1156,2 +1173,3 @@
 -				PRODUCT_BUNDLE_IDENTIFIER = org.openvanilla.inputmethod.McBopomofo;
 -				PRODUCT_NAME = "$(TARGET_NAME)";
 +				PRODUCT_BUNDLE_IDENTIFIER = local.jerming.inputmethod.KanaBopoA;
@@ -176,14 +180,20 @@
 @@ -168,2 +32,0 @@
 -    private var checkTask: URLSessionTask?
 -    private var updateNextStepURL: URL?
-@@ -191,5 +53,0 @@
+@@ -190,5 +52,0 @@
+-
 -        if UserDefaults.standard.object(forKey: kCheckUpdateAutomatically) == nil {
 -            UserDefaults.standard.set(true, forKey: kCheckUpdateAutomatically)
 -            UserDefaults.standard.synchronize()
 -        }
--
-@@ -212 +70,43 @@
+@@ -212,7 +70,15 @@
 -        checkForUpdate()
+-    }
+-
+-    @MainActor
+-    @objc func showPreferences() {
+-        if preferencesWindowController == nil {
+-            preferencesWindowController = PreferencesWindowController()
 +        DistributedNotificationCenter.default().addObserver(
 +            self, selector: #selector(openEnginePreferences(_:)),
 +            name: Notification.Name("com.jerming.KanaBopoA.engine.preferences"),
@@ -199,49 +209,31 @@
 +            performMenuAction(action)
 +        } else if CommandLine.arguments.dropFirst().first == "--preferences" {
 +            showPreferences()
-+        }
-+    }
-+
+@@ -220 +85,0 @@
+-        preferencesWindowController?.showAndActivate()
+@@ -223,3 +88,3 @@
+-    @objc(checkForUpdate)
+-    func checkForUpdate() {
+-        checkForUpdate(forced: false)
 +    @objc private func receiveMenuAction(_ notification: Notification) {
 +        guard let action = MenuAction(notification: notification) else { return }
 +        DispatchQueue.main.async { [weak self] in self?.performMenuAction(action) }
-+    }
-+
+@@ -228,5 +93,7 @@
+-    @objc(checkForUpdateForced:)
+-    func checkForUpdate(forced: Bool) {
+-        if checkTask != nil {
+-            // busy
+-            return
 +    @MainActor private func performMenuAction(_ action: MenuAction) {
 +        switch action {
 +        case .userPhrases: openUserPhrases(nil)
 +        case .excludedPhrases: openExcludedPhrasesMcBopomofo(nil)
 +        case .reloadPhrases: McBopomofoInputMethodController.reloadSharedPhrases()
 +        case .syncSettings: syncInputSettings()
-+        }
++        case .about: XiaoGuAbout.show()
+@@ -233,0 +101 @@
 +    }
-+
-+    @objc private func syncConversion(_ notification: Notification) {
-+        syncInputSettings()
-+    }
-+
-+    private func syncInputSettings() {
-+        UserDefaults.standard.synchronize()
-+        NotificationCenter.default.post(name: MenuAction.settingsDidSync, object: nil)
-+    }
-+
-+    @objc private func openEnginePreferences(_ notification: Notification) {
-+        DispatchQueue.main.async { [weak self] in self?.showPreferences() }
-@@ -221,90 +120,0 @@
--    }
--
--    @objc(checkForUpdate)
--    func checkForUpdate() {
--        checkForUpdate(forced: false)
--    }
--
--    @objc(checkForUpdateForced:)
--    func checkForUpdate(forced: Bool) {
--        if checkTask != nil {
--            // busy
--            return
--        }
--
+@@ -235,11 +103,3 @@
 -        // time for update?
 -        if !forced {
 -            if UserDefaults.standard.bool(forKey: kCheckUpdateAutomatically) == false {
@@ -253,10 +245,17 @@
 -                return
 -            }
 -        }
--
++    @objc private func syncConversion(_ notification: Notification) {
++        syncInputSettings()
++    }
+@@ -247,2 +107,4 @@
 -        let nextUpdateDate = Date(timeInterval: kNextCheckInterval, since: Date())
 -        UserDefaults.standard.set(nextUpdateDate, forKey: kNextUpdateCheckDateKey)
--
++    private func syncInputSettings() {
++        UserDefaults.standard.synchronize()
++        NotificationCenter.default.post(name: MenuAction.settingsDidSync, object: nil)
++    }
+@@ -250,50 +112,2 @@
 -        checkTask = VersionUpdateApi.check(forced: forced) { result in
 -            defer {
 -                self.checkTask = nil
@@ -307,18 +306,26 @@
 -                }
 -            }
 -        }
--    }
--
++    @objc private func openEnginePreferences(_ notification: Notification) {
++        DispatchQueue.main.async { [weak self] in self?.showPreferences() }
+@@ -302,5 +116,2 @@
 -    func nonModalAlertWindowControllerDidConfirm(_ controller: NonModalAlertWindowController) {
 -        if let updateNextStepURL = updateNextStepURL {
 -            NSWorkspace.shared.open(updateNextStepURL)
 -        }
 -        updateNextStepURL = nil
--    }
--
++    @MainActor @IBAction func showAbout(_ sender: Any?) {
++        XiaoGuAbout.show()
+@@ -309,2 +120,6 @@
 -    func nonModalAlertWindowControllerDidCancel(_ controller: NonModalAlertWindowController) {
 -        updateNextStepURL = nil
-@@ -344,0 +155 @@
++    @MainActor
++    @objc func showPreferences() {
++        if preferencesWindowController == nil {
++            preferencesWindowController = PreferencesWindowController()
++        }
++        preferencesWindowController?.showAndActivate()
+@@ -344,0 +160 @@
 +        guard MenuAction.isPhraseFile(url) else { return }
 --- a/Source/Base.lproj/InfoPlist.strings
 +++ b/Source/Base.lproj/InfoPlist.strings
@@ -342,7 +349,7 @@
 -
 -/* No comment provided by engineer. */
 -"McBopomofo Preferences" = "McBopomofo Preferences";
-+"About McBopomofo…" = "About 小古注音…";
++"About 小古注音…" = "About 小古注音…";
 +
 +/* No comment provided by engineer. */
 +"McBopomofo Preferences" = "小古注音 Settings";
@@ -355,15 +362,17 @@
 +"Check McBopomofo menu for user file issues" = "Check 小古注音 menu for user file issues";
 --- a/Source/Base.lproj/MainMenu.xib
 +++ b/Source/Base.lproj/MainMenu.xib
-@@ -17,4 +17,4 @@
+@@ -17,2 +17,2 @@
 -                <menuItem title="McBopomofo" id="56">
 -                    <menu key="submenu" title="McBopomofo" systemMenu="apple" id="57">
--                        <items>
--                            <menuItem title="About McBopomofo" id="58">
 +                <menuItem title="小古注音" id="56">
 +                    <menu key="submenu" title="小古注音" systemMenu="apple" id="57">
-+                        <items>
+@@ -20 +20 @@
+-                            <menuItem title="About McBopomofo" id="58">
 +                            <menuItem title="About 小古注音" id="58">
+@@ -23 +23 @@
+-                                    <action selector="orderFrontStandardAboutPanel:" target="-2" id="142"/>
++                                    <action selector="showAbout:" target="494" id="142"/>
 @@ -35 +35 @@
 -                            <menuItem title="Hide McBopomofo" keyEquivalent="h" id="134">
 +                            <menuItem title="Hide 小古注音" keyEquivalent="h" id="134">
@@ -417,15 +426,18 @@
 +            }
 +            menu.addItem(NSMenuItem.separator())
 +        }
-@@ -157,3 +197,5 @@
--        menu.addItem(
--            withTitle: NSLocalizedString("Check for Updates…", comment: ""),
--            action: #selector(checkForUpdate(_:)), keyEquivalent: "")
+@@ -156,0 +197,5 @@
 +        if showSwitcher {
 +            menu.addItem(
 +                withTitle: "小古注音切換設定…",
 +                action: #selector(showSwitcherSettings(_:)), keyEquivalent: "")
 +        }
+@@ -158,4 +203 @@
+-            withTitle: NSLocalizedString("Check for Updates…", comment: ""),
+-            action: #selector(checkForUpdate(_:)), keyEquivalent: "")
+-        menu.addItem(
+-            withTitle: NSLocalizedString("About McBopomofo…", comment: ""),
++            withTitle: NSLocalizedString("About 小古注音…", value: "關於小古注音…", comment: ""),
 @@ -179,2 +221,8 @@
 -
 -        (NSApp.delegate as? AppDelegate)?.checkForUpdate()
@@ -445,7 +457,8 @@
 +        defer { refreshInputCaret() }
 @@ -262,0 +314 @@
 +        recordInputCaret(textFrame)
-@@ -278,0 +331,24 @@
+@@ -277,0 +330,17 @@
++
 +    private var switcherRunning: Bool {
 +        NSRunningApplication.runningApplications(withBundleIdentifier: SwitcherAction.domain)
 +            .contains { !$0.isTerminated }
@@ -462,7 +475,7 @@
 +    @objc func switcherLock(_ sender: Any?) { sendSwitcherAction(.lock) }
 +    @objc func switcherReset(_ sender: Any?) { sendSwitcherAction(.reset) }
 +    @objc func switcherUpdate(_ sender: Any?) { sendSwitcherAction(.update) }
-+
+@@ -278,0 +348,7 @@
 +    @objc func showSwitcherSettings(_ sender: Any?) {
 +        guard switcherRunning else { return }
 +        DistributedNotificationCenter.default().postNotificationName(
@@ -487,9 +500,13 @@
 -        McBopomofoInputMethodController.latestUserFileIssues = []
 -        checkUserFileIssues()
 +        latestUserFileIssues = []
-@@ -898,0 +976 @@
+@@ -383,2 +460 @@
+-        NSApp.orderFrontStandardAboutPanel(sender)
+-        NSApp.activate(ignoringOtherApps: true)
++        DispatchQueue.main.async { XiaoGuAbout.show() }
+@@ -898,0 +975 @@
 +        recordInputCaret(lineHeightRect)
-@@ -931,0 +1010 @@
+@@ -931,0 +1009 @@
 +        recordInputCaret(lineHeightRect)
 --- a/Source/KeyHandler.mm
 +++ b/Source/KeyHandler.mm
@@ -524,10 +541,10 @@
 +	<string>小古注音</string>
 @@ -18 +20 @@
 -	<string>3.1.1</string>
-+	<string>1.4.7</string>
++	<string>1.4.8</string>
 @@ -22 +24 @@
 -	<string>2510</string>
-+	<string>20</string>
++	<string>21</string>
 @@ -27 +29 @@
 -			<key>org.openvanilla.inputmethod.McBopomofo.Bopomofo</key>
 +			<key>local.jerming.inputmethod.KanaBopoA.Bopomofo</key>
@@ -650,7 +667,7 @@
 -
 -/* No comment provided by engineer. */
 -"McBopomofo Preferences" = "McBopomofo Preferences";
-+"About McBopomofo…" = "About 小古注音…";
++"About 小古注音…" = "About 小古注音…";
 +
 +/* No comment provided by engineer. */
 +"McBopomofo Preferences" = "小古注音 Settings";
@@ -709,7 +726,7 @@
 -
 -/* No comment provided by engineer. */
 -"McBopomofo Preferences" = "小麥注音偏好設定";
-+"About McBopomofo…" = "關於小古注音…";
++"About 小古注音…" = "關於小古注音…";
 +
 +/* No comment provided by engineer. */
 +"McBopomofo Preferences" = "小古注音設定";
@@ -722,15 +739,17 @@
 +"Check McBopomofo menu for user file issues" = "自訂詞庫有誤，請從小古注音選單點選「列出自訂詞庫中的問題」";
 --- a/Source/zh-Hant.lproj/MainMenu.xib
 +++ b/Source/zh-Hant.lproj/MainMenu.xib
-@@ -17,4 +17,4 @@
+@@ -17,2 +17,2 @@
 -                <menuItem title="McBopomofo" id="56">
 -                    <menu key="submenu" title="McBopomofo" systemMenu="apple" id="57">
--                        <items>
--                            <menuItem title="About McBopomofo" id="58">
 +                <menuItem title="小古注音" id="56">
 +                    <menu key="submenu" title="小古注音" systemMenu="apple" id="57">
-+                        <items>
-+                            <menuItem title="About 小古注音" id="58">
+@@ -20 +20 @@
+-                            <menuItem title="About McBopomofo" id="58">
++                            <menuItem title="關於小古注音" id="58">
+@@ -23 +23 @@
+-                                    <action selector="orderFrontStandardAboutPanel:" target="-2" id="142"/>
++                                    <action selector="showAbout:" target="494" id="142"/>
 @@ -35 +35 @@
 -                            <menuItem title="Hide McBopomofo" keyEquivalent="h" id="134">
 +                            <menuItem title="Hide 小古注音" keyEquivalent="h" id="134">

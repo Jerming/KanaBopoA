@@ -12,7 +12,7 @@
 
 ## 安裝與更新
 
-1. 在執行 macOS 27 以上版本的 Apple Silicon（arm64）Mac 上，下載 [小古注音 1.4.7（20）](https://github.com/Jerming/KanaBopoA/releases/download/v1.4.7/KanaBopoA-1.4.7-Notarized.dmg)。
+1. 在執行 macOS 27 以上版本的 Apple Silicon（arm64）Mac 上，下載 [小古注音 1.4.8（21）](https://github.com/Jerming/KanaBopoA/releases/download/v1.4.8/KanaBopoA-1.4.8-Notarized.dmg)。
 2. 打開 DMG，把圖示為「あㄅA」的 App 拖到「應用程式」資料夾。從「應用程式」打開小古注音。
 3. 首次開啟時，小古會自動安裝注音並向 macOS 申請啟用。**系統詢問是否允許使用「小古注音」時，請同意。**
 
@@ -129,6 +129,8 @@ open ".build/Build/Products/Release/あㄅA 輸入切換.app"
 
 歡迎先搜尋 [GitHub Issues](https://github.com/Jerming/KanaBopoA/issues)，或[回報問題、提出功能建議](https://github.com/Jerming/KanaBopoA/issues/new/choose)。**所有回報都會公開**，請用虛構範例描述操作，避免貼出個人資料、私人文字或其他敏感內容。
 
-## 授權
+## 致謝與授權
 
-主程式採用 [MIT 授權](./LICENSE)。內建注音衍生自 [小麥注音 3.1.1](https://github.com/openvanilla/McBopomofo/tree/3.1.1)，保留[上游 MIT 授權](Engine/Notices/McBopomofo.txt)及[第三方授權與致謝](Engine/Notices/)。
+感謝小麥注音團隊和社群多年來一起維護注音引擎與詞庫。小古注音是以[小麥注音 3.1.1](https://github.com/openvanilla/McBopomofo/tree/3.1.1) 為基礎的獨立延伸。我們用 AI 協助開發與維護小古注音，不會把你輸入的文字交給 AI。
+
+小古注音自行開發的程式碼同樣採用 [MIT 授權](./LICENSE)，並保留[小麥注音的 MIT 授權聲明](Engine/Notices/McBopomofo.txt)及[第三方授權與致謝](Engine/Notices/)。

@@ -128,7 +128,7 @@ choices.append(integrated)
 controller.fill(menu)
 precondition(menu.items.compactMap { $0.representedObject as? String }.count == 3)
 precondition(menu.items.filter { $0.title.contains("小麥注音") }.isEmpty)
-for title in ["輸出簡體中文", "使用半形標點符號", "聯想詞", "注音進階設定…", "小古注音設定…"] {
+for title in ["輸出簡體中文", "使用半形標點符號", "聯想詞", "注音進階設定…", "小古注音設定…", "關於小古注音…"] {
     precondition(menu.item(withTitle: title) != nil, title)
 }
 precondition(menu.item(withTitle: "使用者詞彙")?.submenu?.items.count == 3)

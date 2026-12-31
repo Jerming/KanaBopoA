@@ -229,6 +229,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         menu.addItem(.separator())
         _ = row("小古注音設定…", #selector(openPreferences), "gearshape")
+        if model.onboard {
+            row("關於小古注音…", #selector(showAbout), "info.circle").isEnabled = !model.inputBusy
+        }
         _ = row("使用說明與支援", #selector(openSupport), "questionmark.circle")
         let update = row(model.updateStatus ?? "檢查更新…", #selector(checkForUpdates), "arrow.triangle.2.circlepath")
         update.isEnabled = model.updateStatus == nil && !model.inputBusy && !model.awaitingConsent
@@ -385,10 +388,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
     }
-    private enum EngineCommand: String { case userPhrases, excludedPhrases, reloadPhrases }
+    private enum EngineCommand: String { case userPhrases, excludedPhrases, reloadPhrases, about }
     @objc private func phraseCommand(_ sender: NSMenuItem) {
         if let action = sender.representedObject as? EngineCommand { sendToEngine(action) }
     }
+    @objc private func showAbout() { sendToEngine(.about) }
     @objc private func showEngineSettings() { sendToEngine(nil) }
     private func sendToEngine(_ command: EngineCommand?) {
         guard !model.inputBusy, model.onboard else { return }

@@ -26,8 +26,8 @@ values = {
     "CFBundleDisplayName": "小古注音",
     "CFBundleName": "小古注音",
     "LSMinimumSystemVersion": "27.0",
-    "CFBundleShortVersionString": "1.4.7",
-    "CFBundleVersion": "20",
+    "CFBundleShortVersionString": "1.4.8",
+    "CFBundleVersion": "21",
 }
 for key, expected in values.items():
     require(plist.get(key) == expected, f"Unexpected {key}")
@@ -39,6 +39,14 @@ for mode, properties in modes.items():
 for locale in ("Base", "en", "zh-Hant"):
     metadata = resources / (locale + ".lproj") / "InfoPlist.strings"
     names = plistlib.loads(subprocess.check_output(["/usr/bin/plutil", "-convert", "xml1", "-o", "-", metadata]))
+    strings = metadata.with_name("Localizable.strings")
+    labels = plistlib.loads(subprocess.check_output(["/usr/bin/plutil", "-convert", "xml1", "-o", "-", strings]))
+    title = "關於小古注音…" if locale == "zh-Hant" else "About 小古注音…"
+    require(labels.get("About 小古注音…") == title, f"Unexpected {locale} About label")
+    credits = metadata.with_name("Credits.rtf").read_bytes()
+    require(b'https://github.com/Jerming/KanaBopoA"' in credits and
+            b'https://github.com/openvanilla/McBopomofo"' in credits and
+            credits.count(b"HYPERLINK") == 2, f"Unexpected {locale} credits")
     for key in ("CFBundleName", "CFBundleDisplayName", domain):
         require(names.get(key) == "小古注音", f"Unexpected {locale} {key}")
     # TIS adds the input method's final component when forming its source ID.
@@ -59,8 +67,10 @@ for entry in app.rglob("*"):
         require(b"/Users/" not in data and b"/private/var/folders/" not in data,
                 f"Local build path in {entry.name}")
 binary = executable.read_bytes()
+require(b"showAbout:" in binary and b"orderFrontStandardAboutPanel:" not in binary,
+        "Unexpected About action")
 for channel in (b"com.jerming.KanaBopoA.engine.action", b"local.jerming.TypeSwitchMini.present",
                 b"com.jerming.KanaBopoA.switcher.action", b"com.jerming.KanaBopoA.engine.caret",
                 b"com.jerming.KanaBopoA.engine.preferences", b"com.jerming.KanaBopoA.engine.conversionChanged"):
     require(channel in binary, f"Missing channel {channel!r}")
-print("Verified 小古注音 1.4.7 (20), macOS 27 arm64, dictionaries, menus and notices")
+print("Verified 小古注音 1.4.8 (21), macOS 27 arm64, dictionaries, menus and notices")

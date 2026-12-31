@@ -96,12 +96,13 @@ enum MenuActionTest {
         precondition(SwitcherAction(rawValue: "preferences") == nil)
         print("PASS switcher menu titles, commands and checkmarks")
 
-        for action in [MenuAction.userPhrases, .excludedPhrases, .reloadPhrases, .syncSettings] {
+        precondition(MenuAction.about.rawValue == "about")
+        for action in [MenuAction.userPhrases, .excludedPhrases, .reloadPhrases, .syncSettings, .about] {
             let notification = Notification(name: MenuAction.name, object: action.rawValue)
             precondition(MenuAction(notification: notification) == action)
             precondition(MenuAction(arguments: ["engine", "--action", action.rawValue]) == action)
         }
-        for invalid in ["", "preferences", "userPhrases ", "/tmp/data.txt", "file:///tmp/a",
+        for invalid in ["", "preferences", "showAbout:", "about ", "userPhrases ", "/tmp/data.txt", "file:///tmp/a",
                         "https://example.com/", "syncSettings=true", "reloadPhrases\n", "runScript"] {
             precondition(MenuAction(arguments: ["engine", "--action", invalid]) == nil)
             precondition(MenuAction(notification: .init(name: MenuAction.name, object: invalid)) == nil)
