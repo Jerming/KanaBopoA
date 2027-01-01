@@ -5,15 +5,6 @@ import InputMethodKit
 /// Use the inline offset already passed to setMarkedText. The optional
 /// document-access APIs can return NSNotFound even when the caret is available.
 enum InputCaretGeometry {
-    // Coordinates include the host panel's fixed transparent margins.
-    static let artwork = CGRect(x: 2, y: 0, width: 34, height: 30)
-    static let size = artwork.size
-    static let panelSize = CGSize(width: artwork.maxX, height: artwork.maxY + 5)
-
-    static func panelOrigin(_ origin: CGPoint) -> CGPoint {
-        CGPoint(x: origin.x - artwork.minX, y: origin.y - artwork.minY)
-    }
-
     static func position(
         cursorIndex: Int, screens: [(frame: CGRect, visible: CGRect)], read: (Int) -> CGRect?
     ) -> CGPoint? {
@@ -29,17 +20,7 @@ enum InputCaretGeometry {
               (0...120).contains(rect.size.width), (1...240).contains(rect.size.height) else { return nil }
         let point = CGPoint(x: rect.minX, y: rect.midY)
         guard let display = screens.first(where: { $0.frame.contains(point) }) else { return nil }
-        let area = display.frame.intersection(display.visible).insetBy(dx: 4, dy: 4)
-        // Reserve six points above the artwork for the five-point overhang.
-        guard !area.isNull, area.width > size.width, area.height > size.height + 2 else { return nil }
-        let top = area.maxY - 2
-        let above = rect.maxY + 5
-        let below = rect.minY - size.height - 5
-        let useAbove = above + size.height <= top || below < area.minY
-        let gap: CGFloat = useAbove ? 8 : 24
-        let x = point.x + size.width + gap <= area.maxX ? point.x + gap : point.x - size.width - gap
-        return CGPoint(x: min(max(x, area.minX), area.maxX - size.width).rounded(),
-                       y: min(max(useAbove ? above : below, area.minY), top - size.height).rounded())
+        return CaretPlacement.origin(for: rect, in: display.frame.intersection(display.visible))
     }
 }
 
@@ -58,7 +39,7 @@ struct InputCaretStatus {
         origin = point
         lastOwner = owner
         nextHeartbeat = now + .milliseconds(900)
-        send(origin.map(InputCaretGeometry.panelOrigin), owner)
+        send(origin, owner)
     }
 
     mutating func retryDelay() -> TimeInterval? {

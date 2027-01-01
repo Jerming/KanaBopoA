@@ -1,5 +1,26 @@
 import AppKit
 
+/// Both providers use the same AppKit coordinates and the same panel bounds.
+/// Only AX knows the editor frame. It can reject a point outside the field,
+/// but it cannot use the field to choose a different side of the same caret.
+enum CaretPlacement {
+    static let artwork = CGRect(x: 2, y: 0, width: 34, height: 30)
+    static let size = CGSize(width: artwork.maxX, height: artwork.maxY + 5)
+
+    static func origin(for caret: CGRect, in screen: CGRect) -> CGPoint? {
+        let area = screen.insetBy(dx: 4, dy: 4)
+        guard !area.isNull, area.width > size.width, area.height > size.height else { return nil }
+        let above = caret.maxY + 5
+        let below = caret.minY - artwork.height - 5
+        let useAbove = above + size.height <= area.maxY || below < area.minY
+        let gap: CGFloat = useAbove ? 8 : 24
+        let onRight = caret.minX + gap + artwork.width <= area.maxX
+        let x = (onRight ? caret.minX + gap : caret.minX - artwork.width - gap) - artwork.minX
+        return CGPoint(x: min(max(x, area.minX), area.maxX - size.width).rounded(),
+                       y: min(max(useAbove ? above : below, area.minY), area.maxY - size.height).rounded())
+    }
+}
+
 /// One-way, process-local addressing. No keystrokes, text or action requests.
 final class CaretPositionChannel {
     private struct Position: Codable {

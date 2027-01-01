@@ -254,7 +254,8 @@ def check(src, read=read_text):
     channel = "CaretPositionChannel.swift"
     require(read(host / channel) == read(source / channel), "shared caret position source")
     expect("native caret geometry", ime("InputCaret.swift"), "CaretPositionChannel.send(point,owner:pid)",
-           "send(origin.map(InputCaretGeometry.panelOrigin),owner)")
+           "send(origin,owner)", "CaretPlacement.origin(for:rect,")
+    expect("shared caret placement", app("SmartCaret"), "CaretPlacement.origin(for:caret,")
     expect("position-only caret", ime("InputCaret.swift") + ime(channel), forbidden=(
         "CaretPanel", "InputCaretBadge", "NSImage", "NSPanel", "NSWindow", "NSView", "onActivateGlyph",
         '"advance"', "advanceCaret(", "keyHandler.clear(", "insertText(", "toggleConversion",

@@ -681,6 +681,10 @@ for frame in [
                         let a = CGRect(x: f.minX + CGFloat(offset), y: f.minY, width: 0, height: h)
                         let anchor = CaretAnchor(rect: a, field: f)
                         let origin = anchor.origin(top: 800, screens: [frame], visible: [work])!
+                        // IMK has the insertion rectangle but no editor frame.
+                        let insertion = CGRect(x: a.minX, y: y, width: 0, height: h)
+                        precondition(origin == CaretPlacement.origin(for: insertion, in: work),
+                                     "Changing providers moved the hit target")
                         let result = CGRect(origin: origin, size: CaretArt.size)
                         precondition(work.contains(result))
                         precondition(!result.contains(CGPoint(x: a.minX, y: y + h / 2)))
@@ -751,6 +755,12 @@ precondition(CaretArt.body == CGRect(x: 2, y: 0, width: 34, height: 30))
 let aboveBody = CaretArt.body.offsetBy(dx: panel.frame.minX, dy: panel.frame.minY)
 precondition(display.visibleFrame.contains(panel.frame) && panel.frame.contains(aboveBody))
 precondition(abs(aboveBody.minY - fieldCenter.y - 10 - 5) < 1 && abs(aboveBody.minX - fieldCenter.x - 8) < 1)
+// The first line of a large editor used to flip the panel from below
+// to above the insertion point whenever the input source changed.
+let tallField = CGRect(x: anchor.rect.minX - 4, y: anchor.rect.minY, width: 500, height: 380)
+let firstLine = CaretAnchor(rect: anchor.rect, field: tallField)
+precondition(firstLine.origin(top: top, screens: [display.visibleFrame]) ==
+             CaretAnchor(rect: anchor.rect, field: nil).origin(top: top, screens: [display.visibleFrame]))
 let edgeScreen = CGRect(x: 0, y: 0, width: 1000, height: 700)
 let topLine = CaretAnchor(rect: CGRect(x: 100, y: 6, width: 0, height: 20),
                           field: CGRect(x: 96, y: 2, width: 240, height: 38))

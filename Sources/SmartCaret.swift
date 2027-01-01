@@ -12,7 +12,7 @@ extension BadgeInfo {
 }
 
 enum CaretArt {
-    static let size = CGSize(width: 36, height: 35)
+    static let size = CaretPlacement.size
     static let body = CaretPanel.artwork
     static func image(_ glyph: String, capsLock: Bool = false) -> NSImage {
         let image = NSImage(size: size, flipped: false) { _ in
@@ -51,32 +51,17 @@ struct CaretAnchor {
         else { return nil }
         let caret = appKit(rect, top)
         let point = CGPoint(x: caret.minX, y: caret.midY)
-        let size = CaretArt.size
         // Full-screen controls can occupy the space normally reserved for the
         // menu bar or Dock. Match the physical display first, then clamp the
         // badge to the usable portion without excluding edge controls.
         guard let index = screens.firstIndex(where: { $0.contains(point) }) else { return nil }
         var screen = screens[index]
         if let visible, visible.indices.contains(index) { screen = screen.intersection(visible[index]) }
-        guard screen.width > size.width + 8, screen.height > size.height + 8 else { return nil }
         if let field, !field.isEmpty {
             let frame = appKit(field, top).insetBy(dx: -4, dy: -4)
             guard frame.contains(point) else { return nil }
         }
-        // Leave small composers and the system's input indicator unobstructed.
-        // In large documents avoid covering the window controls above line one.
-        let above = caret.maxY + 5
-        let below = caret.minY - CaretArt.body.height - 5
-        let fieldTop = field.flatMap { $0.isEmpty ? nil : top - $0.minY } ?? screen.maxY
-        let compact = field.map { $0.height <= 72 } ?? false
-        let fitsAbove = above + size.height <= min(compact ? screen.maxY : fieldTop, screen.maxY - 4)
-        let useAbove = fitsAbove || below < screen.minY + 4
-        let gap: CGFloat = useAbove ? 8 : 24
-        let body = CaretArt.body
-        let onRight = point.x + body.width + gap + 4 <= screen.maxX
-        let x = (onRight ? point.x + gap : point.x - body.width - gap) - body.minX
-        let y = useAbove ? above : below
-        return Placement.clamp(CGPoint(x: x, y: y), size: size, to: screen)
+        return CaretPlacement.origin(for: caret, in: screen)
     }
 }
 

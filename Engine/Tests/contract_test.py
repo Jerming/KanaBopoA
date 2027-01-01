@@ -119,7 +119,9 @@ def main(src):
     change(ime / "CaretPositionChannel.swift", "", "/* drift */", "shared caret position source")
     change(ime / "InputCaret.swift", "CaretPositionChannel.send(point, owner: pid)",
            "CaretPositionChannel.send(point, owner: 0)", "native caret geometry")
-    change(ime / "InputCaret.swift", "origin.map(InputCaretGeometry.panelOrigin)", "origin", "native caret geometry")
+    change(ime / "InputCaret.swift", "send(origin, owner)", "send(nil, owner)", "native caret geometry")
+    change(ime / "InputCaret.swift", "CaretPlacement.origin(", "other(", "native caret geometry")
+    change(app / "SmartCaret.swift", "CaretPlacement.origin(", "other(", "shared caret placement")
     for action in ('self.notify("advance")', "window.onActivateGlyph = action", "InputCaretPanel()",
                    "NSImage()", "keyHandler.clear()", "toggleConversion()", "client.selectedRange()"):
         change(ime / "InputCaret.swift", "", action, "position-only caret")

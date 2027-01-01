@@ -61,7 +61,7 @@ private final class CaretButton: NSButton {
 class CaretPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
-    nonisolated static let artwork = CGRect(x: 2, y: 0, width: 34, height: 30)
+    nonisolated static let artwork = CaretPlacement.artwork
     private let icon = NSImageView()
     private let glyph = CaretButton(frame: CaretPanel.artwork)
     private let button = CaretButton(frame: CapsLockSwitch.caretRect)
