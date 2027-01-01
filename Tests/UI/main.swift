@@ -180,7 +180,7 @@ func moveAway(from view: NSView) {
     run(0.2)
 }
 let glyphPoint = CGPoint(x: CaretArt.body.midX, y: CaretArt.body.midY)
-func clickCaret(_ panel: CaretPanel, at local: CGPoint, dragTo end: CGPoint? = nil) {
+func clickCaret(_ panel: CaretPanel, at local: CGPoint, dragTo end: CGPoint? = nil, settle: Double = 0.09) {
     let view = panel.contentView!
     let start = view.convert(local, to: nil)
     eventually("Window server did not present the caret button at \(start) in \(panel.frame)") {
@@ -198,7 +198,7 @@ func clickCaret(_ panel: CaretPanel, at local: CGPoint, dragTo end: CGPoint? = n
             context: nil, eventNumber: 1, clickCount: 1, pressure: kind == .leftMouseUp ? 0 : 1)!
         app.postEvent(event, atStart: false)
     }
-    run(0.09)
+    run(settle)
     precondition(NSApp.keyWindow === key && NSApp.mainWindow === main)
 }
 func click(_ x: CGFloat, y: CGFloat = 23, release: CGPoint? = nil, flags: NSEvent.ModifierFlags = []) {
@@ -466,7 +466,7 @@ func nativeGeometryTest() {
         precondition(active == input.id)
         tracker.inputChanged()
         if input.isIntegrated {
-            tracker.nativeReport(Notification(name: SmartCaret.nativeVisibility, object: "unavailable"))
+            tracker.nativePosition(nil, owner: editorPID)
         }
         for index in [0, 9, 16] {
             let range = NSRange(location: index, length: 0)
@@ -914,55 +914,112 @@ do {
     }
     print("PASS • independent caret glyph and light clicks, accessibility, drag cancellation and editor focus")
 }
-// The native IMK panel owns Chinese. Returning to a system source restores
-// existing AX and fallback behavior without waiting for another keystroke.
+// The host owns a single window. IMK supplies a point, never a click action.
 choices.append(integrated)
-active = integrated.id
 mock.refresh()
-run(0.12)
-precondition(model.info.usesNativeCaret && !panel.isVisible)
-let chineseCount = queryCount
-func native(_ status: String) {
-    caret.nativeReport(Notification(name: SmartCaret.nativeVisibility, object: status))
+let axOrigin = panel.frame.origin
+let imkOrigin = CGPoint(x: axOrigin.x + 110, y: axOrigin.y + 30)
+let wrongPoint = CGPoint(x: axOrigin.x - 120, y: axOrigin.y)
+func checkSameCaret(_ glyph: String, line: UInt = #line) {
+    precondition(caret.panel === panel && panel.isVisible && caret.displayedGlyph == glyph,
+                 "line \(line) expected \(glyph), visible=\(panel.isVisible), displayed=\(caret.displayedGlyph ?? "-"), source=\(model.info.caretGlyph ?? "-")")
+    precondition(model.info.caretGlyph == glyph)
 }
-native("visible")
-caret.trigger()
-caret.editorChanged(selection: true)
-run(0.15)
-precondition(queryCount == chineseCount)
-native("unavailable")
-eventually("Missing IMK geometry must use AX even for Chinese") { panel.isVisible && queryCount > chineseCount }
-native("visible")
-precondition(!panel.isVisible)
-eventually("Silent IMK restart must release the fallback", within: 2.6) { panel.isVisible }
-native("visible")
-for number in [3, 4] {
-    model.performDirect(number)
-    eventually("Native Chinese mode before advancing") {
-        active == integrated.id && model.info.caretGlyph == (number == 3 ? "繁" : "简")
+do {
+    let visibility = panel.observe(\.isVisible, options: [.new]) { _, change in
+        precondition(change.newValue != false, "The caret must stay visible during handoff")
     }
-    native("visible")
-    caret.nativeReport(Notification(name: commandName, object: "advance"))
-    caret.nativeReport(Notification(name: SmartCaret.nativeVisibility, object: "advance", userInfo: ["invalid": true]))
-    native("unknown")
-    precondition(active == integrated.id && mode == (number == 4))
-    native("advance")
-    eventually("Native \(number) must wrap to English") {
-        active == choices[0].id && caret.displayedGlyph == "A" && panel.isVisible
+    defer { visibility.invalidate() }
+    model.performDirect(3)
+    eventually("Enter traditional Chinese") { active == integrated.id && model.info.caretGlyph == "繁" }
+    checkSameCaret("繁")
+    caret.nativePosition(imkOrigin, owner: editorPID)
+    checkSameCaret("繁")
+    precondition(panel.frame.origin == imkOrigin)
+    let chineseCount = queryCount
+    caret.nativePosition(wrongPoint, owner: editorPID + 1)
+    caret.nativePosition(nil, owner: editorPID + 1)
+    caret.trigger()
+    caret.editorChanged(selection: true)
+    run(0.15)
+    checkSameCaret("繁")
+    precondition(queryCount == chineseCount && panel.frame.origin == imkOrigin)
+    caret.nativePosition(nil, owner: editorPID)
+    precondition(panel.frame.origin == imkOrigin)
+    eventually("Missing IMK geometry must use AX even for Chinese") {
+        checkSameCaret("繁")
+        return panel.frame.origin == axOrigin && queryCount > chineseCount
     }
-    native("advance") // Late IMK action after switching to English.
-    precondition(active == choices[0].id && mode == (number == 4))
-}
-print("PASS • native 繁 or 简 → A, ignoring malformed and stale IMK actions")
-for (number, glyph) in [(1, "A"), (2, "あ")] {
-    model.performDirect(number)
-    native("visible") // A stale report must not suppress a different input method.
-    eventually("External source must regain the existing caret") { panel.isVisible && caret.displayedGlyph == glyph }
-    active = integrated.id
-    mock.refresh()
-    run(0.10)
-    precondition(!panel.isVisible && model.info.usesNativeCaret)
-    native("visible")
+
+    // A late reply from AX must not move the panel away from a fresh IMK point.
+    let gate = DispatchSemaphore(value: 0)
+    queryLock.withLock { nextGate = gate }
+    caret.trigger()
+    eventually("AX lookup started") { queryLock.withLock { nextGate == nil } }
+    caret.nativePosition(imkOrigin, owner: editorPID)
+    gate.signal()
+    run(0.15)
+    checkSameCaret("繁")
+    precondition(panel.frame.origin == imkOrigin)
+    eventually("Expired IMK geometry yields to AX", within: 2.6) {
+        checkSameCaret("繁")
+        return panel.frame.origin == axOrigin
+    }
+    caret.nativePosition(imkOrigin, owner: editorPID)
+    for (number, glyph) in [(1, "A"), (2, "あ")] {
+        model.performDirect(number)
+        checkSameCaret(glyph)
+        caret.nativePosition(wrongPoint, owner: editorPID)
+        precondition(panel.frame.origin != wrongPoint)
+        eventually("External source regains AX geometry") {
+            checkSameCaret(glyph)
+            return panel.frame.origin == axOrigin
+        }
+    }
+    model.performDirect(4)
+    eventually("Select simplified Chinese") { model.info.caretGlyph == "简" }
+    caret.nativePosition(imkOrigin, owner: editorPID)
+    checkSameCaret("简")
+    clickCaret(panel, at: glyphPoint)
+    checkSameCaret("A")
+    precondition(active == choices[0].id && mode == true)
+    for _ in 0..<10 {
+        for (destination, glyph) in [(choices[1], "あ"), (integrated, "繁"), (choices[0], "A")] {
+            clickCaret(panel, at: glyphPoint, settle: 0.025)
+            precondition(active == destination.id)
+            checkSameCaret(glyph)
+            if destination.isIntegrated {
+                precondition(mode == false)
+                caret.nativePosition(imkOrigin, owner: editorPID)
+                precondition(panel.frame.origin == imkOrigin)
+            } else {
+                caret.nativePosition(wrongPoint, owner: editorPID)
+                precondition(panel.frame.origin != wrongPoint)
+            }
+        }
+    }
+    print("PASS • one IMK/AX panel, stale positions ignored, 简 → A and 30 rapid clicks A → あ → 繁 → A")
+    model.performDirect(3)
+    caret.nativePosition(imkOrigin, owner: editorPID)
+    queryLock.withLock { allowed = false }
+    caret.refreshAccess()
+    eventually("No AX permission") { !model.caretTrusted }
+    checkSameCaret("繁")
+    precondition(panel.frame.origin == imkOrigin)
+    let beforeNative = queryCount
+    caret.nativePosition(wrongPoint, owner: editorPID)
+    caret.trigger()
+    run(0.15)
+    checkSameCaret("繁")
+    precondition(panel.frame.origin == wrongPoint && queryCount == beforeNative)
+    queryLock.withLock { allowed = true }
+    caret.refreshAccess()
+    eventually("Restore AX permission") { model.caretTrusted }
+    caret.nativePosition(nil, owner: editorPID)
+    eventually("AX follows IMK on the same panel") {
+        checkSameCaret("繁")
+        return panel.frame.origin == axOrigin
+    }
 }
 choices.removeLast()
 active = choices[2].id
@@ -1024,18 +1081,37 @@ eventually("Position should update without blinking", within: 0.7) {
 print("PASS • same editor keeps its last frame until a replacement caret is located")
 
 let beforeFocus = queryCount
+let lastEditorFrame = panel.frame
 queryLock.withLock { location = nil }
 caret.editorChanged(selection: false)
-precondition(!panel.isVisible && caret.displayedGlyph == nil)
-eventually("First lookup after focus change") { queryCount > beforeFocus }
+checkSameCaret("简")
+eventually("First lookup after focus change") {
+    checkSameCaret("简")
+    return queryCount > beforeFocus
+}
 run(0.065)
-precondition(!panel.isVisible)
+checkSameCaret("简")
+precondition(panel.frame == lastEditorFrame)
 shiftCaret(0)
 eventually("Retry when the newly focused editor becomes available", within: 0.75) {
-    queryCount >= beforeFocus + 2 && panel.isVisible && abs(panel.frame.minX - originalX) <= 1
+    checkSameCaret("简")
+    return queryCount >= beforeFocus + 2 && abs(panel.frame.minX - originalX) <= 1
 }
+// Neither an extended blur nor a transient lack of a frontmost PID
+// authorizes tearing down the panel. A confirmed new owner does.
+let held = panel.frame
+queryLock.withLock { location = nil }
+caret.editorChanged(selection: false)
+run(1.35)
+checkSameCaret("简")
+precondition(panel.frame == held)
 front = nil
-eventually("Lost focus without an AX notification") { !panel.isVisible && caret.displayedGlyph == nil }
+run(0.35)
+checkSameCaret("简")
+front = editorPID + 1
+eventually("A different foreground application owns the screen") { !panel.isVisible && caret.displayedGlyph == nil }
+shiftCaret(0)
+print("PASS • blur through retries and idle polling, transient missing PID and confirmed app change")
 front = editorPID
 let beforeSecure = queryCount
 secure = true

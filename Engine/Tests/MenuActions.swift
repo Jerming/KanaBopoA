@@ -5,19 +5,35 @@ enum MenuActionTest {
     @MainActor static func main() async throws {
         var status = InputCaretStatus()
         let now = ContinuousClock.now
-        precondition(InputCaretStatus.channel.rawValue == "com.jerming.KanaBopoA.engine.caret")
-        precondition(status.message(visible: false, now: now) == "unavailable")
-        precondition(status.message(visible: false, now: now) == nil)
+        var events = [(point: CGPoint?, owner: pid_t)]()
+        func publish(_ point: CGPoint?, owner: pid_t = 27, at ms: Int = 0) {
+            status.publish(point, owner: owner, now: now + .milliseconds(ms)) {
+                events.append(($0, $1))
+            }
+        }
+        publish(nil)
+        publish(nil)
+        precondition(events.count == 1 && events[0].point == nil && events[0].owner == 27)
         precondition(status.retryDelay() == 0.20)
         precondition(status.retryDelay() == 0.35)
         precondition(status.retryDelay() == nil)
-        precondition(status.message(visible: true, now: now) == "visible")
-        for ms in 1..<900 {
-            precondition(status.message(visible: true, now: now + .milliseconds(ms)) == nil)
-        }
-        precondition(status.message(visible: true, now: now + .milliseconds(900)) == "visible")
-        precondition(status.message(visible: false, now: now + .milliseconds(901)) == "unavailable")
-        precondition(status.message(visible: false, now: now + .seconds(3)) == nil)
+        let anchorPoint = CGPoint(x: -492, y: 243)
+        publish(anchorPoint)
+        precondition(events.count == 2 && events[1].point == CGPoint(x: -494, y: 243))
+        precondition(status.retryDelay() == 0.20)
+        for ms in 1..<900 { publish(anchorPoint, at: ms) }
+        precondition(events.count == 2)
+        precondition(status.retryDelay() == 0.20)
+        publish(anchorPoint, at: 900)
+        precondition(events.count == 3 && events[2].point == events[1].point)
+        let moved = CGPoint(x: -480, y: 269)
+        publish(moved, at: 901)
+        precondition(events.count == 4 && events[3].point == CGPoint(x: -482, y: 269))
+        publish(moved, owner: 42, at: 902)
+        precondition(events.count == 5 && events[4].owner == 42 && events[4].point == events[3].point)
+        publish(nil, owner: 42, at: 903)
+        publish(nil, owner: 42, at: 3000)
+        precondition(events.count == 6 && events[5].point == nil && events[5].owner == 42)
         precondition(status.retryDelay() == 0.20)
         let monitor = CGRect(x: -1280, y: 0, width: 1280, height: 800)
         let screens = [(frame: monitor, visible: monitor)]
@@ -53,15 +69,19 @@ enum MenuActionTest {
         precondition(position(3, valid: 0) == origin && offsets == [3, 0])
         precondition(position(NSNotFound, valid: 0) == origin && offsets == [0])
         precondition(position(0, valid: nil) == nil && offsets == [0])
-        var reports = [String]()
-        let first = InputCaret { reports.append("first " + $0) }
-        let second = InputCaret { reports.append("second " + $0) }
+        var reports = [pid_t]()
+        let record: (CGPoint?, pid_t) -> Void = { point, owner in
+            precondition(point == nil)
+            reports.append(owner)
+        }
+        let first = InputCaret(frontmost: { 27 }, send: record)
+        let second = InputCaret(frontmost: { 42 }, send: record)
         first.activate(nil)
         second.activate(nil)
         first.deactivate()
         first.refresh(cursorIndex: 1)
         second.deactivate()
-        precondition(reports == ["first unavailable", "second unavailable"])
+        precondition(reports == [27, 42])
         var polling = InputCaretPolling()
         polling.observe(.milliseconds(49))
         precondition(polling.enabled)
@@ -78,7 +98,7 @@ enum MenuActionTest {
         first.deactivate()
         second.deactivate()
         precondition(proxyLookups == 0)
-        precondition(reports.last == "second unavailable")
+        precondition(reports == [27, 42, 42])
         print("PASS deferred client resolution, stale frame rejection and slow-query cutoff")
         print("PASS direct IMK insertion, inline index, zero fallback and stale controller shutdown")
         print("PASS IMK geometry, fallback transitions, bounded retries and heartbeat throttling")
@@ -146,7 +166,6 @@ enum MenuActionTest {
 
         let fm = FileManager.default
         let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
-        try BadgeRendering.test(in: root)
         try checkPhraseHooks(in: root)
         let file = root.appendingPathComponent("data.txt")
         let link = root.appendingPathComponent("alias.txt")

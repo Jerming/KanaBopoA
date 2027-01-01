@@ -16,7 +16,8 @@ PROTECTED = ("Engine/upstream.lock.json", "Engine/upstream.py", "Engine/contract
              "Engine/build.sh", "Engine/verify.py", "Engine/feature-tests.sh",
              ".github/workflows/upstream.yml", "Tools/upstream_guard.py")
 REQUIRED = ("AGENTS.md", "Engine/KanaBopoA.patch", "Engine/Trim.patch", "Engine/TypoHighlight.patch",
-            "Engine/ZhuyinOptions.patch", "Engine/SmartInput.patch", "Engine/CapsLock.patch",
+            "Engine/ZhuyinOptions.patch", "Engine/SmartInput.patch", "Engine/CaretPositionChannel.patch",
+            "Engine/InputCaret.swift", "Sources/CaretPositionChannel.swift",
             "Engine/Composition.swift", "Engine/CompositionAdvice.swift", "Engine/Tests/CompositionTests.swift",
             "Engine/LocalAdvisor.swift",
             "Engine/Tests/Typing/ZhuyinOptions.inc", "Engine/Tests/LocalAdvisorTests.swift",

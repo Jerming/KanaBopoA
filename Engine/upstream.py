@@ -12,7 +12,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 PIN = json.loads((HERE / "upstream.lock.json").read_text())
 PATCHES = ["KanaBopoA.patch", "Trim.patch", "TypoHighlight.patch",
-           "ZhuyinOptions.patch", "SmartInput.patch", "CapsLock.patch"]
+           "ZhuyinOptions.patch", "SmartInput.patch", "CaretPositionChannel.patch"]
 SWIFT_UNITS = ["LocalAdvisor", "Composition", "CompositionAdvice", "TypoHighlight"]
 COPIES = ["MenuAction.swift", "InputCaret.swift", "AboutPanel.swift", "SettingsRoute.swift", "PhraseHook.swift"]
 HEADER = re.compile(rb"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@.*")
@@ -107,7 +107,7 @@ def prepare(src, local=None):
     source = src / "Source"
     for name in COPIES + [unit + ".swift" for unit in SWIFT_UNITS]:
         shutil.copyfile(HERE / name, source / name)
-    shutil.copyfile(HERE.parent / "Sources/CapsLock.swift", source / "CapsLock.swift")
+    shutil.copyfile(HERE.parent / "Sources/CaretPositionChannel.swift", source / "CaretPositionChannel.swift")
     for file, notice in [("LICENSE.txt", "McBopomofo"), ("ACKNOWLEDGEMENTS.md", "Acknowledgements")]:
         require(digest(src / file) == digest(HERE / "Notices" / (notice + ".txt")), "review " + file)
     require(digest(HERE.parent / "LICENSE") == digest(HERE / "Notices/XiaoGu.txt"), "local license")

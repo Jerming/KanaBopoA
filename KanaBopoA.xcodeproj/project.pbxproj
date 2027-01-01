@@ -21,6 +21,7 @@
 		FB121A040000000000000002 /* Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000002 /* Model.swift */; };
 		FB121A040000000000000003 /* HUD.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000003 /* HUD.swift */; };
 		FB121A040000000000000020 /* CapsLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000020 /* CapsLock.swift */; };
+		FB121A040000000000000021 /* CaretPositionChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000021 /* CaretPositionChannel.swift */; };
 		FB121A040000000000000004 /* Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000004 /* Settings.swift */; };
 		FB121A040000000000000005 /* InputEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000005 /* InputEngine.swift */; };
 		FB121A040000000000000006 /* GlobalShortcut.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB121A030000000000000006 /* GlobalShortcut.swift */; };
@@ -44,6 +45,7 @@
 		FB121A030000000000000002 /* Model.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Model.swift; sourceTree = "<group>"; };
 		FB121A030000000000000003 /* HUD.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HUD.swift; sourceTree = "<group>"; };
 		FB121A030000000000000020 /* CapsLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapsLock.swift; sourceTree = "<group>"; };
+		FB121A030000000000000021 /* CaretPositionChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaretPositionChannel.swift; sourceTree = "<group>"; };
 		FB121A030000000000000004 /* Settings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Settings.swift; sourceTree = "<group>"; };
 		FB121A030000000000000005 /* InputEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputEngine.swift; sourceTree = "<group>"; };
 		FB121A030000000000000006 /* GlobalShortcut.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalShortcut.swift; sourceTree = "<group>"; };
@@ -95,6 +97,7 @@
 				FB121A030000000000000002 /* Model.swift */,
 				FB121A030000000000000003 /* HUD.swift */,
 				FB121A030000000000000020 /* CapsLock.swift */,
+				FB121A030000000000000021 /* CaretPositionChannel.swift */,
 				FB121A030000000000000004 /* Settings.swift */,
 				FB121A030000000000000005 /* InputEngine.swift */,
 				FB121A030000000000000006 /* GlobalShortcut.swift */,
@@ -206,6 +209,7 @@
 				FB121A040000000000000002 /* Model.swift in Sources */,
 				FB121A040000000000000003 /* HUD.swift in Sources */,
 				FB121A040000000000000020 /* CapsLock.swift in Sources */,
+				FB121A040000000000000021 /* CaretPositionChannel.swift in Sources */,
 				FB121A040000000000000004 /* Settings.swift in Sources */,
 				FB121A040000000000000005 /* InputEngine.swift in Sources */,
 				FB121A040000000000000006 /* GlobalShortcut.swift in Sources */,

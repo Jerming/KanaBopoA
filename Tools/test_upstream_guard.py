@@ -50,9 +50,11 @@ with tempfile.TemporaryDirectory() as temp:
     git("add", str(lock))
     git("commit", "-m", "Unreviewed", fails="unreviewed gate")
     git("restore", "--staged", "--worktree", "Engine/upstream.lock.json")
-    git("rm", "Engine/TypoHighlight.swift")
-    git("commit", "-m", "Missing feature", fails="missing regular file")
-    git("restore", "--staged", "--worktree", "Engine/TypoHighlight.swift")
+    for name in ("Engine/TypoHighlight.swift", "Engine/InputCaret.swift", "Engine/CaretPositionChannel.patch",
+                 "Sources/CaretPositionChannel.swift", "Sources/CapsLock.swift"):
+        git("rm", name)
+        git("commit", "-m", "Missing feature", fails="missing regular file " + name)
+        git("restore", "--staged", "--worktree", name)
     for name in ("Sources/LayoutRecovery.swift", "Engine/NativeClient.swift", "Engine/MixedToken.swift", "Engine/Japanese.tsv"):
         (project / name).write_text("// retired")
         git("add", name)

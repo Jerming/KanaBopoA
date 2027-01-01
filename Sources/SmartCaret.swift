@@ -477,7 +477,8 @@ final class SmartCaret {
     private var listening = false
     private var enabled = false
     private var active = false
-    static let nativeVisibility = Notification.Name("com.jerming.KanaBopoA.engine.caret")
+    private var channel: CaretPositionChannel?
+    private var displayedOwner: pid_t?
     private var nativeLease: Timer?
     private var lastNative = false
     private var statusTimer: Timer?
@@ -514,11 +515,9 @@ final class SmartCaret {
         listening = listen
         lastGlyph = model.info.caretGlyph
         if listen {
-            let distributed = DistributedNotificationCenter.default()
-            let report = distributed.addObserver(
-                forName: Self.nativeVisibility, object: nil, queue: .main
-            ) { [weak self] note in self?.nativeReport(note) }
-            observers.append((distributed, report))
+            channel = CaretPositionChannel { [weak self] point, pid in
+                self?.nativePosition(point, owner: pid)
+            }
             let workspace = NSWorkspace.shared.notificationCenter
             for name in [
                 NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification,
@@ -526,12 +525,15 @@ final class SmartCaret {
             ] {
                 let token = workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] event in
                     guard let self else { return }
-                    self.cancelLease()
-                    self.hide()
-                    self.detachEditor()
+                    if event.name == NSWorkspace.willSleepNotification ||
+                        event.name == NSWorkspace.activeSpaceDidChangeNotification {
+                        self.hide()
+                    } else {
+                        self.checkOwner()
+                    }
                     if event.name != NSWorkspace.willSleepNotification {
-                        self.giveNativePriority()
                         self.refreshAccess()
+                        self.editorChanged(selection: false)
                     }
                 }
                 observers.append((workspace, token))
@@ -551,7 +553,7 @@ final class SmartCaret {
         enabled = false
         for (center, token) in observers { center.removeObserver(token) }
         observers.removeAll()
-        cancelLease()
+        channel = nil
         statusTimer?.invalidate()
         statusTimer = nil
         removeMonitor()
@@ -562,17 +564,15 @@ final class SmartCaret {
     func syncPreferences() {
         guard active else { return }
         syncStatusTimer()
-        if let glyph = displayedGlyph { updateImage(glyph) }
+        if displayedOwner != nil, let glyph = model.info.caretGlyph { updateImage(glyph) }
         guard enabled != model.prefs.smartCaret else { return }
         enabled = model.prefs.smartCaret
         lastGlyph = model.info.caretGlyph
         lastNative = model.info.usesNativeCaret
         if enabled {
             wasSecure = environment.secure()
-            giveNativePriority()
             refreshAccess()
         } else {
-            cancelLease()
             removeMonitor()
             stopAccessTimer()
             hide()
@@ -595,15 +595,17 @@ final class SmartCaret {
     }
 
     private func setAccess(_ trusted: Bool) {
+        let revoked = model.caretTrusted && !trusted
         if model.caretTrusted != trusted { model.caretTrusted = trusted }
         if environment.secure() {
             removeMonitor()
             trigger()
             return
         }
-        guard trusted, !prefersNative else {
+        guard !prefersNative else { return }
+        guard trusted else {
             removeMonitor()
-            hide()
+            if revoked { hide() }
             return
         }
         stopAccessTimer()
@@ -634,9 +636,9 @@ final class SmartCaret {
 
     private func pointerEvent(_ event: NSEvent) {
         if environment.secure() { securityChanged(); return }
-        guard let pid = target else { hide(); return }
+        guard let pid = target else { checkOwner(); return }
         if event.type == .scrollWheel {
-            if hints.point != nil || hints.watching { hide() }
+            invalidateLookup()
             trigger(retry: true)
             return
         }
@@ -733,66 +735,55 @@ final class SmartCaret {
         wasSecure = secure
         cancelLease()
         removeMonitor()
-        hide()
+        invalidateLookup()
         if secure {
             trigger(delay: 0)
         } else {
-            giveNativePriority()
             resumeFallback()
         }
     }
 
-    // Only the IMK process draws while it has a valid position. Expire this
-    // claim if notifications stop, including after an input service restart.
-    private func deferToNative(for interval: TimeInterval) {
+    // A lease chooses the source of coordinates, never the lifetime of the
+    // panel. A provider that stops responding merely gives the other a turn.
+    func nativePosition(_ point: CGPoint?, owner: pid_t) {
+        guard enabled, model.info.usesNativeCaret, !environment.secure(),
+              owner > 0, owner != getpid(), owner == environment.frontPID(),
+              let glyph = model.info.caretGlyph else { return }
+        checkOwner()
+        guard let point else {
+            cancelLease()
+            resumeFallback()
+            return
+        }
+        let frame = CGRect(origin: point, size: CaretArt.size)
+        guard NSScreen.screens.contains(where: { $0.frame.contains(frame) }) else { return }
         if nativeLease == nil {
             removeMonitor()
-            hide()
+            invalidateLookup()
         }
         cancelLease()
-        let timer = Timer(timeInterval: interval, repeats: false) { [weak self] timer in
+        let timer = Timer(timeInterval: 2.1, repeats: false) { [weak self] timer in
             guard let self, self.nativeLease === timer else { return }
             self.cancelLease()
             self.resumeFallback()
         }
         nativeLease = timer
         RunLoop.main.add(timer, forMode: .common)
-    }
-
-    private func giveNativePriority() {
-        if enabled, model.info.usesNativeCaret, !environment.secure(), nativeLease == nil {
-            deferToNative(for: 0.18)
-        }
-    }
-
-    func nativeReport(_ note: Notification) {
-        guard enabled, model.info.usesNativeCaret, !environment.secure(),
-              note.name == Self.nativeVisibility, note.userInfo?.isEmpty != false,
-              let state = note.object as? String else { return }
-        switch state {
-        case "visible": deferToNative(for: 2.1)
-        case "advance" where prefersNative: model.advanceCaret()
-        case "unavailable":
-            cancelLease()
-            resumeFallback()
-        default: break
-        }
+        display(glyph, at: point, pid: owner)
     }
 
     func inputChanged() {
         // A Caps Lock change must not cause a new caret lookup, alter the
         // native handoff or move the current panel.
-        if let glyph = displayedGlyph { updateImage(glyph) }
+        if displayedOwner != nil, let glyph = model.info.caretGlyph { updateImage(glyph) }
         guard model.info.caretGlyph != lastGlyph || model.info.usesNativeCaret != lastNative else { return }
         sourceSelected()
     }
 
     func sourceSelected() {
-        let enteringNative = !lastNative && model.info.usesNativeCaret
         lastNative = model.info.usesNativeCaret
         lastGlyph = model.info.caretGlyph
         if !lastNative { cancelLease() }
-        if enteringNative { giveNativePriority() }
         resumeFallback()
     }
 
@@ -807,21 +798,29 @@ final class SmartCaret {
     }
 
     func editorChanged(selection: Bool) {
-        if !selection { hide() }
+        if !selection { invalidateLookup() }
         trigger(delay: selection ? 20 : 70, retry: !selection)
     }
 
     private var target: pid_t? {
-        guard enabled, !prefersNative, model.caretTrusted || environment.secure(), model.info.caretGlyph != nil,
+        guard enabled, model.caretTrusted || environment.secure() || prefersNative, model.info.caretGlyph != nil,
             let pid = environment.frontPID(), pid > 0, pid != getpid()
         else { return nil }
         return pid
     }
 
+    // Losing an editor, a source name or the frontmost application for
+    // one sample is not evidence that another app owns the screen.
+    private func checkOwner() {
+        guard let owner = displayedOwner, let current = environment.frontPID(), owner != current else { return }
+        hide()
+    }
+
     // Coalesce bursts without postponing the lookup on every keystroke. Only one
     // AX call chain can be active, even if an application stops responding.
     func trigger(delay: Int = 32, retry: Bool = false) {
-        guard let pid = target else { hide(); return }
+        checkOwner()
+        guard !prefersNative, let pid = target else { return }
         retryOnMiss = retryOnMiss || retry
         if checking { needsRefresh = true; return }
         // A user action takes precedence over a slow retry for a missing field.
@@ -836,7 +835,7 @@ final class SmartCaret {
             guard let self, self.generation == ticket else { return }
             self.pending = nil
             self.waitingForRetry = false
-            guard self.target == pid else { self.hide(); return }
+            guard self.target == pid else { self.checkOwner(); return }
             self.lookup(ticket, pid)
         }
         pending = job
@@ -871,12 +870,12 @@ final class SmartCaret {
                 }
                 guard self.generation == ticket else { return }
                 guard self.environment.secure() == secure else {
-                    self.hide()
+                    self.invalidateLookup()
                     self.trigger(delay: 0)
                     return
                 }
                 guard trust || secure else { self.setAccess(false); return }
-                guard self.target == pid, let glyph = self.model.info.caretGlyph else { self.hide(); return }
+                guard self.target == pid, let glyph = self.model.info.caretGlyph else { self.checkOwner(); return }
                 let anchor: CaretAnchor?
                 var useCorner = secure
                 switch reading {
@@ -905,12 +904,9 @@ final class SmartCaret {
                         self.display(glyph, at: Placement.clamp(point, size: CaretArt.size, to: area), pid: pid)
                         return
                     }
-                    if case .unavailable = reading, retry || self.needsRefresh {
-                        if !self.needsRefresh { self.trigger(delay: 300) }
-                    } else {
-                        self.dismissPanel()
-                        if retry && !self.needsRefresh { self.trigger(delay: 300) }
-                    }
+                    // Nothing to publish. Keep the preceding frame, including
+                    // after both the initial lookup and its retry fail.
+                    if retry && !self.needsRefresh { self.trigger(delay: 300) }
                     return
                 }
                 self.display(glyph, at: pos, pid: pid)
@@ -933,6 +929,7 @@ final class SmartCaret {
             window.onActivateGlyph = { [weak self] in self?.activateGlyph() }
             panel = window
         }
+        displayedOwner = pid
         updateImage(glyph)
         panel?.show(at: origin)
 
@@ -942,20 +939,26 @@ final class SmartCaret {
         guard tracking == nil else { return }
         let timer = Timer(timeInterval: 0.15, repeats: true) { [weak self] timer in
             guard let self else { timer.invalidate(); return }
-            guard self.target == pid else { self.hide(); return }
-            if ContinuousClock.now >= self.nextCheck { self.trigger() }
+            self.checkOwner()
+            if !self.prefersNative && ContinuousClock.now >= self.nextCheck {
+                self.nextCheck = ContinuousClock.now + .milliseconds(900)
+                self.trigger()
+            }
         }
         tracking = timer
         RunLoop.main.add(timer, forMode: .common)
     }
 
     private func activateGlyph() {
-        guard let panel, panel.isVisible, target != nil,
+        guard let panel, panel.isVisible, let owner = displayedOwner, owner == environment.frontPID(),
               displayedGlyph == model.info.caretGlyph else { return }
         model.advanceCaret()
     }
 
-    private func dismissPanel() {
+    private func hide() {
+        cancelLease()
+        invalidateLookup()
+        displayedOwner = nil
         tracking?.invalidate()
         tracking = nil
         displayedGlyph = nil
@@ -971,10 +974,5 @@ final class SmartCaret {
         waitingForRetry = false
         needsRefresh = false
         retryOnMiss = false
-    }
-
-    private func hide() {
-        invalidateLookup()
-        dismissPanel()
     }
 }
