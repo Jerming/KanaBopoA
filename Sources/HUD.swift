@@ -13,6 +13,7 @@ enum KeyArt {
     // Reserve the overhang even when Caps Lock is off. Hit regions and
     // saved positions are relative to the original button, not the canvas.
     static let button = CGSize(width: 104, height: 46)
+    static let capsRect = CGRect(x: -3, y: 35, width: 18, height: 18)
     static let canvas = size(scale: 1)
     static func size(scale: CGFloat) -> CGSize {
         CGSize(width: (button.width * scale).rounded() + (4 * scale).rounded(),
@@ -55,11 +56,6 @@ enum KeyArt {
         let outline = NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius)
         NSGradient(starting: first, ending: last)?.draw(in: outline, angle: -90)
     }
-    static func capsLight(at center: CGPoint, diameter: CGFloat) {
-        NSColor(rgb: 0x00F000).setFill()
-        NSBezierPath(ovalIn: CGRect(x: center.x - diameter / 2, y: center.y - diameter / 2,
-                                    width: diameter, height: diameter)).fill()
-    }
     // Uses a constant layout for every source. No resizing when the glyph changes.
     static func draw(_ value: BadgeInfo, dark: Bool, hover: Int = -1, pressed: Int = -1,
                      in rect: CGRect = body(in: canvas)) {
@@ -101,7 +97,7 @@ enum KeyArt {
         drawText(
             value.conversion, center: CGPoint(x: 79, y: 23), font: font(for: value.conversion, size: 22),
             color: modeInk)
-        if value.capsLock { capsLight(at: CGPoint(x: 6, y: 44), diameter: 18) }
+        CapsLockSwitch.draw(in: capsRect, isOn: value.capsLock)
     }
     static func picture(_ value: BadgeInfo, dark: Bool) -> NSImage {
         NSImage(size: canvas, flipped: false) { _ in
@@ -124,8 +120,12 @@ enum Placement {
         )
     }
     static func region(_ point: CGPoint, _ size: CGSize) -> Int {
-        let x = point.x * KeyArt.button.width / max(size.width, 1)
-        return x < 46 ? 0 : (x > 58 ? 1 : 2)
+        // The switch overlaps the left key and extends beyond its top and left edges.
+        let art = CGPoint(x: point.x * KeyArt.button.width / max(size.width, 1),
+                          y: point.y * KeyArt.button.height / max(size.height, 1))
+        if NSBezierPath(ovalIn: KeyArt.capsRect).contains(art) { return 3 }
+        guard CGRect(origin: .zero, size: size).contains(point) else { return -1 }
+        return art.x < 46 ? 0 : (art.x > 58 ? 1 : 2)
     }
 }
 
@@ -157,6 +157,7 @@ final class FloatingPanel: NSPanel {
 final class BadgeView: NSView {
     let model: AppModel
     var onMenu: ((NSEvent) -> Void)?
+    var onToggleCapsLock: () -> Void = { CapsLockSwitch.toggle() }
     var didMove: (() -> Void)?
     private var hover = -1 { didSet { if hover != oldValue { needsDisplay = true } } }
     private var pressed = -1 { didSet { needsDisplay = true } }
@@ -167,14 +168,19 @@ final class BadgeView: NSView {
     init(_ model: AppModel) {
         self.model = model
         super.init(frame: CGRect(origin: .zero, size: KeyArt.canvas))
-        toolTip = "點左側切換輸入法，點右側設定或切換繁簡。拖曳移動，右鍵開啟選單。"
+        toolTip = "點左上角切換 Caps Lock，綠點熄滅時也能點。點左側切換輸入法，點右側設定或切換繁簡。拖曳移動，右鍵開啟選單。"
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        setAccessibilityHelp("左側切換輸入法，右側設定或切換繁簡。右鍵開啟設定選單。")
+        setAccessibilityHelp(toolTip)
         setAccessibilityCustomActions([
             NSAccessibilityCustomAction(name: "切換繁簡") { [weak self] in
                 guard let self else { return false }
                 self.model.toggleConversion()
+                return true
+            },
+            NSAccessibilityCustomAction(name: "切換 Caps Lock") { [weak self] in
+                guard let self else { return false }
+                self.onToggleCapsLock()
                 return true
             }
         ])
@@ -200,6 +206,7 @@ final class BadgeView: NSView {
     }
     var bodyRect: CGRect { KeyArt.body(in: bounds.size) }
     override func draw(_ dirtyRect: NSRect) {
+        NSGraphicsContext.current?.cgContext.clear(dirtyRect)
         KeyArt.draw(
             model.info, dark: model.prefs.theme.dark(in: effectiveAppearance), hover: hover,
             pressed: pressed, in: bodyRect)
@@ -207,7 +214,6 @@ final class BadgeView: NSView {
     private func zone(_ e: NSEvent) -> Int {
         let point = convert(e.locationInWindow, from: nil)
         let body = bodyRect
-        guard body.contains(point) else { return -1 }
         return Placement.region(CGPoint(x: point.x - body.minX, y: point.y - body.minY), body.size)
     }
     override func mouseMoved(with e: NSEvent) {
@@ -229,7 +235,8 @@ final class BadgeView: NSView {
         if zone(e) >= 0 { onMenu?(e) }
     }
     override func mouseDown(with e: NSEvent) {
-        guard zone(e) >= 0 else { return }
+        let hit = zone(e)
+        guard hit >= 0 else { return }
         if e.modifierFlags.contains(.control) {
             onMenu?(e)
             return
@@ -237,7 +244,7 @@ final class BadgeView: NSView {
         startPoint = NSEvent.mouseLocation
         startOrigin = window?.frame.origin ?? .zero
         dragged = false
-        pressed = zone(e)
+        pressed = hit
     }
     override func mouseDragged(with e: NSEvent) {
         guard pressed >= 0 else { return }
@@ -245,6 +252,10 @@ final class BadgeView: NSView {
         let x = mouse.x - startPoint.x
         let y = mouse.y - startPoint.y
         if !dragged && hypot(x, y) < 3 { return }
+        if pressed == 3 {
+            pressed = -1
+            return
+        }
         dragged = true
         guard !model.prefs.locked, let win = window else { return }
         NSCursor.closedHand.set()
@@ -266,6 +277,7 @@ final class BadgeView: NSView {
         switch old {
         case 0 where model.prefs.clickSwitch: model.next()
         case 1: model.toggleConversion()
+        case 3: onToggleCapsLock()
         default: onMenu?(e)
         }
     }
@@ -282,6 +294,7 @@ final class HUD {
     init(_ model: AppModel) {
         self.model = model
         badge = BadgeView(model)
+        panel.ignoresMouseEvents = false // Include the unlit switch above the key.
         panel.contentView = badge
         badge.didMove = { [weak self] in self?.savePosition() }
         screenObserver = NotificationCenter.default.addObserver(

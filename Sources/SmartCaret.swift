@@ -27,7 +27,7 @@ enum CaretArt {
             KeyArt.drawText(
                 glyph, center: CGPoint(x: body.midX, y: body.midY),
                 font: KeyArt.font(for: glyph, size: glyph.count > 1 ? 12 : 17), color: NSColor(rgb: 0x132038))
-            if capsLock { KeyArt.capsLight(at: CGPoint(x: 6.5, y: 28.5), diameter: 13) }
+            CapsLockSwitch.draw(in: CapsLockSwitch.caretRect, isOn: capsLock)
             return true
         }
         image.accessibilityDescription = capsLock ? glyph + "，Caps Lock 已開啟" : glyph
@@ -460,7 +460,7 @@ private final class EditorEvents {
     }
 }
 
-/// Keep one click-through panel attached to the active editor.
+/// Keep one nonactivating panel attached to the active editor.
 final class SmartCaret {
     struct Environment {
         var frontPID: () -> pid_t? = { NSWorkspace.shared.frontmostApplication?.processIdentifier }
@@ -499,10 +499,9 @@ final class SmartCaret {
     private var waitingForRetry = false
     private var tracking: Timer?
     private var nextCheck = ContinuousClock.now
-    private(set) var panel: FloatingPanel?
+    private(set) var panel: CaretPanel?
     private(set) var displayedGlyph: String?
     private var displayedCapsLock = false
-    private var icon = NSImageView(frame: CGRect(origin: .zero, size: CaretArt.size))
 
     init(_ model: AppModel, environment: Environment = Environment()) {
         self.model = model
@@ -640,7 +639,7 @@ final class SmartCaret {
             trigger(retry: true)
             return
         }
-        guard let point = event.cgEvent?.location else { hide(); trigger(retry: true); return }
+        guard let point = event.cgEvent?.location else { invalidateLookup(); trigger(retry: true); return }
         let isText = InputHint.textPointer(NSCursor.currentSystem)
         if event.type == .leftMouseDown {
             pressed = (point, isText)
@@ -648,7 +647,9 @@ final class SmartCaret {
         }
         let click = pressed.map { hypot($0.point.x - point.x, $0.point.y - point.y) <= 4 } ?? true
         let text = isText || pressed?.text == true
-        hide()
+        // Invalidate the old lookup, not its last good frame. A click can
+        // move the insertion point without changing the focused editor.
+        invalidateLookup()
         hints.focus(pid)
         if click && text { hints.clicked(point) }
         trigger(retry: true)
@@ -702,7 +703,7 @@ final class SmartCaret {
     }
 
     // Share the secure-input status timer with the HUD, including HUD-only
-    // mode. Reading the session flag needs neither key events nor an event tap.
+    // mode. Read the lock directly without capturing key or pointer events.
     private func syncStatusTimer() {
         guard listening, model.prefs.showHUD || model.prefs.smartCaret else {
             statusTimer?.invalidate()
@@ -722,7 +723,7 @@ final class SmartCaret {
     }
 
     private func updateCapsLock() {
-        model.setCapsLock(CGEventSource.flagsState(.combinedSessionState).contains(.maskAlphaShift))
+        model.setCapsLock(CapsLockSwitch.isOn)
     }
 
     private func securityChanged() {
@@ -902,8 +903,12 @@ final class SmartCaret {
                         self.display(glyph, at: Placement.clamp(point, size: CaretArt.size, to: area), pid: pid)
                         return
                     }
-                    self.dismissPanel()
-                    if retry && !self.needsRefresh { self.trigger(delay: 300) }
+                    if case .unavailable = reading, retry || self.needsRefresh {
+                        if !self.needsRefresh { self.trigger(delay: 300) }
+                    } else {
+                        self.dismissPanel()
+                        if retry && !self.needsRefresh { self.trigger(delay: 300) }
+                    }
                     return
                 }
                 self.display(glyph, at: pos, pid: pid)
@@ -916,20 +921,13 @@ final class SmartCaret {
         guard displayedGlyph != glyph || displayedCapsLock != capsLock else { return }
         displayedGlyph = glyph
         displayedCapsLock = capsLock
-        icon.image = CaretArt.image(glyph, capsLock: capsLock)
+        panel?.setBadge(CaretArt.image(glyph, capsLock: capsLock), capsLock: capsLock)
     }
 
     private func display(_ glyph: String, at origin: CGPoint, pid: pid_t) {
-        let win = panel ?? FloatingPanel(CaretArt.size)
-        if panel == nil {
-            win.ignoresMouseEvents = true
-            win.acceptsMouseMovedEvents = false
-            win.contentView = icon
-            panel = win
-        }
+        if panel == nil { panel = CaretPanel(size: CaretArt.size) }
         updateImage(glyph)
-        if win.frame.origin != origin { win.setFrameOrigin(origin) }
-        if !win.isVisible { win.orderFrontRegardless() }
+        panel?.show(at: origin)
 
         // Some editors report neither window movement nor selection changes.
         // Recheck geometry once per idle second, only while a badge is visible.
@@ -948,10 +946,10 @@ final class SmartCaret {
         tracking?.invalidate()
         tracking = nil
         displayedGlyph = nil
-        if panel?.isVisible == true { panel?.orderOut(nil) }
+        if panel?.isVisible == true { panel?.dismiss() }
     }
 
-    private func hide() {
+    private func invalidateLookup() {
         hints = InputHintState()
         pressed = nil
         generation &+= 1
@@ -960,6 +958,10 @@ final class SmartCaret {
         waitingForRetry = false
         needsRefresh = false
         retryOnMiss = false
+    }
+
+    private func hide() {
+        invalidateLookup()
         dismissPanel()
     }
 }

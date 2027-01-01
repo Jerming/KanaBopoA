@@ -1,0 +1,18 @@
+--- a/McBopomofo.xcodeproj/project.pbxproj
++++ b/McBopomofo.xcodeproj/project.pbxproj
+@@ -56,2 +56,3 @@
+ 		CEF0A71010A1F41FAB425D61 /* InputCaret.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF0A71010A1F41FAB425D60 /* InputCaret.swift */; };
++		CEF0A71010A1F41FAB426071 /* CapsLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF0A71010A1F41FAB426070 /* CapsLock.swift */; };
+ 		CEF0A71010A1F41FAB426061 /* TypoHighlight.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF0A71010A1F41FAB426060 /* TypoHighlight.swift */; };
+@@ -212,2 +213,3 @@
+ 		CEF0A71010A1F41FAB425D60 /* InputCaret.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputCaret.swift; sourceTree = "<group>"; };
++		CEF0A71010A1F41FAB426070 /* CapsLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapsLock.swift; sourceTree = "<group>"; };
+ 		CEF0A71010A1F41FAB426060 /* TypoHighlight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TypoHighlight.swift; sourceTree = "<group>"; };
+@@ -356,2 +358,3 @@
+ 				CEF0A71010A1F41FAB425D60 /* InputCaret.swift */,
++				CEF0A71010A1F41FAB426070 /* CapsLock.swift */,
+ 				CEF0A71010A1F41FAB426060 /* TypoHighlight.swift */,
+@@ -748,2 +751,3 @@
+ 				CEF0A71010A1F41FAB425D61 /* InputCaret.swift in Sources */,
++				CEF0A71010A1F41FAB426071 /* CapsLock.swift in Sources */,
+ 				CEF0A71010A1F41FAB426061 /* TypoHighlight.swift in Sources */,

@@ -12,6 +12,7 @@ resources="$app/Contents/Resources"
 products="$out/Derived/Build/Intermediates.noindex/ArchiveIntermediates/McBopomofo/BuildProductsPath/Release"
 tests=$(mktemp -d "$out/Tests.XXXXXXXX")
 xcrun swiftc -module-cache-path "$tests/Cache" -target arm64-apple-macosx27.0 \
+    "$out"/Source.*/Source/CapsLock.swift \
     "$out"/Source.*/Source/MenuAction.swift "$out"/Source.*/Source/InputCaret.swift "$out"/Source.*/Source/SettingsRoute.swift \
     "$engine/PhraseHook.swift" "$engine/Tests/MenuActions.swift" "$engine/Tests/BadgeRendering.swift" -o "$tests/MenuActions"
 "$tests/MenuActions" "$tests"

@@ -101,13 +101,13 @@ def check(src, read=read_text):
         main.swift AppDelegate.swift InputState.swift InputMethodController.swift
         InputMethodController+KeyHandlerDelegate.swift InputMethodController+CandidateControllerDelegate.swift
         Preferences.swift KeyHandler.mm LanguageModelManager.mm MenuAction.swift
-        InputCaret.swift SettingsRoute.swift AboutPanel.swift PhraseHook.swift TypoHighlight.swift
+        InputCaret.swift CapsLock.swift SettingsRoute.swift AboutPanel.swift PhraseHook.swift TypoHighlight.swift
         LocalAdvisor.swift Composition.swift CompositionAdvice.swift""", IME, source)
     expect("IME project", project, forbidden=("PreferencesWindowController.swift", "PreferencesView.swift",
                                              "PreferencesModel.swift", "add-phrase-hook.sh"))
     host_files = target_sources(code(read(ROOT / "KanaBopoA.xcodeproj/project.pbxproj")), "KanaBopoA", """
         App.swift Model.swift TypingPreferences.swift TypingSections.swift InputEngine.swift
-        SmartCaret.swift GlobalShortcut.swift Settings.swift BundledInput.swift UpdatePackage.swift
+        SmartCaret.swift CapsLock.swift GlobalShortcut.swift Settings.swift BundledInput.swift UpdatePackage.swift
         HUD.swift KeyboardIndex.swift ReleaseFeed.swift UpdateMonitor.swift UpdateReminders.swift Updater.swift""", HOST, host)
 
     meta = plistlib.loads(read(source / "McBopomofo-Info.plist").encode())
@@ -136,8 +136,9 @@ def check(src, read=read_text):
 
     # Limit code checks to production files. The archive also contains the
     # upstream installer, tests and disconnected preference view sources.
-    active = "\n".join(ime(name) for name in sorted(files)
-                       if name.endswith((".swift", ".mm")) and (source / name).is_file())
+    units = {name: ime(name) for name in sorted(files)
+             if name.endswith((".swift", ".mm")) and (source / name).is_file()}
+    active = "\n".join(units.values())
     expect("IME", active, forbidden=("IcuTransform", "IcuTansform", "Quick Text Transform",
            "NSStringTransformLatinTo", "VersionUpdateApi", "checkForUpdate(", "UpdateInfoEndpoint",
            "PreferencesWindowController", "PreferencesViewModel", "defaultAddPhraseHookPath"))
@@ -249,7 +250,24 @@ def check(src, read=read_text):
     expect("protected fields", app("SmartCaret"), "kAXSecureTextFieldSubrole", "geometryOnly:true",
            "IsSecureEventInputEnabled()")
     expect("Caps Lock indicator", app("SmartCaret"),
-           "model.setCapsLock(CGEventSource.flagsState(.combinedSessionState).contains(.maskAlphaShift))")
+           "model.setCapsLock(CapsLockSwitch.isOn)")
+    expect("native Caps Lock indicator", ime("InputCaret.swift"), "capsLock:CapsLockSwitch.isOn")
+    # Both targets must use one identical hardware writer. Never give the
+    # composition pipeline, editor polling or background tasks a toggle path.
+    caps = app("CapsLock")
+    require(read(host / "CapsLock.swift") == read(source / "CapsLock.swift"), "shared Caps Lock source")
+    expect("Caps Lock writer", caps, "kIOHIDCapsLockState", "IOHIDGetModifierLockState(",
+           "IOHIDSetModifierLockState(handle,selector,!current)")
+    expect("Caps Lock source", caps, "staticvarisOn:Bool{withLockState{_,currentincurrent}}",
+           "ignoresMouseEvents=false", "icon.addSubview(button)", forbidden=("CGEventSource.flagsState",))
+    expect("Caps Lock caret action", caps, "{CapsLockSwitch.toggle()}", "button.action=#selector(clicked)",
+           "guardisVisibleelse{return}onToggleCapsLock()")
+    require(caps.count("IOHIDSetModifierLockState") == 1 and caps.count("CapsLockSwitch.toggle") == 1,
+            "single Caps Lock writer and caret action")
+    expect("Caps Lock HUD action", app("HUD"), "{CapsLockSwitch.toggle()}", "case3:onToggleCapsLock()")
+    for name, text in units.items():
+        if name != "CapsLock.swift":
+            expect("IME Caps Lock", text, forbidden=("IOHIDSetModifierLockState", "CapsLockSwitch.toggle"))
     # SmartCaret may ask about geometry. It must not read content, change
     # selections, or reintroduce a second writer for already committed text.
     for name in sorted(host_files):
@@ -258,7 +276,11 @@ def check(src, read=read_text):
             "AXUIElementSetAttributeValue(", "AXStringForRange", "AXAttributedStringForRange",
             "AXStringForTextMarkerRange", "AXAttributedStringForTextMarkerRange",
             "kAXValueAttribute", "kAXSelectedTextAttribute", '"AXValue"', '"AXSelectedText"',
-            "CGEvent.tapCreate(", ".postToPid(", "IOHIDSetModifierLockState("))
+            "CGEvent.tapCreate(", ".postToPid("))
+        if name != "CapsLock.swift":
+            expect("host editor access", text, forbidden=("IOHIDSetModifierLockState",))
+            require(text.count("CapsLockSwitch.toggle") == int(name == "HUD.swift"),
+                    "Caps Lock must only toggle from its controls")
         expect("retired layout conversion", text, forbidden=(
             "fixLayout", "LayoutRecovery", "LayoutDetector", "LayoutWeights", "RomajiDetector",
             "NativeTransport", "NativeClient", "socket(AF_UNIX,"))

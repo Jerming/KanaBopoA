@@ -43,43 +43,23 @@ enum InputCaretGeometry {
     }
 }
 
-private final class InputCaretPanel: NSPanel {
-    override var canBecomeKey: Bool { false }
-    override var canBecomeMain: Bool { false }
-    private let icon = NSImageView()
+private final class InputCaretPanel: CaretPanel {
     private var displayed: InputCaretBadge?
 
-    init() {
-        super.init(contentRect: CGRect(origin: .zero, size: InputCaretGeometry.panelSize),
-                   styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        isOpaque = false
-        backgroundColor = .clear
-        ignoresMouseEvents = true
-        hidesOnDeactivate = false
-        isReleasedWhenClosed = false
-        isExcludedFromWindowsMenu = true
-        hasShadow = true
-        animationBehavior = .none
-        level = .statusBar
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle,
-                              .canJoinAllApplications]
-        contentView = icon
-    }
+    init() { super.init(size: InputCaretGeometry.panelSize) }
 
     func updateBadge() {
         let badge = InputCaretBadge(
             simplified: UserDefaults.standard.bool(forKey: "ChineseConversionEnabled"),
-            capsLock: CGEventSource.flagsState(.combinedSessionState).contains(.maskAlphaShift))
+            capsLock: CapsLockSwitch.isOn)
         guard badge != displayed else { return }
         displayed = badge
-        icon.image = badge.image()
+        setBadge(badge.image(), capsLock: badge.capsLock)
     }
 
     func present(at origin: CGPoint) {
         updateBadge()
-        let position = InputCaretGeometry.panelOrigin(origin)
-        if frame.origin != position { setFrameOrigin(position) }
-        if !isVisible { orderFrontRegardless() }
+        show(at: InputCaretGeometry.panelOrigin(origin))
     }
 }
 
@@ -111,10 +91,7 @@ struct InputCaretBadge: Equatable {
             context.textPosition = CGPoint(x: bounds.midX - box.midX, y: bounds.midY - box.midY)
             CTLineDraw(line, context)
             context.restoreGState()
-            if capsLock {
-                color(0x00F000).setFill()
-                NSBezierPath(ovalIn: CGRect(x: 0, y: bounds.maxY - 8, width: 13, height: 13)).fill()
-            }
+            CapsLockSwitch.draw(in: CapsLockSwitch.caretRect, isOn: capsLock)
             return true
         }
     }
@@ -212,7 +189,7 @@ final class InputCaret {
         pending = nil
         tracking?.invalidate()
         tracking = nil
-        if panel?.isVisible == true { panel?.orderOut(nil) }
+        if panel?.isVisible == true { panel?.dismiss() }
         report(false)
     }
 
@@ -222,8 +199,10 @@ final class InputCaret {
     }
 
     private func missingPosition() {
-        hide()
-        guard polling.enabled, let delay = status.retryDelay() else { return }
+        // Keep the last valid frame during this client's bounded retries.
+        // A lost client or deactivation still relinquishes ownership at once.
+        guard polling.enabled, let delay = status.retryDelay() else { hide(); return }
+        if panel?.isVisible != true { report(false) }
         let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.readPosition() }
         }
@@ -241,10 +220,10 @@ final class InputCaret {
         retry = nil
         pending?.invalidate()
         pending = nil
-        guard allowed(),
-              let point = InputCaretGeometry.origin(
-                  rect, screens: NSScreen.screens.map { ($0.frame, $0.visibleFrame) })
-        else { hide(); return }
+        guard allowed() else { hide(); return }
+        guard let point = InputCaretGeometry.origin(
+            rect, screens: NSScreen.screens.map { ($0.frame, $0.visibleFrame) })
+        else { missingPosition(); return }
         present(at: point)
     }
 
@@ -287,7 +266,7 @@ final class InputCaret {
         let token = revision
         let screens = NSScreen.screens.map { (frame: $0.frame, visible: $0.visibleFrame) }
         let start = ContinuousClock.now
-        guard let proxy = client?() else { missingPosition(); return }
+        guard let proxy = client?() else { hide(); missingPosition(); return }
         let point = InputCaretGeometry.position(cursorIndex: cursorIndex, screens: screens) { offset in
             guard token == revision, ContinuousClock.now - start < InputCaretPolling.limit,
                   !IsSecureEventInputEnabled() else { return nil }
@@ -327,6 +306,7 @@ final class InputCaret {
         // Caps Lock can change while the cursor is stationary, even after a
         // slow IMK client disabled geometry polling for this session.
         panel?.updateBadge()
+        guard retry == nil else { return }
         report(true)
         guard polling.enabled else { return }
         let point = NSEvent.mouseLocation
