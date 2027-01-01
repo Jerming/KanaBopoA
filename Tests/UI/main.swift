@@ -434,15 +434,25 @@ func nativeGeometryTest() {
     let previous = active
     let previousMode = mode
     let previousTrust = model.caretTrusted
+    let previousPrefs = model.prefs
+    let previousChoices = choices
     let tracker = SmartCaret(model, environment: .init(
         frontPID: { editorPID }, secure: { false }, trusted: { true },
         locate: { _ in CaretReader.read(element: editor) },
         windows: { _ in fatalError("A native text view should not need a window estimate") }))
-    choices.append(integrated)
-    mode = false
+    let english = choices[0], japanese = choices[1]
+    // The caret follows Fn targets, independent of the system's source order,
+    // the HUD click preference and registration of the keyboard shortcuts.
+    choices = [integrated, japanese, english]
+    active = english.id
+    mode = true
+    mock.refresh()
+    model.prefs.clickSwitch = false
+    model.prefs.directKeys = false
     defer {
         tracker.stop()
-        choices.removeLast()
+        choices = previousChoices
+        model.prefs = previousPrefs
         active = previous
         mode = previousMode
         mock.refresh()
@@ -452,9 +462,8 @@ func nativeGeometryTest() {
     window.displayIfNeeded()
     tracker.start(listen: false)
     eventually("Fixture is ready") { model.caretTrusted }
-    for (input, glyph) in [(choices[0], "A"), (choices[1], "あ"), (integrated, "繁")] {
-        active = input.id
-        mock.refresh()
+    for (input, glyph, next) in [(english, "A", "あ"), (japanese, "あ", "繁"), (integrated, "繁", "A")] {
+        precondition(active == input.id)
         tracker.inputChanged()
         if input.isIntegrated {
             tracker.nativeReport(Notification(name: SmartCaret.nativeVisibility, object: "unavailable"))
@@ -477,33 +486,23 @@ func nativeGeometryTest() {
         let badge = tracker.panel!
         badge.onToggleCapsLock = { fatalError("Glyph activated the Caps Lock switch") }
         let text = view.string, selection = view.selectedRange()
-        func pressGlyph() {
-            clickCaret(badge, at: glyphPoint)
-            precondition(window.firstResponder === view && view.string == text && view.selectedRange() == selection)
-        }
-        if glyph == "A" {
-            var menus = 0
-            tracker.onMenu = { _ in menus += 1 }
-            model.prefs.clickSwitch = false
-            pressGlyph()
-            precondition(menus == 1 && active == input.id && mode == false)
-            model.prefs.clickSwitch = true
-        }
-        pressGlyph()
-        if input.isIntegrated {
-            precondition(active == integrated.id && mode == true)
-            // This fixture has its own tracker. Forward the model update as AppDelegate does.
-            eventually("Simplified conversion selected") { model.info.caretGlyph == "简" }
-            tracker.inputChanged()
-            eventually("Repaint the clicked glyph") { badge.isVisible && tracker.displayedGlyph == "简" }
-            pressGlyph()
-            precondition(active == integrated.id && mode == false)
-        } else {
-            precondition(active == (glyph == "A" ? choices[1].id : integrated.id) && mode == false)
-        }
+        if input == japanese { precondition(mode == true) }
+        clickCaret(badge, at: glyphPoint)
+        eventually("Caret click \(glyph) → \(next)") { model.info.caretGlyph == next }
+        precondition(window.firstResponder === view && view.string == text && view.selectedRange() == selection)
+        if input != english { precondition(mode == false) }
+    }
+    precondition(active == english.id)
+    tracker.inputChanged()
+    eventually("Caret wraps to English") { tracker.displayedGlyph == "A" && tracker.panel?.isVisible == true }
+    choices = [integrated, english]
+    mock.refresh()
+    clickCaret(tracker.panel!, at: glyphPoint)
+    eventually("No Japanese source, skip directly to traditional Chinese") {
+        active == integrated.id && model.info.caretGlyph == "繁"
     }
     print("PASS • live AppKit panel at 9 AX insertion points across English, Japanese and Chinese fallback")
-    print("PASS • caret A → あ → 小古, 繁 ↔ 简 and menu preserve the text view and insertion point")
+    print("PASS • caret A → あ → 繁 → A, prior 简 reset, missing Japanese skipped, editor focus retained")
 }
 nativeGeometryTest()
 
@@ -937,6 +936,24 @@ native("visible")
 precondition(!panel.isVisible)
 eventually("Silent IMK restart must release the fallback", within: 2.6) { panel.isVisible }
 native("visible")
+for number in [3, 4] {
+    model.performDirect(number)
+    eventually("Native Chinese mode before advancing") {
+        active == integrated.id && model.info.caretGlyph == (number == 3 ? "繁" : "简")
+    }
+    native("visible")
+    caret.nativeReport(Notification(name: commandName, object: "advance"))
+    caret.nativeReport(Notification(name: SmartCaret.nativeVisibility, object: "advance", userInfo: ["invalid": true]))
+    native("unknown")
+    precondition(active == integrated.id && mode == (number == 4))
+    native("advance")
+    eventually("Native \(number) must wrap to English") {
+        active == choices[0].id && caret.displayedGlyph == "A" && panel.isVisible
+    }
+    native("advance") // Late IMK action after switching to English.
+    precondition(active == choices[0].id && mode == (number == 4))
+}
+print("PASS • native 繁 or 简 → A, ignoring malformed and stale IMK actions")
 for (number, glyph) in [(1, "A"), (2, "あ")] {
     model.performDirect(number)
     native("visible") // A stale report must not suppress a different input method.

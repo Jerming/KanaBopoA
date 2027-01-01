@@ -142,7 +142,7 @@ static void country(BOOL simplified) {
     printf("PASS e j i 6 → 國, Return → %s\n", client.sent.UTF8String);
 }
 
-// Follow the native caret's preference-change path while 國 is still marked.
+// Exercise a manual conversion preference change while 國 is still marked.
 // Use the probe's volatile domain and local notification only. Never broadcast
 // a mode change to the user's running input method.
 static void changeScriptWhileMarked(BOOL simplified) {

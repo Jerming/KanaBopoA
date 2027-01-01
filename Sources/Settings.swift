@@ -368,7 +368,7 @@ struct SettingsView: View {
                     Toggle("鎖定浮窗位置", isOn: $model.prefs.locked).labelsHidden()
                 }
             }
-            Text("點浮窗或游標提示的「繁／简」切換繁簡，點「A／あ」切換輸入法。左上角切換 Caps Lock，綠點熄滅時也能點。")
+            Text("點游標圖示依序切換 A → あ → 繁 → A，點「简」回到英文。點浮窗右側切換繁簡。左上角切換 Caps Lock，綠點熄滅時也能點。")
                 .font(.system(size: 12)).foregroundStyle(.secondary).frame(
                     maxWidth: .infinity, alignment: .leading
                 ).padding(.horizontal, 3)
@@ -377,7 +377,7 @@ struct SettingsView: View {
     private var controls: some View {
         VStack(spacing: 12) {
             tile {
-                row("arrow.triangle.2.circlepath", "點浮窗左側循環切換", caption: "也適用於游標旁的 A／あ。關閉後改為展開輸入法選單。") {
+                row("arrow.triangle.2.circlepath", "點浮窗左側循環切換", caption: "關閉後點浮窗左側會開啟輸入法選單。游標圖示仍可循環切換。") {
                     Toggle("點左側循環切換", isOn: $model.prefs.clickSwitch).labelsHidden()
                 }
                 rule

@@ -500,17 +500,8 @@ final class SmartCaret {
     private var tracking: Timer?
     private var nextCheck = ContinuousClock.now
     private(set) var panel: CaretPanel?
-    var onMenu: ((NSPoint) -> Void)?
     private(set) var displayedGlyph: String?
     private var displayedCapsLock = false
-    private enum GlyphAction: String {
-        case conversion = "切換繁簡", cycle = "切換輸入法", menu = "開啟輸入法選單"
-    }
-    private var displayedAction: GlyphAction?
-    private var glyphAction: GlyphAction {
-        if model.info.isBopomofo && model.info.simplified != nil { return .conversion }
-        return model.prefs.clickSwitch ? .cycle : .menu
-    }
 
     init(_ model: AppModel, environment: Environment = Environment()) {
         self.model = model
@@ -780,6 +771,7 @@ final class SmartCaret {
               let state = note.object as? String else { return }
         switch state {
         case "visible": deferToNative(for: 2.1)
+        case "advance" where prefersNative: model.advanceCaret()
         case "unavailable":
             cancelLease()
             resumeFallback()
@@ -928,13 +920,11 @@ final class SmartCaret {
 
     private func updateImage(_ glyph: String) {
         let capsLock = model.info.capsLock
-        let action = glyphAction
-        guard displayedGlyph != glyph || displayedCapsLock != capsLock || displayedAction != action else { return }
+        guard displayedGlyph != glyph || displayedCapsLock != capsLock else { return }
         displayedGlyph = glyph
         displayedCapsLock = capsLock
-        displayedAction = action
         panel?.setBadge(CaretArt.image(glyph, capsLock: capsLock), capsLock: capsLock,
-                        actionLabel: action.rawValue)
+                        actionLabel: "切換至下一個輸入法")
     }
 
     private func display(_ glyph: String, at origin: CGPoint, pid: pid_t) {
@@ -962,11 +952,7 @@ final class SmartCaret {
     private func activateGlyph() {
         guard let panel, panel.isVisible, target != nil,
               displayedGlyph == model.info.caretGlyph else { return }
-        switch glyphAction {
-        case .conversion: model.toggleConversion()
-        case .cycle: model.next()
-        case .menu: onMenu?(NSPoint(x: panel.frame.minX, y: panel.frame.minY))
-        }
+        model.advanceCaret()
     }
 
     private func dismissPanel() {

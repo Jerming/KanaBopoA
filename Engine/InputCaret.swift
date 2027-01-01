@@ -55,7 +55,7 @@ private final class InputCaretPanel: CaretPanel {
         guard badge != displayed else { return }
         displayed = badge
         setBadge(badge.image(), capsLock: badge.capsLock,
-                 actionLabel: badge.simplified ? "切換為繁體" : "切換為簡體")
+                 actionLabel: "切換至下一個輸入法")
     }
 
     func present(at origin: CGPoint) {
@@ -98,7 +98,7 @@ struct InputCaretBadge: Equatable {
     }
 }
 
-/// The host needs only visibility, never the position or the identity of the client.
+/// Send visibility and explicit clicks only, never client identity or geometry.
 struct InputCaretStatus {
     static let channel = Notification.Name("com.jerming.KanaBopoA.engine.caret")
     private var visible: Bool?
@@ -136,7 +136,6 @@ final class InputCaret {
     private static weak var current: InputCaret?
     private var cursorIndex = 0
     private let notify: (String) -> Void
-    private let toggleConversion: () -> Bool
     private var client: (@MainActor () -> IMKTextInput?)?
     private var panel: InputCaretPanel?
     private var pending: Timer?
@@ -150,12 +149,11 @@ final class InputCaret {
     private var nextRead = ContinuousClock.now
     private var mouse = CGPoint.zero
 
-    init(toggleConversion: @escaping () -> Bool, notify: @escaping (String) -> Void = { state in
+    init(notify: @escaping (String) -> Void = { state in
         DistributedNotificationCenter.default().postNotificationName(
             InputCaretStatus.channel, object: state, userInfo: nil, deliverImmediately: true)
     }) {
         self.notify = notify
-        self.toggleConversion = toggleConversion
     }
 
     func activate(_ client: (@MainActor () -> IMKTextInput?)?) {
@@ -289,10 +287,7 @@ final class InputCaret {
             let window = InputCaretPanel()
             window.onActivateGlyph = { [weak self] in
                 guard let self, self.allowed(), self.client != nil else { return }
-                // Change the output preference without clearing marked text or selecting a new source.
-                _ = self.toggleConversion()
-                NotificationCenter.default.post(name: MenuAction.preferencesDidChange, object: nil)
-                self.panel?.updateBadge()
+                self.notify("advance")
             }
             panel = window
         }

@@ -115,11 +115,11 @@ def main(src):
     for target in (host_project, project):
         change(target, "CapsLock.swift", "Inert.swift", "not compiled")
     change(ime / "InputCaret.swift", "CapsLockSwitch.isOn", "false", "native Caps Lock indicator")
-    change(controller, "toggleConversion: Preferences.toggleChineseConversionEnabled", "toggleConversion: nil",
-           "native caret conversion")
-    change(ime / "InputCaret.swift", "self.toggleConversion()", "true", "native caret action")
+    change(ime / "InputCaret.swift", 'self.notify("advance")', 'self.notify("visible")', "native caret action")
     change(ime / "InputCaret.swift", "", "keyHandler.clear()", "native caret action")
-    change(app / "SmartCaret.swift", "model.toggleConversion()", "model.next()", "host caret action")
+    change(app / "SmartCaret.swift", "model.advanceCaret()", "model.toggleConversion()", "host caret action")
+    change(app / "Model.swift", "(1...3).filter", "(1...4).filter", "caret Fn cycle")
+    change(app / "Model.swift", "performDirect(next)", "next()", "caret Fn cycle")
     blocked("caret glyph action", lambda p: read(p).replace("#selector(activateGlyph)", "nil")
             if p.name == "CapsLock.swift" else read(p))
     for mutation in (("ignoresMouseEvents = false", "ignoresMouseEvents = true"),

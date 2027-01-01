@@ -252,12 +252,13 @@ def check(src, read=read_text):
     expect("Caps Lock indicator", app("SmartCaret"),
            "model.setCapsLock(CapsLockSwitch.isOn)")
     expect("native Caps Lock indicator", ime("InputCaret.swift"), "capsLock:CapsLockSwitch.isOn")
-    expect("native caret conversion", controller,
-           "InputCaret(toggleConversion:Preferences.toggleChineseConversionEnabled)")
     expect("native caret action", ime("InputCaret.swift"), "window.onActivateGlyph=",
-           "self.toggleConversion()", "self.panel?.updateBadge()", forbidden=("keyHandler.clear(", "insertText("))
-    expect("host caret action", app("SmartCaret"), "window.onActivateGlyph=", "model.toggleConversion()",
-           "model.prefs.clickSwitch", "model.next()", "onMenu?(")
+           'self.notify("advance")', forbidden=("keyHandler.clear(", "insertText(", "toggleConversion"))
+    expect("host caret action", app("SmartCaret"), "window.onActivateGlyph=",
+           'case"advance"whereprefersNative:model.advanceCaret()', "else{return}model.advanceCaret()",
+           forbidden=("model.toggleConversion()", "model.prefs.clickSwitch"))
+    expect("caret Fn cycle", app("Model"), "funcadvanceCaret()", "(1...3).filter{enabledKeys.contains($0)}",
+           "performDirect(next)")
     # Both targets must use one identical hardware writer. Never give the
     # composition pipeline, editor polling or background tasks a toggle path.
     caps = app("CapsLock")
