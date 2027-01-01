@@ -144,7 +144,7 @@ struct SettingsView: View {
                     .resizable().frame(width: 41, height: 41).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("小古注音").font(.system(size: 16, weight: .semibold))
-                    Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "5.0.3")
+                    Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "5.0.4")
                         .font(.system(size: 12, design: .rounded)).foregroundStyle(.secondary)
                 }
             }.padding(.horizontal, 9).padding(.bottom, 24)
@@ -368,7 +368,7 @@ struct SettingsView: View {
                     Toggle("鎖定浮窗位置", isOn: $model.prefs.locked).labelsHidden()
                 }
             }
-            Text("點浮窗左側切換輸入法，點右側切換繁簡。按右鍵開啟選單。")
+            Text("點浮窗或游標提示左上角切換 Caps Lock，綠點熄滅時也能點。點浮窗左側切換輸入法，右側切換繁簡，按右鍵開啟選單。")
                 .font(.system(size: 12)).foregroundStyle(.secondary).frame(
                     maxWidth: .infinity, alignment: .leading
                 ).padding(.horizontal, 3)

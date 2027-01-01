@@ -16,12 +16,12 @@ PROTECTED = ("Engine/upstream.lock.json", "Engine/upstream.py", "Engine/contract
              "Engine/build.sh", "Engine/verify.py", "Engine/feature-tests.sh",
              ".github/workflows/upstream.yml", "Tools/upstream_guard.py")
 REQUIRED = ("AGENTS.md", "Engine/KanaBopoA.patch", "Engine/Trim.patch", "Engine/TypoHighlight.patch",
-            "Engine/ZhuyinOptions.patch", "Engine/SmartInput.patch",
+            "Engine/ZhuyinOptions.patch", "Engine/SmartInput.patch", "Engine/CapsLock.patch",
             "Engine/Composition.swift", "Engine/CompositionAdvice.swift", "Engine/Tests/CompositionTests.swift",
             "Engine/LocalAdvisor.swift",
             "Engine/Tests/Typing/ZhuyinOptions.inc", "Engine/Tests/LocalAdvisorTests.swift",
             "Engine/TypoHighlight.swift", "Engine/PhraseHook.swift", "Engine/Tests/Typing/Probe.m",
-            "Sources/InputEngine.swift", "Sources/SmartCaret.swift", "Sources/HUD.swift",
+            "Sources/InputEngine.swift", "Sources/SmartCaret.swift", "Sources/HUD.swift", "Sources/CapsLock.swift",
             "Tests/Engine/main.swift", "Tests/Web/VerifyWeb.swift", "Tests/UI/main.swift")
 RETIRED = {"Sources/LayoutRecovery.swift", "Sources/LayoutDetector.swift", "Sources/LayoutWeights.swift",
            "Sources/RomajiDetector.swift", "Sources/NativeTransport.swift", "Engine/NativeClient.swift",

@@ -73,6 +73,7 @@ let anchor = CaretAnchor(
 let queryLock = NSLock()
 var allowed = false
 var location: CaretAnchor? = anchor
+var awaitingGeometry = false
 var queries = 0
 var nextGate: DispatchSemaphore?
 var secure = false
@@ -92,7 +93,7 @@ let environment = SmartCaret.Environment(
         }
         // Hold just one response to simulate an editor that answers after focus has changed.
         if let gate { precondition(gate.wait(timeout: .now() + 3) == .success) }
-        return result.map(CaretReading.located) ?? .excluded
+        return result.map(CaretReading.located) ?? (queryLock.withLock { awaitingGeometry } ? .unavailable : .excluded)
     }, secureLocate: { _ in
         queryLock.withLock { securePosition }
     }, windows: { _ in
@@ -107,6 +108,12 @@ func eventually(_ description: String, within seconds: Double = 0.6, _ condition
 var queryCount: Int { queryLock.withLock { queries } }
 controller.configure(model, testing: true, caretEnvironment: environment)
 let hud = controller.hud!
+// Never change the user's physical keyboard state from the UI tests.
+var capsClicks = 0
+hud.badge.onToggleCapsLock = {
+    capsClicks += 1
+    model.setCapsLock(!model.info.capsLock)
+}
 run(0.15)
 precondition(!hud.panel.canBecomeKey && !hud.panel.canBecomeMain)
 precondition(hud.panel.collectionBehavior.contains(.canJoinAllSpaces))
@@ -157,17 +164,35 @@ controller.fromSystemMenu(Notification(name: commandName, object: "hud"))
 precondition(model.prefs.showHUD == initialHUD)
 choices.removeLast()
 controller.fill(menu)
-func click(_ x: CGFloat) {
+// A pointer event may carry a snapshot of Caps Lock from before the click.
+// Exercise both redraw paths without changing the system modifier state.
+func moveAway(from view: NSView) {
+    let window = view.window!
+    let point = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+    let moved = NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: .capsLock,
+                                   timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                   context: nil, eventNumber: 2, clickCount: 0, pressure: 0)!
+    view.mouseMoved(with: moved)
+    let exited = NSEvent.enterExitEvent(with: .mouseExited, location: CGPoint(x: -2, y: -2), modifierFlags: .capsLock,
+                                       timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                       context: nil, eventNumber: 3, trackingNumber: 0, userData: nil)!
+    view.mouseExited(with: exited)
+    run(0.2)
+}
+func click(_ x: CGFloat, y: CGFloat = 23, release: CGPoint? = nil, flags: NSEvent.ModifierFlags = []) {
     // Dispatch through AppKit so window targeting and hit testing are exercised too.
     let body = hud.badge.bodyRect
-    let local = NSPoint(x: body.minX + body.width * x / 104, y: body.midY)
-    let point = hud.badge.convert(local, to: nil)
     let panel = hud.panel
-    precondition(!panel.ignoresMouseEvents && panel.isVisible && body.contains(local))
-    precondition(hud.badge.hitTest(hud.badge.convert(local, to: hud.badge.superview)) === hud.badge)
+    precondition(!panel.ignoresMouseEvents && panel.isVisible)
+    let start = CGPoint(x: x, y: y)
     for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        let art = type == .leftMouseDown ? start : (release ?? start)
+        let local = NSPoint(x: body.minX + body.width * art.x / 104, y: body.minY + body.height * art.y / 46)
+        precondition(hud.badge.bounds.contains(local))
+        precondition(hud.badge.hitTest(hud.badge.convert(local, to: hud.badge.superview)) === hud.badge)
+        let point = hud.badge.convert(local, to: nil)
         let e = NSEvent.mouseEvent(
-            with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            with: type, location: point, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: panel.windowNumber, context: nil, eventNumber: 1, clickCount: 1,
             pressure: type == .leftMouseDown ? 1 : 0)!
         app.postEvent(e, atStart: false)
@@ -279,13 +304,45 @@ model.prefs.opacity = 0.65
 precondition(abs(hud.panel.alphaValue - 0.65) < 0.01)
 model.prefs.locked = true
 let prior = model.info.simplified
+func checkHUDSwitch() {
+    let frame = hud.panel.frame, source = active, requests = conversionRequests
+    let original = model.info.capsLock, before = capsClicks
+    let menu = hud.badge.onMenu
+    var menus = 0
+    hud.badge.onMenu = { _ in menus += 1 }
+    defer { hud.badge.onMenu = menu }
+    let body = hud.badge.bodyRect
+    let top = hud.panel.convertPoint(toScreen: CGPoint(x: body.minX + body.width * 6 / 104,
+                                                       y: body.minY + body.height * 50 / 46))
+    eventually("Unlit HUD switch must be hittable above the key") {
+        NSWindow.windowNumber(at: top, belowWindowWithWindowNumber: 0) == hud.panel.windowNumber
+    }
+    click(6, y: 44) // Center overlaps the source key.
+    precondition(capsClicks == before + 1 && model.info.capsLock != original)
+    click(6, y: 50) // Upper part extends beyond the button.
+    precondition(capsClicks == before + 2 && model.info.capsLock == original)
+    moveAway(from: hud.badge)
+    precondition(!model.info.capsLock && capsClicks == before + 2)
+    checkDot(hud.badge, canvas: KeyArt.canvas, center: CGPoint(x: 10, y: 10), diameter: 18,
+             enabled: false, label: "HUD after exit")
+    click(-2, y: 51) // Transparent corner inside the bounding square.
+    click(6, y: 44, release: CGPoint(x: 25, y: 23))
+    click(25, release: CGPoint(x: 6, y: 44))
+    precondition(menus == 0)
+    click(6, y: 44, flags: .control)
+    precondition(menus == 1 && capsClicks == before + 2 && model.info.capsLock == original)
+    precondition(active == source && requests == conversionRequests)
+    precondition(hud.panel.frame == frame && !hud.panel.isKeyWindow)
+}
 for size in [0, 1, 2] {
     model.prefs.sizeIndex = size
+    checkHUDSwitch()
     click(79)
     precondition(model.info.letter == "ㄅ" && model.info.simplified != prior)
     click(79)
     precondition(model.info.simplified == prior)
 }
+print("PASS • Caps Lock HUD switch at all sizes, overhang, cancellation and Control-click")
 let beforeDisable = conversionRequests
 model.setIntegration(false)
 run(0.1)
@@ -633,7 +690,7 @@ for (show, smart) in [(false, false), (true, false), (false, true), (true, true)
 }
 precondition(hud.panel.frame == keptFrame)
 let panel = caret.panel!
-precondition(!panel.canBecomeKey && !panel.canBecomeMain && panel.ignoresMouseEvents)
+precondition(!panel.canBecomeKey && !panel.canBecomeMain && !panel.ignoresMouseEvents)
 // Short editors can have controls directly below the insertion point. Keep
 // the panel above the text unless the top edge leaves too little room.
 precondition(KeyArt.canvas == CGSize(width: 108, height: 54))
@@ -742,6 +799,62 @@ for (number, glyph) in [(1, "A"), (2, "あ"), (3, "繁"), (4, "简"), (4, "简")
     if checkedCaps.insert(number).inserted { checkCapsLock(number, glyph) }
 }
 print("PASS • Caps Lock dot, fixed position and focus on both panels for A, あ, 繁 and 简")
+// The badge owns the click even outside the light so it cannot reach the
+// underlying editor. Only the light may toggle, even after moving the window.
+do {
+    let parent = CaretPanel(size: CaretArt.size)
+    let view = parent.contentView!
+    let control = view.subviews.compactMap { $0 as? NSButton }.first!
+    let rect = CapsLockSwitch.caretRect
+    let center = CGPoint(x: rect.midX, y: rect.midY)
+    let glyphPoint = CGPoint(x: CaretArt.body.midX, y: CaretArt.body.midY)
+    let key = NSApp.keyWindow, main = NSApp.mainWindow
+    var toggles = 0
+    parent.setBadge(CaretArt.image("あ"), capsLock: false)
+    parent.onToggleCapsLock = { [weak parent] in
+        toggles += 1
+        let enabled = !toggles.isMultiple(of: 2)
+        parent?.setBadge(CaretArt.image("あ", capsLock: enabled), capsLock: enabled)
+    }
+    func clickCaret(_ local: CGPoint) {
+        let point = view.convert(local, to: nil)
+        precondition(NSWindow.windowNumber(at: parent.convertPoint(toScreen: point),
+                                            belowWindowWithWindowNumber: 0) == parent.windowNumber)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: parent.windowNumber,
+                context: nil, eventNumber: 1, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0)!
+            app.postEvent(event, atStart: false)
+        }
+        run(0.09)
+    }
+    for index in 0..<2 {
+        let point = CGPoint(x: display.visibleFrame.minX + 120, y: display.visibleFrame.minY + 150)
+        parent.show(at: point)
+        parent.show(at: CGPoint(x: point.x + 26, y: point.y + 42))
+        run(0.04)
+        let frame = parent.frame
+        precondition(!parent.ignoresMouseEvents && !parent.canBecomeKey && !parent.canBecomeMain)
+        precondition(control.frame == rect && control.window === parent)
+        clickCaret(center)
+        precondition(toggles == 2 * index + 1 && parent.isVisible)
+        clickCaret(glyphPoint)
+        precondition(toggles == 2 * index + 1 && parent.isVisible && parent.frame == frame)
+        checkDot(view, canvas: CaretArt.size, center: CGPoint(x: 6.5, y: 6.5), diameter: 13,
+                 enabled: true, label: "Caret after glyph click")
+        clickCaret(center)
+        moveAway(from: control)
+        precondition(toggles == 2 * index + 2 && parent.isVisible && parent.frame == frame)
+        checkDot(view, canvas: CaretArt.size, center: CGPoint(x: 6.5, y: 6.5), diameter: 13,
+                 enabled: false, label: "Caret after exit")
+        precondition(NSApp.keyWindow === key && NSApp.mainWindow === main)
+        parent.dismiss()
+        precondition(!parent.isVisible)
+        control.performClick(nil)
+        precondition(toggles == 2 * index + 2)
+    }
+    print("PASS • caret clicks preserve visibility and focus, only the light toggles, pointer exit stays off")
+}
 // The native IMK panel owns Chinese. Returning to a system source restores
 // existing AX and fallback behavior without waiting for another keystroke.
 choices.append(integrated)
@@ -816,6 +929,22 @@ eventually("Periodic check did not follow the silent editor move", within: 1.6) 
     return abs(panel.frame.minX - originalX - 36) <= 1
 }
 print("PASS • 4+ seconds uninterrupted visibility, selection movement, click and idle re-query")
+
+// An editor may briefly lose geometry while still owning the same field.
+let previousFrame = panel.frame
+let beforeRetry = queryCount
+queryLock.withLock { location = nil; awaitingGeometry = true }
+caret.trigger(retry: true)
+eventually("Pending geometry must preserve the last frame") { queryCount > beforeRetry }
+run(0.08)
+precondition(panel.isVisible && panel.frame == previousFrame)
+queryLock.withLock { awaitingGeometry = false }
+shiftCaret(70)
+eventually("Position should update without blinking", within: 0.7) {
+    precondition(panel.isVisible)
+    return abs(panel.frame.minX - originalX - 70) <= 1
+}
+print("PASS • same editor keeps its last frame until a replacement caret is located")
 
 let beforeFocus = queryCount
 queryLock.withLock { location = nil }

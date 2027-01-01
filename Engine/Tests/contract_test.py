@@ -112,6 +112,26 @@ def main(src):
     change(project, "fileRef = D427F76B278CA1BA004A2160", "fileRef = D4F0BBE0279AF8B30071253C",
            "unexpected source location")
     change(app / "SmartCaret.swift", "model.setCapsLock(", "ignore(", "Caps Lock indicator")
+    for target in (host_project, project):
+        change(target, "CapsLock.swift", "Inert.swift", "not compiled")
+    change(ime / "InputCaret.swift", "CapsLockSwitch.isOn", "false", "native Caps Lock indicator")
+    for mutation in (("ignoresMouseEvents = false", "ignoresMouseEvents = true"),
+                     ("_, current in current", "_, _ in false"), ("icon.addSubview(button)", "")):
+        blocked("Caps Lock source", lambda p: read(p).replace(*mutation)
+                if p.name == "CapsLock.swift" else read(p))
+    change(ime / "CapsLock.swift", "", "/* drift */", "shared Caps Lock source")
+    for mutation in ("IOHIDSetModifierLockState(", "CapsLockSwitch.toggle()"):
+        blocked("single Caps Lock writer", lambda p: read(p) + "\n" + mutation
+                if p.name == "CapsLock.swift" else read(p))
+    blocked("Caps Lock writer", lambda p: read(p).replace("IOHIDGetModifierLockState", "unchecked")
+            if p.name == "CapsLock.swift" else read(p))
+    blocked("Caps Lock caret action", lambda p: read(p).replace("#selector(clicked)", "nil")
+            if p.name == "CapsLock.swift" else read(p))
+    change(app / "HUD.swift", "case 3: onToggleCapsLock()", "case 3: break", "Caps Lock HUD action")
+    for target in ("HUD.swift", "SmartCaret.swift", "Model.swift"):
+        change(app / target, "", "CapsLockSwitch.toggle()", "Caps Lock must only toggle")
+    for access in ("CapsLockSwitch.toggle()", "IOHIDSetModifierLockState("):
+        change(ime / "InputCaret.swift", "", access, "IME Caps Lock")
     for access in ("AXUIElementSetAttributeValue(field, key, value)", "kAXValueAttribute",
                    '"AXSelectedText"', "kAXStringForRangeParameterizedAttribute",
                    "kAXAttributedStringForRangeParameterizedAttribute", '"AXStringForTextMarkerRange"',
