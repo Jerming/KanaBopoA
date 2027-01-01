@@ -1,6 +1,6 @@
 # 小古注音的組字、推論與送字
 
-**5.0.3（44）** · [互動追蹤](https://jerming.github.io/guBopomofo/topology.html) · [架構總圖](docs/demo/guBopomofo-topology.svg) · [組字時序](docs/demo/guBopomofo-sequence.svg) · [輸入法元件](Engine/README.md) · [建置與測試](AGENTS.md#驗證方式)
+**5.0.7（52）** · [互動追蹤](https://jerming.github.io/guBopomofo/topology.html) · [架構總圖](docs/demo/guBopomofo-topology.svg) · [組字時序](docs/demo/guBopomofo-sequence.svg) · [輸入法元件](Engine/README.md) · [建置與測試](AGENTS.md#驗證方式)
 
 一次按鍵可能產生多次狀態轉移。每個控制器的 `InputState` 決定編輯器現在顯示什麼，`KeyHandler` 持有注音讀音及詞圖，`AdviceSession` 管理近期前文、推論任務及可撤回的建議。**每個組字版本在停頓後最多推論一次**。連續打字可以完全略過模型，同一句話停頓多次也可能產生不同版本的請求。
 
@@ -152,7 +152,9 @@ B: "我想喝一杯荼"
 
 內建注音從 [InputMethodKit](Engine/InputCaret.swift) 取得位置，透過本機 [`CFMessagePort`](Sources/CaretPositionChannel.swift) 單向傳送視窗原點、前景程序識別碼和定位時間。位置不變時約每 900 毫秒回報一次。主程式忽略過期或不屬於目前 App 的位置。有可用的原生位置時，先前的輔助使用查詢結果作廢。若原生位置不可用或超過 2.1 秒未更新，便可重新透過輔助使用定位。
 
-在同一個 App 內，失焦、切換來源或查詢失敗都會保留最後的視窗位置。確認換到其他 App、切換桌面、睡眠、撤銷正在使用的輔助使用權限或關閉提示時才清除。安全輸入只用系統允許的幾何資訊或角落提示。
+切換輸入來源時，輔助使用查詢可能暫時失敗。5.0.6 在這段空檔會用 macOS 輸入法提示視窗推算游標位置，曾讓圖示上移 6 點後又跳回原位。從 5.0.7 起，同一編輯器透過 IMK 或輔助使用回報的位置仍有效時，估算值就不能覆蓋它。編輯器回報的新位置則立即採用。[回歸測試](Tests/UI/main.swift)讓估算和實測都產生 6 點的位移，只有實測會移動圖示。這項規則適用於所有語言和 App，沒有最小位移限制。
+
+同一個 App 內暫時失焦或查詢失敗時保留最後的視窗位置。換到尚無實測位置的新欄位時仍可估算。確認換到其他 App、切換桌面、睡眠、撤銷正在使用的輔助使用權限或關閉提示時才清除視窗位置。安全輸入只用系統允許的幾何資訊或角落提示。
 
 ## 如何核對實作
 
