@@ -13,7 +13,7 @@ extension BadgeInfo {
 
 enum CaretArt {
     static let size = CGSize(width: 36, height: 35)
-    static let body = CGRect(x: 2, y: 0, width: 34, height: 30)
+    static let body = CaretPanel.artwork
     static func image(_ glyph: String, capsLock: Bool = false) -> NSImage {
         let image = NSImage(size: size, flipped: false) { _ in
             let colors: (Int, Int)
@@ -500,8 +500,17 @@ final class SmartCaret {
     private var tracking: Timer?
     private var nextCheck = ContinuousClock.now
     private(set) var panel: CaretPanel?
+    var onMenu: ((NSPoint) -> Void)?
     private(set) var displayedGlyph: String?
     private var displayedCapsLock = false
+    private enum GlyphAction: String {
+        case conversion = "切換繁簡", cycle = "切換輸入法", menu = "開啟輸入法選單"
+    }
+    private var displayedAction: GlyphAction?
+    private var glyphAction: GlyphAction {
+        if model.info.isBopomofo && model.info.simplified != nil { return .conversion }
+        return model.prefs.clickSwitch ? .cycle : .menu
+    }
 
     init(_ model: AppModel, environment: Environment = Environment()) {
         self.model = model
@@ -562,6 +571,7 @@ final class SmartCaret {
     func syncPreferences() {
         guard active else { return }
         syncStatusTimer()
+        if let glyph = displayedGlyph { updateImage(glyph) }
         guard enabled != model.prefs.smartCaret else { return }
         enabled = model.prefs.smartCaret
         lastGlyph = model.info.caretGlyph
@@ -918,14 +928,21 @@ final class SmartCaret {
 
     private func updateImage(_ glyph: String) {
         let capsLock = model.info.capsLock
-        guard displayedGlyph != glyph || displayedCapsLock != capsLock else { return }
+        let action = glyphAction
+        guard displayedGlyph != glyph || displayedCapsLock != capsLock || displayedAction != action else { return }
         displayedGlyph = glyph
         displayedCapsLock = capsLock
-        panel?.setBadge(CaretArt.image(glyph, capsLock: capsLock), capsLock: capsLock)
+        displayedAction = action
+        panel?.setBadge(CaretArt.image(glyph, capsLock: capsLock), capsLock: capsLock,
+                        actionLabel: action.rawValue)
     }
 
     private func display(_ glyph: String, at origin: CGPoint, pid: pid_t) {
-        if panel == nil { panel = CaretPanel(size: CaretArt.size) }
+        if panel == nil {
+            let window = CaretPanel(size: CaretArt.size)
+            window.onActivateGlyph = { [weak self] in self?.activateGlyph() }
+            panel = window
+        }
         updateImage(glyph)
         panel?.show(at: origin)
 
@@ -940,6 +957,16 @@ final class SmartCaret {
         }
         tracking = timer
         RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func activateGlyph() {
+        guard let panel, panel.isVisible, target != nil,
+              displayedGlyph == model.info.caretGlyph else { return }
+        switch glyphAction {
+        case .conversion: model.toggleConversion()
+        case .cycle: model.next()
+        case .menu: onMenu?(NSPoint(x: panel.frame.minX, y: panel.frame.minY))
+        }
     }
 
     private func dismissPanel() {

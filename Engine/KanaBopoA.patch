@@ -431,7 +431,7 @@
 @@ -53,0 +54,44 @@
 +    // IMK callbacks are not main-actor isolated. Defer all caret work until
 +    // after the input event, and keep activation and refreshes in FIFO order.
-+    @MainActor private lazy var inputCaret = InputCaret()
++    @MainActor private lazy var inputCaret = InputCaret(toggleConversion: Preferences.toggleChineseConversionEnabled)
 +
 +    @objc private func refreshInputCaret(_ notification: Notification? = nil) {
 +        DispatchQueue.main.async {
@@ -618,10 +618,10 @@
 +	<string>小古注音</string>
 @@ -18 +20 @@
 -	<string>3.1.1</string>
-+	<string>5.0.4</string>
++	<string>5.0.5</string>
 @@ -22 +24 @@
 -	<string>2510</string>
-+	<string>46</string>
++	<string>47</string>
 @@ -27 +29 @@
 -			<key>org.openvanilla.inputmethod.McBopomofo.Bopomofo</key>
 +			<key>local.jerming.inputmethod.KanaBopoA.Bopomofo</key>

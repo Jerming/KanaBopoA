@@ -132,6 +132,12 @@ import Darwin
         model.onCenter = { [weak self] in self?.hud.resetPosition() }
         model.onFlash = { [weak self] text in self?.hud.flash(text) }
         hud.badge.onMenu = { [weak self] event in self?.pop(event) }
+        caret.onMenu = { [weak self] origin in
+            guard let self else { return }
+            let menu = NSMenu()
+            self.fill(menu)
+            menu.popUp(positioning: nil, at: origin, in: nil)
+        }
         model.start(test: testing)
         hud.show()
         if !testing { caret.start() }

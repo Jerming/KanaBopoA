@@ -115,8 +115,15 @@ def main(src):
     for target in (host_project, project):
         change(target, "CapsLock.swift", "Inert.swift", "not compiled")
     change(ime / "InputCaret.swift", "CapsLockSwitch.isOn", "false", "native Caps Lock indicator")
+    change(controller, "toggleConversion: Preferences.toggleChineseConversionEnabled", "toggleConversion: nil",
+           "native caret conversion")
+    change(ime / "InputCaret.swift", "self.toggleConversion()", "true", "native caret action")
+    change(ime / "InputCaret.swift", "", "keyHandler.clear()", "native caret action")
+    change(app / "SmartCaret.swift", "model.toggleConversion()", "model.next()", "host caret action")
+    blocked("caret glyph action", lambda p: read(p).replace("#selector(activateGlyph)", "nil")
+            if p.name == "CapsLock.swift" else read(p))
     for mutation in (("ignoresMouseEvents = false", "ignoresMouseEvents = true"),
-                     ("_, current in current", "_, _ in false"), ("icon.addSubview(button)", "")):
+                     ("_, current in current", "_, _ in false"), ("surface.addSubview(button)", "")):
         blocked("Caps Lock source", lambda p: read(p).replace(*mutation)
                 if p.name == "CapsLock.swift" else read(p))
     change(ime / "CapsLock.swift", "", "/* drift */", "shared Caps Lock source")

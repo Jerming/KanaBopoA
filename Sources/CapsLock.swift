@@ -46,15 +46,14 @@ enum CapsLockSwitch {
     }
 }
 
-/// The glyph and light share one nonactivating window. Clicking the glyph
-/// must not click the editor underneath it or move its insertion point.
-private final class CaretIcon: NSImageView {
+/// AppKit tracks the press and release. Neither button takes focus from the editor.
+private final class CaretButton: NSButton {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseDown(with event: NSEvent) {}
-}
-
-private final class CapsLockButton: NSButton {
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var acceptsFirstResponder: Bool { false }
+    override func accessibilityPerformPress() -> Bool {
+        guard isEnabled, window?.isVisible == true else { return false }
+        return sendAction(action, to: target)
+    }
     // The image underneath owns all the pixels, including the unlit state.
     override func draw(_ dirtyRect: NSRect) {}
 }
@@ -62,8 +61,11 @@ private final class CapsLockButton: NSButton {
 class CaretPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
-    private let icon = CaretIcon()
-    private let button = CapsLockButton(frame: CapsLockSwitch.caretRect)
+    nonisolated static let artwork = CGRect(x: 2, y: 0, width: 34, height: 30)
+    private let icon = NSImageView()
+    private let glyph = CaretButton(frame: CaretPanel.artwork)
+    private let button = CaretButton(frame: CapsLockSwitch.caretRect)
+    var onActivateGlyph: () -> Void = {}
     var onToggleCapsLock: () -> Void = { CapsLockSwitch.toggle() }
 
     init(size: CGSize) {
@@ -81,13 +83,31 @@ class CaretPanel: NSPanel {
                               .canJoinAllApplications]
         hasShadow = true
         ignoresMouseEvents = false // The unlit portion is transparent but still interactive.
-        contentView = icon
+        let surface = NSView(frame: NSRect(origin: .zero, size: size))
+        contentView = surface
+        icon.frame = surface.bounds
+        icon.setAccessibilityElement(false)
+        surface.addSubview(icon)
+        glyph.setAccessibilityElement(true)
+        glyph.isBordered = false
+        glyph.title = ""
+        glyph.target = self
+        glyph.action = #selector(activateGlyph)
+        glyph.setAccessibilityLabel("切換輸入法")
+        surface.addSubview(glyph)
+        // Add the light last so its entire hit area wins, even when unlit.
         button.isBordered = false
+        button.setAccessibilityElement(true)
         button.title = ""
         button.target = self
         button.action = #selector(clicked)
         button.setAccessibilityLabel("Caps Lock")
-        icon.addSubview(button)
+        surface.addSubview(button)
+    }
+
+    @objc private func activateGlyph() {
+        guard isVisible else { return }
+        onActivateGlyph()
     }
 
     @objc private func clicked() {
@@ -95,8 +115,9 @@ class CaretPanel: NSPanel {
         onToggleCapsLock()
     }
 
-    func setBadge(_ image: NSImage, capsLock: Bool) {
+    func setBadge(_ image: NSImage, capsLock: Bool, actionLabel: String = "切換輸入法") {
         icon.image = image
+        glyph.setAccessibilityLabel(actionLabel)
         button.toolTip = capsLock ? "關閉 Caps Lock" : "開啟 Caps Lock"
         button.setAccessibilityValue(capsLock ? "開啟" : "關閉")
     }

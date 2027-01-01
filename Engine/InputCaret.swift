@@ -7,7 +7,7 @@ import InputMethodKit
 enum InputCaretGeometry {
     static let size = CGSize(width: 34, height: 30)
     // Keep the panel's transparent margins even when Caps Lock is off.
-    static let artwork = CGRect(origin: CGPoint(x: 2, y: 0), size: size)
+    static let artwork = CaretPanel.artwork
     static let panelSize = CGSize(width: artwork.maxX, height: artwork.maxY + 5)
 
     static func panelOrigin(_ origin: CGPoint) -> CGPoint {
@@ -54,7 +54,8 @@ private final class InputCaretPanel: CaretPanel {
             capsLock: CapsLockSwitch.isOn)
         guard badge != displayed else { return }
         displayed = badge
-        setBadge(badge.image(), capsLock: badge.capsLock)
+        setBadge(badge.image(), capsLock: badge.capsLock,
+                 actionLabel: badge.simplified ? "切換為繁體" : "切換為簡體")
     }
 
     func present(at origin: CGPoint) {
@@ -135,6 +136,7 @@ final class InputCaret {
     private static weak var current: InputCaret?
     private var cursorIndex = 0
     private let notify: (String) -> Void
+    private let toggleConversion: () -> Bool
     private var client: (@MainActor () -> IMKTextInput?)?
     private var panel: InputCaretPanel?
     private var pending: Timer?
@@ -148,11 +150,12 @@ final class InputCaret {
     private var nextRead = ContinuousClock.now
     private var mouse = CGPoint.zero
 
-    init(notify: @escaping (String) -> Void = { state in
+    init(toggleConversion: @escaping () -> Bool, notify: @escaping (String) -> Void = { state in
         DistributedNotificationCenter.default().postNotificationName(
             InputCaretStatus.channel, object: state, userInfo: nil, deliverImmediately: true)
     }) {
         self.notify = notify
+        self.toggleConversion = toggleConversion
     }
 
     func activate(_ client: (@MainActor () -> IMKTextInput?)?) {
@@ -282,8 +285,18 @@ final class InputCaret {
     }
 
     private func present(at origin: CGPoint) {
-        let window = panel ?? InputCaretPanel()
-        panel = window
+        if panel == nil {
+            let window = InputCaretPanel()
+            window.onActivateGlyph = { [weak self] in
+                guard let self, self.allowed(), self.client != nil else { return }
+                // Change the output preference without clearing marked text or selecting a new source.
+                _ = self.toggleConversion()
+                NotificationCenter.default.post(name: MenuAction.preferencesDidChange, object: nil)
+                self.panel?.updateBadge()
+            }
+            panel = window
+        }
+        guard let window = panel else { return }
         window.present(at: origin)
         guard window.isVisible else { missingPosition(); return }
         report(true)

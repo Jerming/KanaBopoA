@@ -252,6 +252,12 @@ def check(src, read=read_text):
     expect("Caps Lock indicator", app("SmartCaret"),
            "model.setCapsLock(CapsLockSwitch.isOn)")
     expect("native Caps Lock indicator", ime("InputCaret.swift"), "capsLock:CapsLockSwitch.isOn")
+    expect("native caret conversion", controller,
+           "InputCaret(toggleConversion:Preferences.toggleChineseConversionEnabled)")
+    expect("native caret action", ime("InputCaret.swift"), "window.onActivateGlyph=",
+           "self.toggleConversion()", "self.panel?.updateBadge()", forbidden=("keyHandler.clear(", "insertText("))
+    expect("host caret action", app("SmartCaret"), "window.onActivateGlyph=", "model.toggleConversion()",
+           "model.prefs.clickSwitch", "model.next()", "onMenu?(")
     # Both targets must use one identical hardware writer. Never give the
     # composition pipeline, editor polling or background tasks a toggle path.
     caps = app("CapsLock")
@@ -259,9 +265,11 @@ def check(src, read=read_text):
     expect("Caps Lock writer", caps, "kIOHIDCapsLockState", "IOHIDGetModifierLockState(",
            "IOHIDSetModifierLockState(handle,selector,!current)")
     expect("Caps Lock source", caps, "staticvarisOn:Bool{withLockState{_,currentincurrent}}",
-           "ignoresMouseEvents=false", "icon.addSubview(button)", forbidden=("CGEventSource.flagsState",))
+           "ignoresMouseEvents=false", "surface.addSubview(button)", forbidden=("CGEventSource.flagsState",))
     expect("Caps Lock caret action", caps, "{CapsLockSwitch.toggle()}", "button.action=#selector(clicked)",
            "guardisVisibleelse{return}onToggleCapsLock()")
+    expect("caret glyph action", caps, "glyph.action=#selector(activateGlyph)", "surface.addSubview(glyph)",
+           "guardisVisibleelse{return}onActivateGlyph()")
     require(caps.count("IOHIDSetModifierLockState") == 1 and caps.count("CapsLockSwitch.toggle") == 1,
             "single Caps Lock writer and caret action")
     expect("Caps Lock HUD action", app("HUD"), "{CapsLockSwitch.toggle()}", "case3:onToggleCapsLock()")

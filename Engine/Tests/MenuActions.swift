@@ -54,8 +54,9 @@ enum MenuActionTest {
         precondition(position(NSNotFound, valid: 0) == origin && offsets == [0])
         precondition(position(0, valid: nil) == nil && offsets == [0])
         var reports = [String]()
-        let first = InputCaret { reports.append("first " + $0) }
-        let second = InputCaret { reports.append("second " + $0) }
+        let noClick: () -> Bool = { fatalError("Conversion without a user click") }
+        let first = InputCaret(toggleConversion: noClick) { reports.append("first " + $0) }
+        let second = InputCaret(toggleConversion: noClick) { reports.append("second " + $0) }
         first.activate(nil)
         second.activate(nil)
         first.deactivate()
