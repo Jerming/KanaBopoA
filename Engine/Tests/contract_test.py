@@ -112,14 +112,32 @@ def main(src):
     change(project, "fileRef = D427F76B278CA1BA004A2160", "fileRef = D4F0BBE0279AF8B30071253C",
            "unexpected source location")
     change(app / "SmartCaret.swift", "model.setCapsLock(", "ignore(", "Caps Lock indicator")
+    change(host_project, "CapsLock.swift", "Inert.swift", "not compiled")
+    change(project, "", "path = CapsLock.swift;", "IME project")
     for target in (host_project, project):
-        change(target, "CapsLock.swift", "Inert.swift", "not compiled")
-    change(ime / "InputCaret.swift", "CapsLockSwitch.isOn", "false", "native Caps Lock indicator")
+        change(target, "CaretPositionChannel.swift", "Inert.swift", "not compiled")
+    change(ime / "CaretPositionChannel.swift", "", "/* drift */", "shared caret position source")
+    change(ime / "InputCaret.swift", "CaretPositionChannel.send(point, owner: pid)",
+           "CaretPositionChannel.send(point, owner: 0)", "native caret geometry")
+    change(ime / "InputCaret.swift", "send(origin, owner)", "send(nil, owner)", "native caret geometry")
+    change(ime / "InputCaret.swift", "CaretPlacement.origin(", "other(", "native caret geometry")
+    change(app / "SmartCaret.swift", "CaretPlacement.origin(", "other(", "shared caret placement")
+    for action in ('self.notify("advance")', "window.onActivateGlyph = action", "InputCaretPanel()",
+                   "NSImage()", "keyHandler.clear()", "toggleConversion()", "client.selectedRange()"):
+        change(ime / "InputCaret.swift", "", action, "position-only caret")
+    change(app / "SmartCaret.swift", "window.onActivateGlyph", "window.otherAction", "host caret action")
+    change(app / "SmartCaret.swift", "func nativePosition(", "func ignored(", "host caret action")
+    change(app / "SmartCaret.swift", "", 'case "advance": model.advanceCaret()', "host caret action")
+    change(app / "SmartCaret.swift", "", "model.toggleConversion()", "host caret action")
+    change(app / "SmartCaret.swift", "model.advanceCaret()", "model.toggleConversion()", "host caret action")
+    change(app / "Model.swift", "(1...3).filter", "(1...4).filter", "caret Fn cycle")
+    change(app / "Model.swift", "performDirect(next)", "next()", "caret Fn cycle")
+    blocked("caret glyph action", lambda p: read(p).replace("#selector(activateGlyph)", "nil")
+            if p.name == "CapsLock.swift" else read(p))
     for mutation in (("ignoresMouseEvents = false", "ignoresMouseEvents = true"),
-                     ("_, current in current", "_, _ in false"), ("icon.addSubview(button)", "")):
+                     ("_, current in current", "_, _ in false"), ("surface.addSubview(button)", "")):
         blocked("Caps Lock source", lambda p: read(p).replace(*mutation)
                 if p.name == "CapsLock.swift" else read(p))
-    change(ime / "CapsLock.swift", "", "/* drift */", "shared Caps Lock source")
     for mutation in ("IOHIDSetModifierLockState(", "CapsLockSwitch.toggle()"):
         blocked("single Caps Lock writer", lambda p: read(p) + "\n" + mutation
                 if p.name == "CapsLock.swift" else read(p))
@@ -130,7 +148,8 @@ def main(src):
     change(app / "HUD.swift", "case 3: onToggleCapsLock()", "case 3: break", "Caps Lock HUD action")
     for target in ("HUD.swift", "SmartCaret.swift", "Model.swift"):
         change(app / target, "", "CapsLockSwitch.toggle()", "Caps Lock must only toggle")
-    for access in ("CapsLockSwitch.toggle()", "IOHIDSetModifierLockState("):
+    for access in ("CapsLockSwitch.toggle()", "CapsLockSwitch.isOn", "IOHIDSetModifierLockState(",
+                   "IOHIDGetModifierLockState("):
         change(ime / "InputCaret.swift", "", access, "IME Caps Lock")
     for access in ("AXUIElementSetAttributeValue(field, key, value)", "kAXValueAttribute",
                    '"AXSelectedText"', "kAXStringForRangeParameterizedAttribute",

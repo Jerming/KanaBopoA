@@ -329,6 +329,16 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // The caret follows Fn 1–3, independent of the system list order.
+    // Both Chinese output modes share the same input source.
+    func advanceCaret() {
+        let current = info.letter == "A" ? 1 : info.letter == "あ" ? 2 : 3
+        let cycle = (1...3).filter { enabledKeys.contains($0) }
+        if let next = cycle.first(where: { $0 > current }) ?? cycle.first {
+            performDirect(next)
+        }
+    }
+
     func performDirect(_ number: Int) {
         performInputAction { engine.direct(number) }
     }

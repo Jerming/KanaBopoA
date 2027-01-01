@@ -4,7 +4,7 @@
 
 小古是以[小麥注音](https://github.com/openvanilla/McBopomofo)為基礎的開源 Mac 輸入法。你照常打注音，**本機 AI 看前文選同音詞，也能提醒錯別字**。打字內容留在 Mac 上。
 
-**[下載 5.0.4 DMG](https://github.com/Jerming/guBopomofo/releases/download/v5.0.4/guBopomofo-5.0.4-Notarized.dmg)** · [AI 選詞](https://jerming.github.io/guBopomofo/demo/guBopomofo-5.0.3-demo.mp4) · [Caps Lock 綠點](https://jerming.github.io/guBopomofo/demo/guBopomofo-5.0.3-caps.mp4) · [使用手冊](Guide.md) · [回報問題](https://github.com/Jerming/guBopomofo/issues)
+**[下載 5.0.5 DMG](https://github.com/Jerming/guBopomofo/releases/download/v5.0.5/guBopomofo-5.0.5-Notarized.dmg)** · [AI 選詞](https://jerming.github.io/guBopomofo/demo/guBopomofo-5.0.3-demo.mp4) · [Caps Lock 綠點](https://jerming.github.io/guBopomofo/demo/guBopomofo-5.0.3-caps.mp4) · [使用手冊](Guide.md) · [回報問題](https://github.com/Jerming/guBopomofo/issues)
 
 <a href="https://jerming.github.io/guBopomofo/demo/guBopomofo-5.0.3-demo.mp4">
   <picture>
@@ -44,13 +44,15 @@
 | --- | --- | --- | --- |
 | A　英文 | あ　日文 | ㄅ　繁體 | ㄅ　簡體 |
 
-英文、日文沿用 macOS 的輸入法。右上角浮窗和游標提示可以分開開關。
+英文、日文沿用 macOS 的輸入法。右上角浮窗和游標提示可以分開開關。在同一個 App 內連續切換輸入法時，圖示會留在原位，找到新的游標位置後才移動。
+
+**5.0.5 新增　點游標旁的字樣，依序切換 A → あ → 繁 → A。** 小古會略過無法使用的輸入法。要打簡體，按 Fn + 4 或點浮窗右側的繁簡鍵。點游標旁的「简」會回到英文。
 
 ## 綠點亮起，暫時打英文
 
 在小古一般注音打「打個」，按一下 <kbd>Caps Lock</kbd>，**右上角浮窗和游標旁會同時亮綠點**。輸入 `hello`，再按一下，兩處綠點熄滅，就能接著打「吧」。全程留在小古，原本的繁簡設定也不變。
 
-**5.0.4 新增**　點浮窗或游標提示左上角的綠點就能關閉 Caps Lock。綠點消失後，再點同一處就能開啟。
+點浮窗或游標提示左上角的綠點就能關閉 Caps Lock。綠點消失後，再點同一處就能開啟。
 
 <a href="https://jerming.github.io/guBopomofo/demo/guBopomofo-5.0.3-caps.mp4">
   <picture>
@@ -76,7 +78,7 @@
 
 需要 **Apple Silicon 和 macOS 27 以上版本**。AI 功能另需 Mac 上的 Apple Intelligence 裝置端模型可用。
 
-**[5.0.4 發行說明](https://github.com/Jerming/guBopomofo/releases/tag/v5.0.4)**　[下載 DMG](https://github.com/Jerming/guBopomofo/releases/download/v5.0.4/guBopomofo-5.0.4-Notarized.dmg)，把「あㄅA 輸入切換.app」拖進「應用程式」並打開。macOS 首次詢問時允許「小古注音」。原有小麥注音或唯音（vChewing）可以保留。[升級與常見問題](Guide.md)
+**[5.0.5 發行說明](https://github.com/Jerming/guBopomofo/releases/tag/v5.0.5)**　[下載 DMG](https://github.com/Jerming/guBopomofo/releases/download/v5.0.5/guBopomofo-5.0.5-Notarized.dmg)，把「あㄅA 輸入切換.app」拖進「應用程式」並打開。macOS 首次詢問時允許「小古注音」。原有小麥注音或唯音（vChewing）可以保留。[升級與常見問題](Guide.md)
 
 **從原始碼建置**　安裝含 macOS 27 SDK 的 Xcode，執行以下指令。首次建置會下載並驗證小麥原始碼和相依套件。
 

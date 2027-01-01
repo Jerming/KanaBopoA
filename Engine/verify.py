@@ -26,8 +26,8 @@ values = {
     "CFBundleDisplayName": "小古注音",
     "CFBundleName": "小古注音",
     "LSMinimumSystemVersion": "27.0",
-    "CFBundleShortVersionString": "5.0.4",
-    "CFBundleVersion": "46",
+    "CFBundleShortVersionString": "5.0.5",
+    "CFBundleVersion": "50",
 }
 for key, expected in values.items():
     require(plist.get(key) == expected, f"Unexpected {key}")
@@ -78,7 +78,8 @@ require(not (resources / "add-phrase-hook.sh").exists(), "Unexpected bundled Git
 for name in ["data.txt", "data-plain-bpmf.txt"]:
     require(b"_kana_" not in (resources / name).read_bytes(), f"Unused kana data in {name}")
 binary = executable.read_bytes()
-for token in (b"InputStateIcuTransform", b"PreferencesWindowController", b"PreferencesViewModel",
+for token in (b"com.jerming.KanaBopoA.engine.caret", b"InputCaretPanel", b"InputCaretBadge",
+              b"InputStateIcuTransform", b"PreferencesWindowController", b"PreferencesViewModel",
               b"MixedToken", b"MixedInput", b"JapaneseCandidates", b"decodeZhuyin:", b"pendingStandardKeys"):
     require(token not in binary, "Legacy component in engine: " + token.decode())
 require(not (resources / "Japanese.tsv").exists() and not (resources / "Notices/Mozc.txt").exists(),
@@ -94,7 +95,7 @@ require(b"switcherUpdate:" in binary and b"availableUpdateVersion" in binary and
         b"checkedCurrentVersion" in binary,
         "Missing IMK update menu action or release indicator")
 for channel in (b"com.jerming.KanaBopoA.engine.action", b"local.jerming.TypeSwitchMini.present",
-                b"com.jerming.KanaBopoA.switcher.action", b"com.jerming.KanaBopoA.engine.caret",
+                b"com.jerming.KanaBopoA.switcher.action", b"local.jerming.TypeSwitchMini.caret.",
                 b"com.jerming.KanaBopoA.engine.preferences", b"com.jerming.KanaBopoA.engine.conversionChanged"):
     require(channel in binary, f"Missing channel {channel!r}")
-print("Verified 小古注音 5.0.4 (46), macOS 27 arm64, dictionaries, unified settings, menus and notices")
+print("Verified 小古注音 5.0.5 (50), macOS 27 arm64, dictionaries, unified settings, menus and notices")

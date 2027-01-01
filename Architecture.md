@@ -135,7 +135,7 @@ B: "我想喝一杯荼"
 
 ## 主程式與輸入法如何同步
 
-[`TypingPreferences.write`](Sources/TypingPreferences.swift#L41-L66) 寫入輸入法的 CFPreferences 網域，同步後讀回確認。寫入失敗會顯示錯誤，不發通知。跨程序使用 `DistributedNotificationCenter`，引擎內部再用 `NotificationCenter`。表中的跨程序通知均省略共同前綴 `com.jerming.KanaBopoA.`。
+[`TypingPreferences.write`](Sources/TypingPreferences.swift#L41-L66) 寫入輸入法的 CFPreferences 網域，同步後讀回確認。寫入失敗會顯示錯誤，不發通知。偏好設定與選單動作跨程序使用 `DistributedNotificationCenter`，引擎內部再用 `NotificationCenter`。表中的跨程序通知均省略共同前綴 `com.jerming.KanaBopoA.`。
 
 | 方向與名稱 | `object` | 接收端行為 |
 | --- | --- | --- |
@@ -143,9 +143,16 @@ B: "我想喝一杯荼"
 | 主程式 → 引擎 [`engine.action`](Sources/InputEngine.swift#L308-L326) | `syncSettings` | 半形標點或聯想詞切換後同步設定，發出 [`settingsDidSync`](Engine/KanaBopoA.patch#L334-L336) |
 | 主程式 → 引擎 [`engine.conversionChanged`](Sources/InputEngine.swift#L346-L376) | 空 | Fn＋3／4 確認來源切換成功才寫入 `ChineseConversionEnabled`。引擎同步偏好並刷新提示。這條通知本身不發出 `preferencesDidChange` |
 | 引擎 → 主程式 [`switcher.action`](Sources/App.swift#L169-L183) | `hud`、`caret`、`lock`、`reset`、`update` | 執行白名單內的浮窗或更新操作 |
-| 引擎 → 主程式 [`engine.caret`](Engine/InputCaret.swift#L123-L143) | `visible`、`unavailable` | 回報游標提示可見性。持續顯示時約每 900 毫秒更新，不含文字、座標或用戶端身分 |
 
 [`applyPreferencesIfIdle`](Engine/KanaBopoA.patch#L452-L480) 只在 `Empty`、`EmptyIgnoringPreviousState` 或 `Committing` 套用待處理的配置，避免切換鍵盤配置清空進行中的音節。這也區分了立即取消舊推論、稍後才重設按鍵處理器的兩個時點。
+
+### 游標提示由誰顯示
+
+[`SmartCaret`](Sources/SmartCaret.swift) 持有唯一的提示視窗。輸入來源和 Caps Lock 決定圖示的外觀，定位結果只決定視窗的位置。點字樣由主程式呼叫 [`advanceCaret()`](Sources/Model.swift)，循環使用 Fn＋1、2、3 的切換動作。
+
+內建注音從 [InputMethodKit](Engine/InputCaret.swift) 取得位置，透過本機 [`CFMessagePort`](Sources/CaretPositionChannel.swift) 單向傳送視窗原點、前景程序識別碼和定位時間。位置不變時約每 900 毫秒回報一次。主程式忽略過期或不屬於目前 App 的位置。有可用的原生位置時，先前的輔助使用查詢結果作廢。若原生位置不可用或超過 2.1 秒未更新，便可重新透過輔助使用定位。
+
+在同一個 App 內，失焦、切換來源或查詢失敗都會保留最後的視窗位置。確認換到其他 App、切換桌面、睡眠、撤銷正在使用的輔助使用權限或關閉提示時才清除。安全輸入只用系統允許的幾何資訊或角落提示。
 
 ## 如何核對實作
 

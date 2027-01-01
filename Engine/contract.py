@@ -101,13 +101,13 @@ def check(src, read=read_text):
         main.swift AppDelegate.swift InputState.swift InputMethodController.swift
         InputMethodController+KeyHandlerDelegate.swift InputMethodController+CandidateControllerDelegate.swift
         Preferences.swift KeyHandler.mm LanguageModelManager.mm MenuAction.swift
-        InputCaret.swift CapsLock.swift SettingsRoute.swift AboutPanel.swift PhraseHook.swift TypoHighlight.swift
+        InputCaret.swift CaretPositionChannel.swift SettingsRoute.swift AboutPanel.swift PhraseHook.swift TypoHighlight.swift
         LocalAdvisor.swift Composition.swift CompositionAdvice.swift""", IME, source)
     expect("IME project", project, forbidden=("PreferencesWindowController.swift", "PreferencesView.swift",
-                                             "PreferencesModel.swift", "add-phrase-hook.sh"))
+                                             "PreferencesModel.swift", "add-phrase-hook.sh", "CapsLock.swift"))
     host_files = target_sources(code(read(ROOT / "KanaBopoA.xcodeproj/project.pbxproj")), "KanaBopoA", """
         App.swift Model.swift TypingPreferences.swift TypingSections.swift InputEngine.swift
-        SmartCaret.swift CapsLock.swift GlobalShortcut.swift Settings.swift BundledInput.swift UpdatePackage.swift
+        SmartCaret.swift CaretPositionChannel.swift CapsLock.swift GlobalShortcut.swift Settings.swift BundledInput.swift UpdatePackage.swift
         HUD.swift KeyboardIndex.swift ReleaseFeed.swift UpdateMonitor.swift UpdateReminders.swift Updater.swift""", HOST, host)
 
     meta = plistlib.loads(read(source / "McBopomofo-Info.plist").encode())
@@ -251,23 +251,35 @@ def check(src, read=read_text):
            "IsSecureEventInputEnabled()")
     expect("Caps Lock indicator", app("SmartCaret"),
            "model.setCapsLock(CapsLockSwitch.isOn)")
-    expect("native Caps Lock indicator", ime("InputCaret.swift"), "capsLock:CapsLockSwitch.isOn")
-    # Both targets must use one identical hardware writer. Never give the
-    # composition pipeline, editor polling or background tasks a toggle path.
+    channel = "CaretPositionChannel.swift"
+    require(read(host / channel) == read(source / channel), "shared caret position source")
+    expect("native caret geometry", ime("InputCaret.swift"), "CaretPositionChannel.send(point,owner:pid)",
+           "send(origin,owner)", "CaretPlacement.origin(for:rect,")
+    expect("shared caret placement", app("SmartCaret"), "CaretPlacement.origin(for:caret,")
+    expect("position-only caret", ime("InputCaret.swift") + ime(channel), forbidden=(
+        "CaretPanel", "InputCaretBadge", "NSImage", "NSPanel", "NSWindow", "NSView", "onActivateGlyph",
+        '"advance"', "advanceCaret(", "keyHandler.clear(", "insertText(", "toggleConversion",
+        "attributedSubstring(", "selectedRange(", "NSPasteboard"))
+    expect("host caret action", app("SmartCaret"), "window.onActivateGlyph=",
+           "model.advanceCaret()", "funcnativePosition(",
+           forbidden=('case"advance"', "model.toggleConversion()", "model.prefs.clickSwitch"))
+    expect("caret Fn cycle", app("Model"), "funcadvanceCaret()", "(1...3).filter{enabledKeys.contains($0)}",
+           "performDirect(next)")
+    # Only the host owns the panel and the hardware writer.
     caps = app("CapsLock")
-    require(read(host / "CapsLock.swift") == read(source / "CapsLock.swift"), "shared Caps Lock source")
     expect("Caps Lock writer", caps, "kIOHIDCapsLockState", "IOHIDGetModifierLockState(",
            "IOHIDSetModifierLockState(handle,selector,!current)")
     expect("Caps Lock source", caps, "staticvarisOn:Bool{withLockState{_,currentincurrent}}",
-           "ignoresMouseEvents=false", "icon.addSubview(button)", forbidden=("CGEventSource.flagsState",))
+           "ignoresMouseEvents=false", "surface.addSubview(button)", forbidden=("CGEventSource.flagsState",))
     expect("Caps Lock caret action", caps, "{CapsLockSwitch.toggle()}", "button.action=#selector(clicked)",
            "guardisVisibleelse{return}onToggleCapsLock()")
+    expect("caret glyph action", caps, "glyph.action=#selector(activateGlyph)", "surface.addSubview(glyph)",
+           "guardisVisibleelse{return}onActivateGlyph()")
     require(caps.count("IOHIDSetModifierLockState") == 1 and caps.count("CapsLockSwitch.toggle") == 1,
             "single Caps Lock writer and caret action")
     expect("Caps Lock HUD action", app("HUD"), "{CapsLockSwitch.toggle()}", "case3:onToggleCapsLock()")
-    for name, text in units.items():
-        if name != "CapsLock.swift":
-            expect("IME Caps Lock", text, forbidden=("IOHIDSetModifierLockState", "CapsLockSwitch.toggle"))
+    expect("IME Caps Lock", active, forbidden=(
+        "IOHIDSetModifierLockState", "IOHIDGetModifierLockState", "CapsLockSwitch"))
     # SmartCaret may ask about geometry. It must not read content, change
     # selections, or reintroduce a second writer for already committed text.
     for name in sorted(host_files):

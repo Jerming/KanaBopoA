@@ -142,6 +142,30 @@ static void country(BOOL simplified) {
     printf("PASS e j i 6 → 國, Return → %s\n", client.sent.UTF8String);
 }
 
+// Exercise a manual conversion preference change while 國 is still marked.
+// Use the probe's volatile domain and local notification only. Never broadcast
+// a mode change to the user's running input method.
+static void changeScriptWhileMarked(BOOL simplified) {
+    configure(!simplified, NO, YES);
+    IMKInputController *ime = controller();
+    ProbeClient *client = [ProbeClient new];
+    [ime activateServer:client];
+    type(ime, client, @"e", 14);
+    type(ime, client, @"j", 38);
+    type(ime, client, @"i", 34);
+    type(ime, client, @"6", 22);
+    check([client.marked.string isEqual:@"國"] && !client.sent, "missing composition before script change");
+    NSRange selection = client.selection;
+    configure(simplified, NO, YES);
+    [NSNotificationCenter.defaultCenter postNotificationName:@"KanaBopoAEnginePreferencesDidChange" object:nil];
+    check(!client.sent && [client.marked.string isEqual:@"國"] && NSEqualRanges(selection, client.selection),
+          "script change modified marked text or selection");
+    type(ime, client, @"\r", 36);
+    [ime deactivateServer:client];
+    check(!client.marked.length && [client.sent isEqual:simplified ? @"国" : @"國"], "wrong script at commit");
+    printf("PASS change script with active composition, preserve selection, commit %s once\n", client.sent.UTF8String);
+}
+
 static void features(void) {
     configure(NO, NO, YES);
     KeyHandler *handler = [KeyHandler new];
@@ -232,6 +256,8 @@ int probeMain(void) {
         country(NO);
         country(YES);
         country(NO);
+        changeScriptWhileMarked(YES);
+        changeScriptWhileMarked(NO);
         capsEnglish(YES);
         capsEnglish(NO);
         features();

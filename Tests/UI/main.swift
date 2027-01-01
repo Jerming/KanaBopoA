@@ -179,6 +179,28 @@ func moveAway(from view: NSView) {
     view.mouseExited(with: exited)
     run(0.2)
 }
+let glyphPoint = CGPoint(x: CaretArt.body.midX, y: CaretArt.body.midY)
+func clickCaret(_ panel: CaretPanel, at local: CGPoint, dragTo end: CGPoint? = nil, settle: Double = 0.09) {
+    let view = panel.contentView!
+    let start = view.convert(local, to: nil)
+    eventually("Window server did not present the caret button at \(start) in \(panel.frame)") {
+        panel.isVisible && NSWindow.windowNumber(at: panel.convertPoint(toScreen: start),
+                                                belowWindowWithWindowNumber: 0) == panel.windowNumber
+    }
+    let key = NSApp.keyWindow, main = NSApp.mainWindow
+    var events: [NSEvent.EventType] = [.leftMouseDown]
+    if end != nil { events.append(.leftMouseDragged) }
+    events.append(.leftMouseUp)
+    for kind in events {
+        let point = kind == .leftMouseDown ? start : view.convert(end ?? local, to: nil)
+        let event = NSEvent.mouseEvent(with: kind, location: point, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+            context: nil, eventNumber: 1, clickCount: 1, pressure: kind == .leftMouseUp ? 0 : 1)!
+        app.postEvent(event, atStart: false)
+    }
+    run(settle)
+    precondition(NSApp.keyWindow === key && NSApp.mainWindow === main)
+}
 func click(_ x: CGFloat, y: CGFloat = 23, release: CGPoint? = nil, flags: NSEvent.ModifierFlags = []) {
     // Dispatch through AppKit so window targeting and hit testing are exercised too.
     let body = hud.badge.bodyRect
@@ -410,16 +432,29 @@ func nativeGeometryTest() {
     // Drive the real panel from the fixture's own AX element. Only the identity
     // and input source are simulated, so this needs no cross-app permissions.
     let previous = active
+    let previousMode = mode
     let previousTrust = model.caretTrusted
+    let previousPrefs = model.prefs
+    let previousChoices = choices
     let tracker = SmartCaret(model, environment: .init(
         frontPID: { editorPID }, secure: { false }, trusted: { true },
         locate: { _ in CaretReader.read(element: editor) },
         windows: { _ in fatalError("A native text view should not need a window estimate") }))
-    choices.append(integrated)
+    let english = choices[0], japanese = choices[1]
+    // The caret follows Fn targets, independent of the system's source order,
+    // the HUD click preference and registration of the keyboard shortcuts.
+    choices = [integrated, japanese, english]
+    active = english.id
+    mode = true
+    mock.refresh()
+    model.prefs.clickSwitch = false
+    model.prefs.directKeys = false
     defer {
         tracker.stop()
-        choices.removeLast()
+        choices = previousChoices
+        model.prefs = previousPrefs
         active = previous
+        mode = previousMode
         mock.refresh()
         model.caretTrusted = previousTrust
     }
@@ -427,12 +462,11 @@ func nativeGeometryTest() {
     window.displayIfNeeded()
     tracker.start(listen: false)
     eventually("Fixture is ready") { model.caretTrusted }
-    for input in [choices[0], choices[1], integrated] {
-        active = input.id
-        mock.refresh()
+    for (input, glyph, next) in [(english, "A", "あ"), (japanese, "あ", "繁"), (integrated, "繁", "A")] {
+        precondition(active == input.id)
         tracker.inputChanged()
         if input.isIntegrated {
-            tracker.nativeReport(Notification(name: SmartCaret.nativeVisibility, object: "unavailable"))
+            tracker.nativePosition(nil, owner: editorPID)
         }
         for index in [0, 9, 16] {
             let range = NSRange(location: index, length: 0)
@@ -440,7 +474,7 @@ func nativeGeometryTest() {
             let expected = view.firstRect(forCharacterRange: range, actualRange: nil)
             tracker.editorChanged(selection: true)
             eventually("Panel should follow insertion point at index \(index)") {
-                guard let panel = tracker.panel, panel.isVisible, tracker.displayedGlyph == model.info.caretGlyph
+                guard let panel = tracker.panel, panel.isVisible, tracker.displayedGlyph == glyph
                 else { return false }
                 guard area.contains(panel.frame) else { return false }
                 let box = CaretArt.body.offsetBy(dx: panel.frame.minX, dy: panel.frame.minY)
@@ -449,8 +483,26 @@ func nativeGeometryTest() {
                 return (above || below) && abs(box.minX - expected.minX - (above ? 8 : 24)) < 1
             }
         }
+        let badge = tracker.panel!
+        badge.onToggleCapsLock = { fatalError("Glyph activated the Caps Lock switch") }
+        let text = view.string, selection = view.selectedRange()
+        if input == japanese { precondition(mode == true) }
+        clickCaret(badge, at: glyphPoint)
+        eventually("Caret click \(glyph) → \(next)") { model.info.caretGlyph == next }
+        precondition(window.firstResponder === view && view.string == text && view.selectedRange() == selection)
+        if input != english { precondition(mode == false) }
+    }
+    precondition(active == english.id)
+    tracker.inputChanged()
+    eventually("Caret wraps to English") { tracker.displayedGlyph == "A" && tracker.panel?.isVisible == true }
+    choices = [integrated, english]
+    mock.refresh()
+    clickCaret(tracker.panel!, at: glyphPoint)
+    eventually("No Japanese source, skip directly to traditional Chinese") {
+        active == integrated.id && model.info.caretGlyph == "繁"
     }
     print("PASS • live AppKit panel at 9 AX insertion points across English, Japanese and Chinese fallback")
+    print("PASS • caret A → あ → 繁 → A, prior 简 reset, missing Japanese skipped, editor focus retained")
 }
 nativeGeometryTest()
 
@@ -629,6 +681,10 @@ for frame in [
                         let a = CGRect(x: f.minX + CGFloat(offset), y: f.minY, width: 0, height: h)
                         let anchor = CaretAnchor(rect: a, field: f)
                         let origin = anchor.origin(top: 800, screens: [frame], visible: [work])!
+                        // IMK has the insertion rectangle but no editor frame.
+                        let insertion = CGRect(x: a.minX, y: y, width: 0, height: h)
+                        precondition(origin == CaretPlacement.origin(for: insertion, in: work),
+                                     "Changing providers moved the hit target")
                         let result = CGRect(origin: origin, size: CaretArt.size)
                         precondition(work.contains(result))
                         precondition(!result.contains(CGPoint(x: a.minX, y: y + h / 2)))
@@ -699,6 +755,12 @@ precondition(CaretArt.body == CGRect(x: 2, y: 0, width: 34, height: 30))
 let aboveBody = CaretArt.body.offsetBy(dx: panel.frame.minX, dy: panel.frame.minY)
 precondition(display.visibleFrame.contains(panel.frame) && panel.frame.contains(aboveBody))
 precondition(abs(aboveBody.minY - fieldCenter.y - 10 - 5) < 1 && abs(aboveBody.minX - fieldCenter.x - 8) < 1)
+// The first line of a large editor used to flip the panel from below
+// to above the insertion point whenever the input source changed.
+let tallField = CGRect(x: anchor.rect.minX - 4, y: anchor.rect.minY, width: 500, height: 380)
+let firstLine = CaretAnchor(rect: anchor.rect, field: tallField)
+precondition(firstLine.origin(top: top, screens: [display.visibleFrame]) ==
+             CaretAnchor(rect: anchor.rect, field: nil).origin(top: top, screens: [display.visibleFrame]))
 let edgeScreen = CGRect(x: 0, y: 0, width: 1000, height: 700)
 let topLine = CaretAnchor(rect: CGRect(x: 100, y: 6, width: 0, height: 20),
                           field: CGRect(x: 96, y: 2, width: 240, height: 38))
@@ -799,34 +861,30 @@ for (number, glyph) in [(1, "A"), (2, "あ"), (3, "繁"), (4, "简"), (4, "简")
     if checkedCaps.insert(number).inserted { checkCapsLock(number, glyph) }
 }
 print("PASS • Caps Lock dot, fixed position and focus on both panels for A, あ, 繁 and 简")
-// The badge owns the click even outside the light so it cannot reach the
-// underlying editor. Only the light may toggle, even after moving the window.
+// Test the shared host/IMK panel in isolation. The light overlaps the glyph,
+// so resolve both targets through AppKit hit testing, not subview order.
 do {
     let parent = CaretPanel(size: CaretArt.size)
     let view = parent.contentView!
-    let control = view.subviews.compactMap { $0 as? NSButton }.first!
     let rect = CapsLockSwitch.caretRect
     let center = CGPoint(x: rect.midX, y: rect.midY)
-    let glyphPoint = CGPoint(x: CaretArt.body.midX, y: CaretArt.body.midY)
     let key = NSApp.keyWindow, main = NSApp.mainWindow
     var toggles = 0
+    var activations = 0
+    parent.onActivateGlyph = { activations += 1 }
     parent.setBadge(CaretArt.image("あ"), capsLock: false)
     parent.onToggleCapsLock = { [weak parent] in
         toggles += 1
         let enabled = !toggles.isMultiple(of: 2)
         parent?.setBadge(CaretArt.image("あ", capsLock: enabled), capsLock: enabled)
     }
-    func clickCaret(_ local: CGPoint) {
-        let point = view.convert(local, to: nil)
-        precondition(NSWindow.windowNumber(at: parent.convertPoint(toScreen: point),
-                                            belowWindowWithWindowNumber: 0) == parent.windowNumber)
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: parent.windowNumber,
-                context: nil, eventNumber: 1, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0)!
-            app.postEvent(event, atStart: false)
+    func button(at point: CGPoint) -> NSButton {
+        guard let button = view.hitTest(view.convert(point, to: view.superview)) as? NSButton else {
+            fatalError("No caret button at \(point)")
         }
-        run(0.09)
+        precondition(button.window === parent && button.isEnabled && button.isAccessibilityElement())
+        precondition(button.accessibilityLabel()?.isEmpty == false)
+        return button
     }
     for index in 0..<2 {
         let point = CGPoint(x: display.visibleFrame.minX + 120, y: display.visibleFrame.minY + 150)
@@ -835,57 +893,143 @@ do {
         run(0.04)
         let frame = parent.frame
         precondition(!parent.ignoresMouseEvents && !parent.canBecomeKey && !parent.canBecomeMain)
-        precondition(control.frame == rect && control.window === parent)
-        clickCaret(center)
-        precondition(toggles == 2 * index + 1 && parent.isVisible)
-        clickCaret(glyphPoint)
-        precondition(toggles == 2 * index + 1 && parent.isVisible && parent.frame == frame)
+        let control = button(at: center), glyph = button(at: glyphPoint)
+        precondition(control.frame == rect && control !== glyph)
+        precondition(control.accessibilityLabel() != glyph.accessibilityLabel())
+        let before = 2 * index
+        clickCaret(parent, at: center)
+        precondition(toggles == before + 1 && activations == before && parent.isVisible)
+        clickCaret(parent, at: glyphPoint)
+        precondition(toggles == before + 1 && activations == before + 1)
+        precondition(parent.isVisible && parent.frame == frame)
         checkDot(view, canvas: CaretArt.size, center: CGPoint(x: 6.5, y: 6.5), diameter: 13,
                  enabled: true, label: "Caret after glyph click")
-        clickCaret(center)
+        clickCaret(parent, at: center)
         moveAway(from: control)
-        precondition(toggles == 2 * index + 2 && parent.isVisible && parent.frame == frame)
+        precondition(toggles == before + 2 && activations == before + 1)
+        precondition(parent.isVisible && parent.frame == frame)
         checkDot(view, canvas: CaretArt.size, center: CGPoint(x: 6.5, y: 6.5), diameter: 13,
                  enabled: false, label: "Caret after exit")
+        clickCaret(parent, at: glyphPoint, dragTo: CGPoint(x: view.bounds.maxX + 20, y: glyphPoint.y))
+        precondition(toggles == before + 2 && activations == before + 1)
+        precondition(glyph.accessibilityPerformPress())
+        eventually("Accessibility press on the unlit glyph") { activations == before + 2 }
+        precondition(toggles == before + 2 && parent.isVisible && parent.frame == frame)
         precondition(NSApp.keyWindow === key && NSApp.mainWindow === main)
         parent.dismiss()
         precondition(!parent.isVisible)
         control.performClick(nil)
-        precondition(toggles == 2 * index + 2)
+        glyph.performClick(nil)
+        precondition(toggles == before + 2 && activations == before + 2)
     }
-    print("PASS • caret clicks preserve visibility and focus, only the light toggles, pointer exit stays off")
+    print("PASS • independent caret glyph and light clicks, accessibility, drag cancellation and editor focus")
 }
-// The native IMK panel owns Chinese. Returning to a system source restores
-// existing AX and fallback behavior without waiting for another keystroke.
+// The host owns a single window. IMK supplies a point, never a click action.
 choices.append(integrated)
-active = integrated.id
 mock.refresh()
-run(0.12)
-precondition(model.info.usesNativeCaret && !panel.isVisible)
-let chineseCount = queryCount
-func native(_ status: String) {
-    caret.nativeReport(Notification(name: SmartCaret.nativeVisibility, object: status))
+let axOrigin = panel.frame.origin
+let imkOrigin = CGPoint(x: axOrigin.x + 110, y: axOrigin.y + 30)
+let wrongPoint = CGPoint(x: axOrigin.x - 120, y: axOrigin.y)
+func checkSameCaret(_ glyph: String, line: UInt = #line) {
+    precondition(caret.panel === panel && panel.isVisible && caret.displayedGlyph == glyph,
+                 "line \(line) expected \(glyph), visible=\(panel.isVisible), displayed=\(caret.displayedGlyph ?? "-"), source=\(model.info.caretGlyph ?? "-")")
+    precondition(model.info.caretGlyph == glyph)
 }
-native("visible")
-caret.trigger()
-caret.editorChanged(selection: true)
-run(0.15)
-precondition(queryCount == chineseCount)
-native("unavailable")
-eventually("Missing IMK geometry must use AX even for Chinese") { panel.isVisible && queryCount > chineseCount }
-native("visible")
-precondition(!panel.isVisible)
-eventually("Silent IMK restart must release the fallback", within: 2.6) { panel.isVisible }
-native("visible")
-for (number, glyph) in [(1, "A"), (2, "あ")] {
-    model.performDirect(number)
-    native("visible") // A stale report must not suppress a different input method.
-    eventually("External source must regain the existing caret") { panel.isVisible && caret.displayedGlyph == glyph }
-    active = integrated.id
-    mock.refresh()
-    run(0.10)
-    precondition(!panel.isVisible && model.info.usesNativeCaret)
-    native("visible")
+do {
+    let visibility = panel.observe(\.isVisible, options: [.new]) { _, change in
+        precondition(change.newValue != false, "The caret must stay visible during handoff")
+    }
+    defer { visibility.invalidate() }
+    model.performDirect(3)
+    eventually("Enter traditional Chinese") { active == integrated.id && model.info.caretGlyph == "繁" }
+    checkSameCaret("繁")
+    caret.nativePosition(imkOrigin, owner: editorPID)
+    checkSameCaret("繁")
+    precondition(panel.frame.origin == imkOrigin)
+    let chineseCount = queryCount
+    caret.nativePosition(wrongPoint, owner: editorPID + 1)
+    caret.nativePosition(nil, owner: editorPID + 1)
+    caret.trigger()
+    caret.editorChanged(selection: true)
+    run(0.15)
+    checkSameCaret("繁")
+    precondition(queryCount == chineseCount && panel.frame.origin == imkOrigin)
+    caret.nativePosition(nil, owner: editorPID)
+    precondition(panel.frame.origin == imkOrigin)
+    eventually("Missing IMK geometry must use AX even for Chinese") {
+        checkSameCaret("繁")
+        return panel.frame.origin == axOrigin && queryCount > chineseCount
+    }
+
+    // A late reply from AX must not move the panel away from a fresh IMK point.
+    let gate = DispatchSemaphore(value: 0)
+    queryLock.withLock { nextGate = gate }
+    caret.trigger()
+    eventually("AX lookup started") { queryLock.withLock { nextGate == nil } }
+    caret.nativePosition(imkOrigin, owner: editorPID)
+    gate.signal()
+    run(0.15)
+    checkSameCaret("繁")
+    precondition(panel.frame.origin == imkOrigin)
+    eventually("Expired IMK geometry yields to AX", within: 2.6) {
+        checkSameCaret("繁")
+        return panel.frame.origin == axOrigin
+    }
+    caret.nativePosition(imkOrigin, owner: editorPID)
+    for (number, glyph) in [(1, "A"), (2, "あ")] {
+        model.performDirect(number)
+        checkSameCaret(glyph)
+        caret.nativePosition(wrongPoint, owner: editorPID)
+        precondition(panel.frame.origin != wrongPoint)
+        eventually("External source regains AX geometry") {
+            checkSameCaret(glyph)
+            return panel.frame.origin == axOrigin
+        }
+    }
+    model.performDirect(4)
+    eventually("Select simplified Chinese") { model.info.caretGlyph == "简" }
+    caret.nativePosition(imkOrigin, owner: editorPID)
+    checkSameCaret("简")
+    clickCaret(panel, at: glyphPoint)
+    checkSameCaret("A")
+    precondition(active == choices[0].id && mode == true)
+    for _ in 0..<10 {
+        for (destination, glyph) in [(choices[1], "あ"), (integrated, "繁"), (choices[0], "A")] {
+            clickCaret(panel, at: glyphPoint, settle: 0.025)
+            precondition(active == destination.id)
+            checkSameCaret(glyph)
+            if destination.isIntegrated {
+                precondition(mode == false)
+                caret.nativePosition(imkOrigin, owner: editorPID)
+                precondition(panel.frame.origin == imkOrigin)
+            } else {
+                caret.nativePosition(wrongPoint, owner: editorPID)
+                precondition(panel.frame.origin != wrongPoint)
+            }
+        }
+    }
+    print("PASS • one IMK/AX panel, stale positions ignored, 简 → A and 30 rapid clicks A → あ → 繁 → A")
+    model.performDirect(3)
+    caret.nativePosition(imkOrigin, owner: editorPID)
+    queryLock.withLock { allowed = false }
+    caret.refreshAccess()
+    eventually("No AX permission") { !model.caretTrusted }
+    checkSameCaret("繁")
+    precondition(panel.frame.origin == imkOrigin)
+    let beforeNative = queryCount
+    caret.nativePosition(wrongPoint, owner: editorPID)
+    caret.trigger()
+    run(0.15)
+    checkSameCaret("繁")
+    precondition(panel.frame.origin == wrongPoint && queryCount == beforeNative)
+    queryLock.withLock { allowed = true }
+    caret.refreshAccess()
+    eventually("Restore AX permission") { model.caretTrusted }
+    caret.nativePosition(nil, owner: editorPID)
+    eventually("AX follows IMK on the same panel") {
+        checkSameCaret("繁")
+        return panel.frame.origin == axOrigin
+    }
 }
 choices.removeLast()
 active = choices[2].id
@@ -947,18 +1091,37 @@ eventually("Position should update without blinking", within: 0.7) {
 print("PASS • same editor keeps its last frame until a replacement caret is located")
 
 let beforeFocus = queryCount
+let lastEditorFrame = panel.frame
 queryLock.withLock { location = nil }
 caret.editorChanged(selection: false)
-precondition(!panel.isVisible && caret.displayedGlyph == nil)
-eventually("First lookup after focus change") { queryCount > beforeFocus }
+checkSameCaret("简")
+eventually("First lookup after focus change") {
+    checkSameCaret("简")
+    return queryCount > beforeFocus
+}
 run(0.065)
-precondition(!panel.isVisible)
+checkSameCaret("简")
+precondition(panel.frame == lastEditorFrame)
 shiftCaret(0)
 eventually("Retry when the newly focused editor becomes available", within: 0.75) {
-    queryCount >= beforeFocus + 2 && panel.isVisible && abs(panel.frame.minX - originalX) <= 1
+    checkSameCaret("简")
+    return queryCount >= beforeFocus + 2 && abs(panel.frame.minX - originalX) <= 1
 }
+// Neither an extended blur nor a transient lack of a frontmost PID
+// authorizes tearing down the panel. A confirmed new owner does.
+let held = panel.frame
+queryLock.withLock { location = nil }
+caret.editorChanged(selection: false)
+run(1.35)
+checkSameCaret("简")
+precondition(panel.frame == held)
 front = nil
-eventually("Lost focus without an AX notification") { !panel.isVisible && caret.displayedGlyph == nil }
+run(0.35)
+checkSameCaret("简")
+front = editorPID + 1
+eventually("A different foreground application owns the screen") { !panel.isVisible && caret.displayedGlyph == nil }
+shiftCaret(0)
+print("PASS • blur through retries and idle polling, transient missing PID and confirmed app change")
 front = editorPID
 let beforeSecure = queryCount
 secure = true

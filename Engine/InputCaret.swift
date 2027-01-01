@@ -5,15 +5,6 @@ import InputMethodKit
 /// Use the inline offset already passed to setMarkedText. The optional
 /// document-access APIs can return NSNotFound even when the caret is available.
 enum InputCaretGeometry {
-    static let size = CGSize(width: 34, height: 30)
-    // Keep the panel's transparent margins even when Caps Lock is off.
-    static let artwork = CGRect(origin: CGPoint(x: 2, y: 0), size: size)
-    static let panelSize = CGSize(width: artwork.maxX, height: artwork.maxY + 5)
-
-    static func panelOrigin(_ origin: CGPoint) -> CGPoint {
-        CGPoint(x: origin.x - artwork.minX, y: origin.y - artwork.minY)
-    }
-
     static func position(
         cursorIndex: Int, screens: [(frame: CGRect, visible: CGRect)], read: (Int) -> CGRect?
     ) -> CGPoint? {
@@ -29,87 +20,26 @@ enum InputCaretGeometry {
               (0...120).contains(rect.size.width), (1...240).contains(rect.size.height) else { return nil }
         let point = CGPoint(x: rect.minX, y: rect.midY)
         guard let display = screens.first(where: { $0.frame.contains(point) }) else { return nil }
-        let area = display.frame.intersection(display.visible).insetBy(dx: 4, dy: 4)
-        // Reserve six points above the artwork for the five-point overhang.
-        guard !area.isNull, area.width > size.width, area.height > size.height + 2 else { return nil }
-        let top = area.maxY - 2
-        let above = rect.maxY + 5
-        let below = rect.minY - size.height - 5
-        let useAbove = above + size.height <= top || below < area.minY
-        let gap: CGFloat = useAbove ? 8 : 24
-        let x = point.x + size.width + gap <= area.maxX ? point.x + gap : point.x - size.width - gap
-        return CGPoint(x: min(max(x, area.minX), area.maxX - size.width).rounded(),
-                       y: min(max(useAbove ? above : below, area.minY), top - size.height).rounded())
+        return CaretPlacement.origin(for: rect, in: display.frame.intersection(display.visible))
     }
 }
 
-private final class InputCaretPanel: CaretPanel {
-    private var displayed: InputCaretBadge?
-
-    init() { super.init(size: InputCaretGeometry.panelSize) }
-
-    func updateBadge() {
-        let badge = InputCaretBadge(
-            simplified: UserDefaults.standard.bool(forKey: "ChineseConversionEnabled"),
-            capsLock: CapsLockSwitch.isOn)
-        guard badge != displayed else { return }
-        displayed = badge
-        setBadge(badge.image(), capsLock: badge.capsLock)
-    }
-
-    func present(at origin: CGPoint) {
-        updateBadge()
-        show(at: InputCaretGeometry.panelOrigin(origin))
-    }
-}
-
-struct InputCaretBadge: Equatable {
-    let simplified: Bool
-    let capsLock: Bool
-
-    func image() -> NSImage {
-        NSImage(size: InputCaretGeometry.panelSize, flipped: false) { _ in
-            let bounds = InputCaretGeometry.artwork
-            func color(_ rgb: Int) -> NSColor {
-                NSColor(srgbRed: CGFloat(rgb >> 16) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
-                        blue: CGFloat(rgb & 255) / 255, alpha: 1)
-            }
-            func layer(_ inset: CGFloat, _ radius: CGFloat, _ first: Int, _ last: Int) {
-                let path = NSBezierPath(roundedRect: bounds.insetBy(dx: inset, dy: inset),
-                                        xRadius: radius, yRadius: radius)
-                NSGradient(starting: color(first), ending: color(last))?.draw(in: path, angle: -90)
-            }
-            layer(0.5, 9, 0x323B57, 0x141C30)
-            layer(2, 7.5, simplified ? 0xAAE1FF : 0xC9C0FF, simplified ? 0x6CB9FF : 0x9989FB)
-            guard let context = NSGraphicsContext.current?.cgContext else { return false }
-            let font = NSFont(name: "PingFangTC-Semibold", size: 17) ?? .systemFont(ofSize: 17, weight: .semibold)
-            let line = CTLineCreateWithAttributedString(NSAttributedString(
-                string: simplified ? "简" : "繁", attributes: [.font: font, .foregroundColor: color(0x132038)]))
-            let box = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
-            context.saveGState()
-            context.textMatrix = .identity
-            context.textPosition = CGPoint(x: bounds.midX - box.midX, y: bounds.midY - box.midY)
-            CTLineDraw(line, context)
-            context.restoreGState()
-            CapsLockSwitch.draw(in: CapsLockSwitch.caretRect, isOn: capsLock)
-            return true
-        }
-    }
-}
-
-/// The host needs only visibility, never the position or the identity of the client.
+/// Only publish panel placement. A stationary caret renews its position
+/// periodically so a restarted host can recover without another keystroke.
 struct InputCaretStatus {
-    static let channel = Notification.Name("com.jerming.KanaBopoA.engine.caret")
-    private var visible: Bool?
+    private(set) var origin: CGPoint?
+    private var lastOwner: pid_t?
     private var nextHeartbeat = ContinuousClock.now
     private var failures = 0
 
-    mutating func message(visible value: Bool, now: ContinuousClock.Instant = .now) -> String? {
-        if value { failures = 0 }
-        guard value != visible || (value && now >= nextHeartbeat) else { return nil }
-        visible = value
+    mutating func publish(_ point: CGPoint?, owner: pid_t, now: ContinuousClock.Instant = .now,
+                          send: (CGPoint?, pid_t) -> Void) {
+        if point != nil { failures = 0 }
+        guard point != origin || owner != lastOwner || (point != nil && now >= nextHeartbeat) else { return }
+        origin = point
+        lastOwner = owner
         nextHeartbeat = now + .milliseconds(900)
-        return value ? "visible" : "unavailable"
+        send(origin, owner)
     }
 
     mutating func retryDelay() -> TimeInterval? {
@@ -134,9 +64,9 @@ struct InputCaretPolling {
 final class InputCaret {
     private static weak var current: InputCaret?
     private var cursorIndex = 0
-    private let notify: (String) -> Void
+    private let frontmost: () -> pid_t?
+    private let send: (CGPoint?, pid_t) -> Void
     private var client: (@MainActor () -> IMKTextInput?)?
-    private var panel: InputCaretPanel?
     private var pending: Timer?
     private var tracking: Timer?
     private var retry: Timer?
@@ -148,11 +78,12 @@ final class InputCaret {
     private var nextRead = ContinuousClock.now
     private var mouse = CGPoint.zero
 
-    init(notify: @escaping (String) -> Void = { state in
-        DistributedNotificationCenter.default().postNotificationName(
-            InputCaretStatus.channel, object: state, userInfo: nil, deliverImmediately: true)
-    }) {
-        self.notify = notify
+    init(frontmost: @escaping () -> pid_t? = { NSWorkspace.shared.frontmostApplication?.processIdentifier },
+         send: @escaping (CGPoint?, pid_t) -> Void = { point, pid in
+             CaretPositionChannel.send(point, owner: pid)
+         }) {
+        self.frontmost = frontmost
+        self.send = send
     }
 
     func activate(_ client: (@MainActor () -> IMKTextInput?)?) {
@@ -164,7 +95,7 @@ final class InputCaret {
         cursorIndex = 0
         status = InputCaretStatus()
         polling = InputCaretPolling()
-        guard let client else { report(false); return }
+        guard let client else { report(nil); return }
         self.client = client
         refresh()
     }
@@ -178,8 +109,8 @@ final class InputCaret {
     private func stop() {
         revision &+= 1
         client = nil
-        owner = nil
         hide()
+        owner = nil
     }
 
     private func hide() {
@@ -189,20 +120,19 @@ final class InputCaret {
         pending = nil
         tracking?.invalidate()
         tracking = nil
-        if panel?.isVisible == true { panel?.dismiss() }
-        report(false)
+        report(nil)
     }
 
-    private func report(_ visible: Bool) {
-        guard Self.current === self, let state = status.message(visible: visible) else { return }
-        notify(state)
+    private func report(_ origin: CGPoint?) {
+        guard Self.current === self, let pid = owner ?? frontmost() else { return }
+        status.publish(origin, owner: pid, send: send)
     }
 
     private func missingPosition() {
         // Keep the last valid frame during this client's bounded retries.
         // A lost client or deactivation still relinquishes ownership at once.
         guard polling.enabled, let delay = status.retryDelay() else { hide(); return }
-        if panel?.isVisible != true { report(false) }
+        if status.origin == nil { report(nil) }
         let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.readPosition() }
         }
@@ -224,12 +154,12 @@ final class InputCaret {
         guard let point = InputCaretGeometry.origin(
             rect, screens: NSScreen.screens.map { ($0.frame, $0.visibleFrame) })
         else { missingPosition(); return }
-        present(at: point)
+        track(point)
     }
 
     private func allowed() -> Bool {
         guard Self.current === self, !IsSecureEventInputEnabled(),
-              let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+              let pid = frontmost(),
               owner == nil || owner == pid,
               !NSRunningApplication.runningApplications(withBundleIdentifier: SwitcherAction.domain).isEmpty,
               SwitcherAction.caret.checked() == true else { return false }
@@ -244,7 +174,7 @@ final class InputCaret {
         if let cursorIndex { self.cursorIndex = cursorIndex }
         guard pending == nil, !reading else { return }
         guard polling.enabled else {
-            if allowed() { panel?.updateBadge() } else { hide() }
+            if !allowed() { hide() }
             return
         }
         retry?.invalidate()
@@ -278,15 +208,11 @@ final class InputCaret {
         polling.observe(ContinuousClock.now - start)
         guard polling.enabled, allowed() else { hide(); return }
         guard let point else { missingPosition(); return }
-        present(at: point)
+        track(point)
     }
 
-    private func present(at origin: CGPoint) {
-        let window = panel ?? InputCaretPanel()
-        panel = window
-        window.present(at: origin)
-        guard window.isVisible else { missingPosition(); return }
-        report(true)
+    private func track(_ origin: CGPoint) {
+        report(origin)
         nextRead = ContinuousClock.now + .milliseconds(900)
         guard tracking == nil else { return }
         mouse = NSEvent.mouseLocation
@@ -301,13 +227,10 @@ final class InputCaret {
     }
 
     private func tick() {
-        guard client != nil, panel?.isVisible == true, !IsSecureEventInputEnabled(),
-              NSWorkspace.shared.frontmostApplication?.processIdentifier == owner else { hide(); return }
-        // Caps Lock can change while the cursor is stationary, even after a
-        // slow IMK client disabled geometry polling for this session.
-        panel?.updateBadge()
+        guard client != nil, let origin = status.origin, !IsSecureEventInputEnabled(),
+              frontmost() == owner else { hide(); return }
         guard retry == nil else { return }
-        report(true)
+        report(origin)
         guard polling.enabled else { return }
         let point = NSEvent.mouseLocation
         if point != mouse {

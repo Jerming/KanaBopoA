@@ -19,6 +19,7 @@ trap 'rm -rf "$build"' EXIT
     run_suite Engine InputEngine
     run_suite Shortcut GlobalShortcut
     run_suite ReleaseFeed ReleaseFeed
+    run_suite CaretPosition CaretPositionChannel
 )
 
 # This test only touches a uniquely named temporary preference domain.
