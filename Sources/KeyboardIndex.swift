@@ -1,22 +1,30 @@
 import Foundation
 import Darwin
 
-/// Keyboard Settings can retain a separate, older input-source index. A fresh
-/// TIS lookup in the installer then succeeds but Settings rejects the request.
-/// Restrict this compatibility fix to the observed macOS 27 format. Only
-/// invalidate a disposable cache. macOS still owns registration and consent.
+/// On macOS 27 a sandboxed client can still be using an earlier keyboard
+/// catalog even when TIS and an editor in the installer both see the new IME.
+/// Invalidate only verified, obsolete copies. macOS recreates the catalog.
 enum KeyboardIndex {
     enum Result { case unchanged, deferred, refreshed, unavailable }
     static let settingsID = "com.apple.Keyboard-Settings.extension"
     private static let filename = "com.apple.IntlDataCache.le.kbdx"
 
-    static func check(settingsRunning: Bool) -> Result {
-        guard ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27 else { return .unchanged }
+    private static var cacheRoot: URL? {
+        guard ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27 else { return nil }
         var path = [CChar](repeating: 0, count: Int(PATH_MAX))
         let n = confstr(_CS_DARWIN_USER_CACHE_DIR, &path, path.count)
-        guard n > 1, n <= path.count else { return .unavailable }
-        let root = URL(fileURLWithPath: String(cString: path), isDirectory: true)
+        guard n > 1, n <= path.count else { return nil }
+        return URL(fileURLWithPath: String(cString: path), isDirectory: true)
+    }
+
+    static func check(settingsRunning: Bool) -> Result {
+        guard let root = cacheRoot else { return .unchanged }
         return repair(root: root, inputURL: BundledInput.destination, settingsRunning: settingsRunning)
+    }
+
+    static func repairClients() -> Int {
+        guard let root = cacheRoot else { return 0 }
+        return repairClients(root: root, inputURL: BundledInput.destination)
     }
 
     private struct Index {
@@ -43,42 +51,74 @@ enum KeyboardIndex {
 
         func contains(_ value: String) -> Bool { bytes.range(of: Data(value.utf8)) != nil }
 
+        func includesInput(at url: URL) -> Bool {
+            let id = InputChoice.integratedDomain
+            return (contains(url.path + "\0") || contains(url.path + "/\0"))
+                && contains(id + "\0") && contains(id + ".Bopomofo\0")
+        }
+
         func matches(_ dir: Int32, _ name: String) -> Bool {
             var s = stat()
             return fstatat(dir, name, &s, AT_SYMLINK_NOFOLLOW) == 0
                 && s.st_dev == info.st_dev && s.st_ino == info.st_ino && s.st_nlink == 1
+                && s.st_mode == info.st_mode && s.st_uid == info.st_uid
                 && s.st_size == info.st_size && s.st_mtimespec.tv_sec == info.st_mtimespec.tv_sec
                 && s.st_mtimespec.tv_nsec == info.st_mtimespec.tv_nsec
         }
     }
 
-    // Both descriptors stay pinned to the user's directories. A new file
-    // arriving under the original name always wins, including during rollback.
+    private static let flags = O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW
+
+    private static func owned(_ dir: Int32) -> Bool {
+        var s = stat()
+        return fstat(dir, &s) == 0 && s.st_uid == geteuid() && (s.st_mode & 0o022) == 0
+    }
+
+    // Scan only immediate children of the current user's cache directory, once
+    // per setup. Settings is separate because it may be presenting consent.
+    static func repairClients(root: URL, inputURL: URL) -> Int {
+        let base = open(root.path, flags)
+        guard base >= 0 else { return 0 }
+        defer { close(base) }
+        guard owned(base), let current = Index(base), current.includesInput(at: inputURL),
+              let names = try? FileManager.default.contentsOfDirectory(atPath: root.path)
+        else { return 0 }
+        var count = 0
+        for name in names where !name.hasPrefix(".") && name.caseInsensitiveCompare(settingsID) != .orderedSame {
+            if invalidate(base: base, current: current, inputURL: inputURL,
+                          client: name, inUseBySettings: false) == .refreshed { count += 1 }
+        }
+        return count
+    }
+
     static func repair(root: URL, inputURL: URL, settingsRunning: Bool) -> Result {
-        let flags = O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW
         let base = open(root.path, flags)
         guard base >= 0 else { return .unavailable }
         defer { close(base) }
-        let dir = openat(base, settingsID, flags)
+        guard owned(base), let current = Index(base) else { return .unavailable }
+        guard current.includesInput(at: inputURL) else { return .unchanged }
+        return invalidate(base: base, current: current, inputURL: inputURL,
+                          client: settingsID, inUseBySettings: settingsRunning)
+    }
+
+    // Both descriptors stay pinned to the user's directories. A new file
+    // arriving under the original name always wins, including during rollback.
+    private static func invalidate(base: Int32, current: Index, inputURL: URL,
+                                   client: String, inUseBySettings: Bool) -> Result {
+        let dir = openat(base, client, flags)
         guard dir >= 0 else { return errno == ENOENT ? .unchanged : .unavailable }
         defer { close(dir) }
-        for fd in [base, dir] {
-            var s = stat()
-            guard fstat(fd, &s) == 0, s.st_uid == geteuid(), (s.st_mode & 0o022) == 0 else { return .unavailable }
-        }
+        guard owned(dir) else { return .unavailable }
         var existing = stat()
         if fstatat(dir, filename, &existing, AT_SYMLINK_NOFOLLOW) != 0 {
             return errno == ENOENT ? .unchanged : .unavailable
         }
-        guard let current = Index(base), let stale = Index(dir) else { return .unavailable }
-        let id = InputChoice.integratedDomain
-        guard current.contains(inputURL.path), current.contains(id + "\0"),
-              current.contains(id + ".Bopomofo\0"),
-              !stale.contains(id), !stale.contains(inputURL.path),
+        guard let stale = Index(dir) else { return .unavailable }
+        guard !stale.contains(InputChoice.integratedDomain), !stale.contains(inputURL.path),
               (stale.info.st_mtimespec.tv_sec, stale.info.st_mtimespec.tv_nsec)
                 < (current.info.st_mtimespec.tv_sec, current.info.st_mtimespec.tv_nsec)
         else { return .unchanged }
-        if settingsRunning { return .deferred }
+        if inUseBySettings { return .deferred }
         guard current.matches(base, filename), stale.matches(dir, filename) else { return .unavailable }
         let staging = ".KanaBopoA-" + UUID().uuidString
         guard renameatx_np(dir, filename, dir, staging, UInt32(RENAME_EXCL)) == 0 else { return .unavailable }

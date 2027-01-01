@@ -1,6 +1,6 @@
 # 小古注音的組字、推論與送字
 
-**5.0.7（52）** · [互動追蹤](https://jerming.github.io/guBopomofo/topology.html) · [架構總圖](docs/demo/guBopomofo-topology.svg) · [組字時序](docs/demo/guBopomofo-sequence.svg) · [輸入法元件](Engine/README.md) · [建置與測試](AGENTS.md#驗證方式)
+**5.0.8（53）** · [互動追蹤](https://jerming.github.io/guBopomofo/topology.html) · [架構總圖](docs/demo/guBopomofo-topology.svg) · [組字時序](docs/demo/guBopomofo-sequence.svg) · [輸入法元件](Engine/README.md) · [建置與測試](AGENTS.md#驗證方式)
 
 一次按鍵可能產生多次狀態轉移。每個控制器的 `InputState` 決定編輯器現在顯示什麼，`KeyHandler` 持有注音讀音及詞圖，`AdviceSession` 管理近期前文、推論任務及可撤回的建議。**每個組字版本在停頓後最多推論一次**。連續打字可以完全略過模型，同一句話停頓多次也可能產生不同版本的請求。
 
@@ -14,6 +14,14 @@
 | 輸入法 `local.jerming.inputmethod.KanaBopoA` | 每個 `McBopomofoInputMethodController` 有自己的 `currentClient`、`keyHandler`、`state`、`advice` | 接受 InputMethodKit（IMK）事件，呼叫詞圖與裝置端模型。[控制器生命週期](Engine/SmartInput.patch#L12-L57) |
 | 編輯器的 `IMKTextInput` | 持有文件、插入點與目前的標記範圍 | `setMarkedText` 更新尚未送出的組字，`markedRange` 回傳範圍，`insertText` 送出文字 |
 | Apple Foundation Models | 每個請求新建一個 `LanguageModelSession`，使用 `SystemLanguageModel.default` | [接收前文、編號候選與回覆格式](Engine/LocalAdvisor.swift#L15-L61)。沒有用戶端物件、游標座標或寫入編輯器的介面 |
+
+### macOS 27 的鍵盤索引
+
+系統已登記小古注音時，個別 App 仍可能沿用舊的輸入法清單。從 5.0.8 起，[主程式](Sources/App.swift)在安裝啟用、升級已啟用的元件或使用者按「修復輸入法選單」時核對索引。若系統已啟用一般注音，[`BundledInput.needsRepair`](Sources/BundledInput.swift) 卻連續兩次在原生編輯器的非空來源清單找不到該模式，主程式會再次驗證元件與狀態，再嘗試同樣的修復。每次執行最多自動修復一次。
+
+[`KeyboardIndex.repairClients`](Sources/KeyboardIndex.swift) 比對目前使用者快取目錄及其第一層子目錄的 `com.apple.IntlDataCache.le.kbdx`。主索引須包含小古的安裝路徑、識別碼與一般注音模式。只有個別索引較舊，且不含小古的識別碼和路徑時，才移除該份索引，讓 macOS 重建。已載入舊索引的 App 可能需要使用者結束後再開啟。
+
+「鍵盤」設定擴充功能的索引另行檢查。若擴充功能仍在使用過期索引，啟用流程會等使用者結束「系統設定」後再繼續。升級或修復已啟用的來源時，主程式會跳過這份使用中的索引。這兩種流程只重新登記元件，保留目前的輸入來源。索引檢查不會定期執行、結束其他 App 或啟用已停用的來源。
 
 ## 一次組字的時序
 
