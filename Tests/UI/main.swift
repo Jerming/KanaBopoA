@@ -40,6 +40,7 @@ var mode: Bool? {
     set { modeLock.withLock { storedMode = newValue } }
 }
 var conversionRequests: [Bool] = []
+var conversionWriteCount = 0
 let mock = InputEngine(
     backend: .init(
         enabledSources: { choices }, currentID: { active },
@@ -48,10 +49,15 @@ let mock = InputEngine(
             return true
         }, readSimplified: { mode },
         setSimplified: { value in
+            conversionWriteCount += 1
             conversionRequests.append(value)
             mode = value
             return true
-        }, integrated: .init(read: { mode }, write: { mode = $0; return true })))
+        }, integrated: .init(read: { mode }, write: { value in
+            conversionWriteCount += 1
+            mode = value
+            return true
+        })))
 let domain = "local.KanaBopoA.Tests." + UUID().uuidString
 let storage = UserDefaults(suiteName: domain)!
 defer { storage.removePersistentDomain(forName: domain) }
@@ -441,8 +447,9 @@ func nativeGeometryTest() {
         locate: { _ in CaretReader.read(element: editor) },
         windows: { _ in fatalError("A native text view should not need a window estimate") }))
     let english = choices[0], japanese = choices[1]
-    // The caret follows Fn targets, independent of the system's source order,
-    // the HUD click preference and registration of the keyboard shortcuts.
+    // Use a different source order from Fn 1–3. The caret always cycles,
+    // even when the HUD opens a menu and the Fn shortcuts are disabled.
+    let initialWrites = conversionWriteCount
     choices = [integrated, japanese, english]
     active = english.id
     mode = true
@@ -462,7 +469,8 @@ func nativeGeometryTest() {
     window.displayIfNeeded()
     tracker.start(listen: false)
     eventually("Fixture is ready") { model.caretTrusted }
-    for (input, glyph, next) in [(english, "A", "あ"), (japanese, "あ", "繁"), (integrated, "繁", "A")] {
+    let reordered = [(english, "A", "简"), (integrated, "简", "あ"), (japanese, "あ", "A")]
+    for (input, glyph, next) in reordered {
         precondition(active == input.id)
         tracker.inputChanged()
         if input.isIntegrated {
@@ -486,23 +494,30 @@ func nativeGeometryTest() {
         let badge = tracker.panel!
         badge.onToggleCapsLock = { fatalError("Glyph activated the Caps Lock switch") }
         let text = view.string, selection = view.selectedRange()
-        if input == japanese { precondition(mode == true) }
         clickCaret(badge, at: glyphPoint)
         eventually("Caret click \(glyph) → \(next)") { model.info.caretGlyph == next }
         precondition(window.firstResponder === view && view.string == text && view.selectedRange() == selection)
-        if input != english { precondition(mode == false) }
+        precondition(mode == true && conversionWriteCount == initialWrites)
     }
-    precondition(active == english.id)
+    model.prefs.clickSwitch = true
+    for (input, _, next) in reordered {
+        precondition(active == input.id)
+        click(23)
+        eventually("HUD and caret follow the same system order") { model.info.caretGlyph == next }
+    }
+    precondition(active == english.id && mode == true && conversionWriteCount == initialWrites)
     tracker.inputChanged()
     eventually("Caret wraps to English") { tracker.displayedGlyph == "A" && tracker.panel?.isVisible == true }
     choices = [integrated, english]
     mock.refresh()
     clickCaret(tracker.panel!, at: glyphPoint)
-    eventually("No Japanese source, skip directly to traditional Chinese") {
-        active == integrated.id && model.info.caretGlyph == "繁"
+    eventually("No Japanese source, keep simplified Chinese") {
+        active == integrated.id && model.info.caretGlyph == "简"
     }
+    click(23)
+    precondition(active == english.id && mode == true && conversionWriteCount == initialWrites)
     print("PASS • live AppKit panel at 9 AX insertion points across English, Japanese and Chinese fallback")
-    print("PASS • caret A → あ → 繁 → A, prior 简 reset, missing Japanese skipped, editor focus retained")
+    print("PASS • HUD and caret follow A → 简 → あ → A, missing Japanese skipped, editor focus retained")
 }
 nativeGeometryTest()
 
@@ -986,29 +1001,32 @@ do {
             return panel.frame.origin == axOrigin
         }
     }
-    model.performDirect(4)
-    eventually("Select simplified Chinese") { model.info.caretGlyph == "简" }
-    caret.nativePosition(imkOrigin, owner: editorPID)
-    checkSameCaret("简")
-    clickCaret(panel, at: glyphPoint)
-    checkSameCaret("A")
-    precondition(active == choices[0].id && mode == true)
-    for _ in 0..<10 {
-        for (destination, glyph) in [(choices[1], "あ"), (integrated, "繁"), (choices[0], "A")] {
-            clickCaret(panel, at: glyphPoint, settle: 0.025)
-            precondition(active == destination.id)
-            checkSameCaret(glyph)
-            if destination.isIntegrated {
-                precondition(mode == false)
-                caret.nativePosition(imkOrigin, owner: editorPID)
-                precondition(panel.frame.origin == imkOrigin)
-            } else {
-                caret.nativePosition(wrongPoint, owner: editorPID)
-                precondition(panel.frame.origin != wrongPoint)
+    for (number, chinese) in [(4, "简"), (3, "繁")] {
+        model.performDirect(number)
+        eventually("Select Chinese output before cycling") { model.info.caretGlyph == chinese }
+        caret.nativePosition(imkOrigin, owner: editorPID)
+        checkSameCaret(chinese)
+        let writes = conversionWriteCount
+        clickCaret(panel, at: glyphPoint)
+        checkSameCaret("A")
+        precondition(active == choices[0].id && mode == (number == 4) && conversionWriteCount == writes)
+        for _ in 0..<10 {
+            for (destination, glyph) in [(choices[1], "あ"), (integrated, chinese), (choices[0], "A")] {
+                clickCaret(panel, at: glyphPoint, settle: 0.025)
+                precondition(active == destination.id && mode == (number == 4) && conversionWriteCount == writes)
+                checkSameCaret(glyph)
+                if destination.isIntegrated {
+                    caret.nativePosition(imkOrigin, owner: editorPID)
+                    precondition(panel.frame.origin == imkOrigin)
+                } else {
+                    caret.nativePosition(wrongPoint, owner: editorPID)
+                    precondition(panel.frame.origin != wrongPoint)
+                }
             }
         }
+        print("PASS • 30 rapid clicks A → あ → \(chinese) → A, zero conversion writes")
     }
-    print("PASS • one IMK/AX panel, stale positions ignored, 简 → A and 30 rapid clicks A → あ → 繁 → A")
+    print("PASS • one IMK/AX panel, stale positions ignored")
     model.performDirect(3)
     caret.nativePosition(imkOrigin, owner: editorPID)
     queryLock.withLock { allowed = false }

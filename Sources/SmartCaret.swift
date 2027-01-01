@@ -937,7 +937,7 @@ final class SmartCaret {
     private func activateGlyph() {
         guard let panel, panel.isVisible, let owner = displayedOwner, owner == environment.frontPID(),
               displayedGlyph == model.info.caretGlyph else { return }
-        model.advanceCaret()
+        model.next()
     }
 
     private func hide() {

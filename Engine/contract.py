@@ -261,10 +261,14 @@ def check(src, read=read_text):
         '"advance"', "advanceCaret(", "keyHandler.clear(", "insertText(", "toggleConversion",
         "attributedSubstring(", "selectedRange(", "NSPasteboard"))
     expect("host caret action", app("SmartCaret"), "window.onActivateGlyph=",
-           "model.advanceCaret()", "funcnativePosition(",
-           forbidden=('case"advance"', "model.toggleConversion()", "model.prefs.clickSwitch"))
-    expect("caret Fn cycle", app("Model"), "funcadvanceCaret()", "(1...3).filter{enabledKeys.contains($0)}",
-           "performDirect(next)")
+           "model.next()", "funcnativePosition(",
+           forbidden=('case"advance"', "model.toggleConversion()", "model.prefs.clickSwitch",
+                      "model.performDirect(", "advanceCaret("))
+    expect("HUD source cycle", app("HUD"), "case0wheremodel.prefs.clickSwitch:model.next()")
+    expect("shared source cycle", app("Model"), "performInputAction{engine.next()?.ok:.refused}",
+           forbidden=("advanceCaret(",))
+    expect("source-only selection", app("InputEngine"),
+           "Self.nextID(in:cyclingSources,after:id)else{returnfalse}returnselect(next)")
     # Only the host owns the panel and the hardware writer.
     caps = app("CapsLock")
     expect("Caps Lock writer", caps, "kIOHIDCapsLockState", "IOHIDGetModifierLockState(",
