@@ -129,9 +129,11 @@ def main(src):
     change(app / "SmartCaret.swift", "func nativePosition(", "func ignored(", "host caret action")
     change(app / "SmartCaret.swift", "", 'case "advance": model.advanceCaret()', "host caret action")
     change(app / "SmartCaret.swift", "", "model.toggleConversion()", "host caret action")
-    change(app / "SmartCaret.swift", "model.advanceCaret()", "model.toggleConversion()", "host caret action")
-    change(app / "Model.swift", "(1...3).filter", "(1...4).filter", "caret Fn cycle")
-    change(app / "Model.swift", "performDirect(next)", "next()", "caret Fn cycle")
+    for action in ("model.performDirect(3)", "model.toggleConversion()", "model.advanceCaret()"):
+        change(app / "SmartCaret.swift", "model.next()", action, "host caret action")
+    change(app / "HUD.swift", "model.next()", "model.performDirect(3)", "HUD source cycle")
+    change(app / "Model.swift", "engine.next() ? .ok : .refused", "engine.direct(3)", "shared source cycle")
+    change(app / "InputEngine.swift", "return select(next)", "return direct(3) == .ok", "source-only selection")
     blocked("caret glyph action", lambda p: read(p).replace("#selector(activateGlyph)", "nil")
             if p.name == "CapsLock.swift" else read(p))
     for mutation in (("ignoresMouseEvents = false", "ignoresMouseEvents = true"),

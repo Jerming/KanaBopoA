@@ -618,10 +618,10 @@
 +	<string>小古注音</string>
 @@ -18 +20 @@
 -	<string>3.1.1</string>
-+	<string>5.0.5</string>
++	<string>5.0.6</string>
 @@ -22 +24 @@
 -	<string>2510</string>
-+	<string>50</string>
++	<string>51</string>
 @@ -27 +29 @@
 -			<key>org.openvanilla.inputmethod.McBopomofo.Bopomofo</key>
 +			<key>local.jerming.inputmethod.KanaBopoA.Bopomofo</key>

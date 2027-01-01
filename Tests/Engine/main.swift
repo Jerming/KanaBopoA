@@ -272,6 +272,23 @@ func testIntegratedRouting() {
     engine.refresh()
     precondition(engine.menuSelectionID == nil)
     precondition(!engine.canDirectConversion && engine.simplified == nil && engine.direct(3) == .unavailable)
+    // Only the explicit Fn action changes the script. Leave and re-enter
+    // Zhuyin in either source order, including when a language is absent.
+    let priorLegacyWrites = legacyWrites
+    for route in [[us, ja, ime], [ja, us, ime], [us, ime], [ja, ime]] {
+        list = route
+        engine.refresh()
+        for (key, mode) in [(4, true), (3, false)] {
+            let prior = integratedWrites
+            precondition(engine.direct(key) == .ok && selected == ime.id)
+            precondition(integratedWrites == prior + 1 && runUntil { engine.simplified == mode })
+            for target in route {
+                precondition(engine.next() && selected == target.id && engine.current == target)
+                precondition(integratedWrites == prior + 1 && legacyWrites == priorLegacyWrites)
+                precondition(lock.withLock { integrated == mode } && engine.simplified == mode)
+            }
+        }
+    }
     engine.stop()
 
     // A reply from the old engine must not repaint the new engine's badge.

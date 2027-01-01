@@ -148,7 +148,7 @@ B: "我想喝一杯荼"
 
 ### 游標提示由誰顯示
 
-[`SmartCaret`](Sources/SmartCaret.swift) 持有唯一的提示視窗。輸入來源和 Caps Lock 決定圖示的外觀，定位結果只決定視窗的位置。點字樣由主程式呼叫 [`advanceCaret()`](Sources/Model.swift)，循環使用 Fn＋1、2、3 的切換動作。
+[`SmartCaret`](Sources/SmartCaret.swift) 持有唯一的提示視窗。輸入來源和 Caps Lock 決定圖示的外觀，定位結果只決定視窗的位置。點游標圖示的字樣與點浮窗左側循環切換共用 [`model.next()`](Sources/Model.swift)。[`InputEngine.next()`](Sources/InputEngine.swift) 依可用來源的順序選取下一個輸入法，整個循環都不寫入 `ChineseConversionEnabled`。例如切回小古時，原本用簡體就顯示「简」，用繁體就顯示「繁」。要指定繁簡可用 Fn＋3、Fn＋4 或浮窗右側的繁簡鍵。
 
 內建注音從 [InputMethodKit](Engine/InputCaret.swift) 取得位置，透過本機 [`CFMessagePort`](Sources/CaretPositionChannel.swift) 單向傳送視窗原點、前景程序識別碼和定位時間。位置不變時約每 900 毫秒回報一次。主程式忽略過期或不屬於目前 App 的位置。有可用的原生位置時，先前的輔助使用查詢結果作廢。若原生位置不可用或超過 2.1 秒未更新，便可重新透過輔助使用定位。
 
