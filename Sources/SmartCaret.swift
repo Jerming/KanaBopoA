@@ -187,6 +187,7 @@ enum InputHint {
 
 struct InputHintState {
     private(set) var point: CGPoint?
+    private(set) var hasEditorPosition = false
     private var owner: InputHintWindow?
     private var pid: pid_t?
     private var previous: Set<UInt32> = []
@@ -196,13 +197,23 @@ struct InputHintState {
         if pid != current { self = InputHintState(); pid = current }
     }
 
+    // A source switch changes the glyph, not the insertion point. Estimates
+    // are only useful until this editor supplies a position through AX or IMK.
+    mutating func measured(in current: pid_t) {
+        self = InputHintState()
+        pid = current
+        hasEditorPosition = true
+    }
+
     mutating func clicked(_ position: CGPoint?) {
+        hasEditorPosition = false
         point = position
         owner = nil
         until = nil
     }
 
     mutating func switched() {
+        guard !hasEditorPosition else { return }
         until = ContinuousClock.now + .milliseconds(460)
     }
 
@@ -612,11 +623,8 @@ final class SmartCaret {
             editor = source
             worker.async { source.attach() }
         }
-        if hints.watching {
-            trigger(retry: true)
-        } else {
-            editorChanged(selection: false)
-        }
+        // Reattaching the AX observer after IMK is not a focus change.
+        trigger(retry: true)
     }
 
     private func pointerEvent(_ event: NSEvent) {
@@ -754,6 +762,7 @@ final class SmartCaret {
         }
         nativeLease = timer
         RunLoop.main.add(timer, forMode: .common)
+        hints.measured(in: owner)
         display(glyph, at: point, pid: owner)
     }
 
@@ -775,7 +784,7 @@ final class SmartCaret {
     private func resumeFallback() {
         guard enabled, !prefersNative else { return }
         if listening && monitor == nil && !environment.secure() { refreshAccess() }
-        if listening, !environment.secure(), let pid = target {
+        if !environment.secure(), let pid = target {
             hints.focus(pid)
             hints.switched()
         }
@@ -833,6 +842,8 @@ final class SmartCaret {
         retryOnMiss = false
         let environment = self.environment
         let secure = environment.secure()
+        hints.focus(pid)
+        let canEstimate = !secure && !hints.hasEditorPosition
         worker.async { [weak self] in
             let trust = environment.trusted()
             let reading: CaretReading
@@ -842,7 +853,7 @@ final class SmartCaret {
                 reading = trust ? environment.locate(pid) : .excluded
             }
             let windows: [InputHintWindow]
-            if !secure, case .unavailable = reading { windows = environment.windows(pid) }
+            if canEstimate, case .unavailable = reading { windows = environment.windows(pid) }
             else { windows = [] }
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -865,17 +876,17 @@ final class SmartCaret {
                 var useCorner = secure
                 switch reading {
                 case .located(let position):
-                    self.hints = InputHintState()
                     anchor = position
                 case .protected:
                     useCorner = true
                     self.hints = InputHintState()
                     anchor = nil
-                case .unavailable where secure, .excluded:
-                    self.hints = InputHintState()
+                case .excluded:
+                    if !self.hints.hasEditorPosition { self.hints = InputHintState() }
+                    anchor = nil
+                case .unavailable where !canEstimate:
                     anchor = nil
                 case .unavailable:
-                    self.hints.focus(pid)
                     anchor = self.hints.resolve(windows)
                     if self.hints.watching && !self.needsRefresh { self.trigger(delay: 95) }
                 }
@@ -894,6 +905,7 @@ final class SmartCaret {
                     if retry && !self.needsRefresh { self.trigger(delay: 300) }
                     return
                 }
+                if case .located = reading { self.hints.measured(in: pid) }
                 self.display(glyph, at: pos, pid: pid)
             }
         }

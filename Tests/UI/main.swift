@@ -80,6 +80,7 @@ let queryLock = NSLock()
 var allowed = false
 var location: CaretAnchor? = anchor
 var awaitingGeometry = false
+var editorWindows: [InputHintWindow] = []
 var queries = 0
 var nextGate: DispatchSemaphore?
 var secure = false
@@ -104,7 +105,7 @@ let environment = SmartCaret.Environment(
         queryLock.withLock { securePosition }
     }, windows: { _ in
         precondition(!secure)
-        return []
+        return queryLock.withLock { editorWindows }
     })
 func eventually(_ description: String, within seconds: Double = 0.6, _ condition: () -> Bool) {
     let end = ProcessInfo.processInfo.systemUptime + seconds
@@ -674,6 +675,16 @@ func checkInputHintGeometry() {
     precondition(state.resolve([surface]) == nil)
     state.clicked(first)
     precondition(state.resolve([other]) == nil)
+    state.measured(in: 321)
+    state.focus(321)
+    state.switched()
+    precondition(!state.watching && state.resolve([surface, hint]) == nil)
+    state.focus(123)
+    state.switched()
+    precondition(state.resolve([surface, hint]) != nil)
+    state.measured(in: 123)
+    state.clicked(first)
+    precondition(state.resolve([surface])?.rect.midY == first.y)
     precondition(InputHint.textPointer(.iBeam) && !InputHint.textPointer(.arrow))
     print("PASS • input hint position, scaling, geometry limits, visibility, window levels and stale IDs")
 }
@@ -950,6 +961,66 @@ func checkSameCaret(_ glyph: String, line: UInt = #line) {
                  "line \(line) expected \(glyph), visible=\(panel.isVisible), displayed=\(caret.displayedGlyph ?? "-"), source=\(model.info.caretGlyph ?? "-")")
     precondition(model.info.caretGlyph == glyph)
 }
+func checkSourceHintHandoff() {
+    // An AppKit text view had a 36×35 badge at (320,167) and an 84×77 system
+    // indicator at (272,198). Translate that pair to the test display.
+    func missWithIndicator(at origin: CGPoint, id: UInt32) {
+        let box = CGRect(x: origin.x - 48, y: top - origin.y - 4, width: 84, height: 77)
+        let surface = InputHintWindow(id: 1, rect: box.insetBy(dx: -150, dy: -100), level: 0)
+        let hint = InputHintWindow(id: id, rect: box, level: Int(CGWindowLevelForKey(.floatingWindow)))
+        queryLock.withLock {
+            location = nil
+            awaitingGeometry = true
+            editorWindows = [surface, hint]
+        }
+    }
+    func switchWithMiss(from origin: CGPoint, to glyph: String, id: UInt32) {
+        precondition(panel.frame.origin == origin)
+        missWithIndicator(at: origin, id: id)
+        let before = queryCount
+        clickCaret(panel, at: glyphPoint)
+        eventually("Source switch did not query the editor") { queryCount > before }
+        run(0.05)
+        checkSameCaret(glyph)
+        precondition(panel.frame.origin == origin,
+                     "Switch to \(glyph) replaced measured \(origin) with a window estimate \(panel.frame.origin)")
+    }
+
+    model.performDirect(1)
+    checkSameCaret("A")
+    switchWithMiss(from: axOrigin, to: "あ", id: 2)
+
+    // The very same displacement is real when the editor reports it.
+    queryLock.withLock {
+        location = CaretAnchor(rect: anchor.rect.offsetBy(dx: 0, dy: -6), field: anchor.field)
+        awaitingGeometry = false
+    }
+    caret.editorChanged(selection: true)
+    eventually("Measured six-point AX movement must be followed immediately", within: 0.3) {
+        panel.frame.origin == CGPoint(x: axOrigin.x, y: axOrigin.y + 6)
+    }
+
+    model.performDirect(3)
+    caret.nativePosition(imkOrigin, owner: editorPID)
+    switchWithMiss(from: imkOrigin, to: "A", id: 3)
+
+    // A different editor in this process may have no precise geometry at all.
+    caret.editorChanged(selection: false)
+    missWithIndicator(at: imkOrigin, id: 4)
+    clickCaret(panel, at: glyphPoint)
+    checkSameCaret("あ")
+    eventually("The new editor should accept its own system indicator") {
+        panel.frame.origin == CGPoint(x: imkOrigin.x, y: imkOrigin.y + 6)
+    }
+    queryLock.withLock {
+        editorWindows = []
+        awaitingGeometry = false
+        location = anchor
+    }
+    caret.editorChanged(selection: false)
+    eventually("Return to the measured editor") { panel.frame.origin == axOrigin }
+    print("PASS • AX and IMK positions survive switch hints, real motion and new editors still relocate")
+}
 do {
     let visibility = panel.observe(\.isVisible, options: [.new]) { _, change in
         precondition(change.newValue != false, "The caret must stay visible during handoff")
@@ -1001,6 +1072,7 @@ do {
             return panel.frame.origin == axOrigin
         }
     }
+    checkSourceHintHandoff()
     for (number, chinese) in [(4, "简"), (3, "繁")] {
         model.performDirect(number)
         eventually("Select Chinese output before cycling") { model.info.caretGlyph == chinese }
