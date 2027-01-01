@@ -306,7 +306,7 @@ import Darwin
                 triedAutomaticRepair = true
                 model.awaitingConsent = true
                 defer { model.awaitingConsent = false }
-                try await activateInput(.repair)
+                try await maintainInput(.repair)
             } catch is CancellationError {
                 return
             } catch {
@@ -327,23 +327,19 @@ import Darwin
                 let result = try await Task.detached(priority: .userInitiated) {
                     try BundledInput.prepare(host: host, directory: BundledInput.folder, importing: false)
                 }.value
-                model.storage.set(BundledInput.hostBuild, forKey: BundledInput.installedBuildKey)
-                // Only the bundle swap needs to block quitting.
-                model.inputBusy = false
-                if setup == .upgrade {
-                    model.engine.refresh()
-                    if wasEnabled && model.onboard {
-                        // Refresh registration after replacing the signed bundle, without
-                        // selecting it or asking a healthy installation for consent.
-                        do { try BundledInput.register(refresh: true) }
-                        catch { model.inputNotice = error.localizedDescription }
-                    }
-                    scheduleSourceCheck()
-                } else {
+                if setup == .enable {
+                    // Do not block quitting while waiting for system approval.
+                    model.inputBusy = false
                     model.awaitingConsent = true
                     defer { model.awaitingConsent = false }
-                    try await activateInput(setup)
+                    try await activateInput()
+                } else if wasEnabled {
+                    try await maintainInput(setup)
                 }
+                // Failed registration must not mark the upgrade as complete.
+                model.storage.set(BundledInput.hostBuild, forKey: BundledInput.installedBuildKey)
+                model.inputBusy = false
+                if setup == .upgrade { scheduleSourceCheck() }
                 if result == .updated && model.inputNotice == nil && !NSRunningApplication.runningApplications(
                     withBundleIdentifier: InputChoice.integratedDomain).isEmpty {
                     model.inputNotice = "注音已更新。下次登入會載入新版，不會中斷目前輸入。"
@@ -355,25 +351,47 @@ import Darwin
         }
     }
 
-    @MainActor private func activateInput(_ setup: Setup) async throws {
-        try BundledInput.register(refresh: setup == .repair)
+    // Registration and consent are distinct. Re-requesting an already approved
+    // source can open System Settings in front of the user's current editor.
+    private func maintainInput(_ setup: Setup) async throws {
         model.engine.refresh()
-        if setup == .enable { model.storage.set(true, forKey: BundledInput.awaitingActivation) }
+        guard model.onboard else { return }
+        try BundledInput.register(refresh: true)
+        _ = KeyboardIndex.check(settingsRunning: keyboardOpen())
+        try await refreshClients()
+        if setup == .repair { model.onFlash?("已重新登記小古注音") }
+    }
+
+    private func refreshClients() async throws {
+        model.engine.refresh()
+        guard model.onboard else { return }
+        let count = await Task.detached(priority: .utility) { KeyboardIndex.repairClients() }.value
+        guard count > 0 else { return }
+        // Ask macOS to refresh mapped catalogs after invalidating stale files.
+        // Never terminate a client or change the user's selected input source.
+        try BundledInput.register(refresh: true)
+        model.inputNotice = "已更新鍵盤索引。若個別 App 仍找不到小古注音，請退出並重新開啟該 App。"
+    }
+
+    private func keyboardOpen() -> Bool {
+        NSRunningApplication.runningApplications(withBundleIdentifier: KeyboardIndex.settingsID)
+            .contains { !$0.isTerminated }
+    }
+
+    private func activateInput() async throws {
+        try BundledInput.register()
+        model.engine.refresh()
+        model.storage.set(true, forKey: BundledInput.awaitingActivation)
         // A live extension holds the old index in memory. Let it exit on its own.
-        func keyboardOpen() -> Bool {
-            NSRunningApplication.runningApplications(withBundleIdentifier: KeyboardIndex.settingsID)
-                .contains { !$0.isTerminated }
-        }
         while KeyboardIndex.check(settingsRunning: keyboardOpen()) == .deferred {
-            if setup == .enable { model.storage.set(true, forKey: BundledInput.waitingForIndex) }
+            model.storage.set(true, forKey: BundledInput.waitingForIndex)
             model.inputNotice = "鍵盤清單尚未更新。關閉「系統設定」後，小古注音會自動繼續。"
-            if setup == .enable { openIntegration() }
+            openIntegration()
             while keyboardOpen() { try await Task.sleep(for: .seconds(1)) }
             model.engine.refresh()
-            if setup == .repair && !model.onboard { model.inputNotice = nil; return }
         }
         model.storage.removeObject(forKey: BundledInput.waitingForIndex)
-        model.inputNotice = setup == .repair ? "正在重新登記小古注音…" : "請在 macOS 的提示中允許啟用小古注音。"
+        model.inputNotice = "請在 macOS 的提示中允許啟用小古注音。"
         let ready = try await BundledInput.activate(request: BundledInput.requestParent,
             enableMode: BundledInput.enableModeIfApproved, ready: {
                 BundledInput.availability(in: self.model.engine) == .available
@@ -384,12 +402,9 @@ import Darwin
         }
         model.storage.removeObject(forKey: BundledInput.awaitingActivation)
         model.inputNotice = nil
-        if setup == .repair {
-            model.onFlash?("已重新登記小古注音")
-            return
-        }
         model.setIntegration(true)
-        guard !IsSecureEventInputEnabled(), model.engine.current?.id != standard.id else { return }
+        try await refreshClients()
+        guard model.onboard, !IsSecureEventInputEnabled(), model.engine.current?.id != standard.id else { return }
         if model.engine.select(standard.id) { try await Task.sleep(for: .milliseconds(250)) }
         model.engine.refresh()
         guard model.engine.current?.id == standard.id else {
